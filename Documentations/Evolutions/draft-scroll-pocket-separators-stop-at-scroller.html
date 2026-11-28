@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 滚动边缘的分隔线不再横穿常显的滚动条</title>
+<style>
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   Copy this whole <style> block verbatim. Page-specific rules, if any, go only
+   in the marked block at the end. Must render in WebKit (Safari, Xcode preview,
+   Quick Look): no JavaScript, no external resources. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+
+/* ===== Page-specific styles (only for elements the shared style lacks, e.g. UI mockups) ===== */
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 滚动边缘的分隔线不再横穿常显的滚动条</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-11-29</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-scroll-pocket-separators-stop-at-scroller.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#decide">要你定</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#alternatives">替代方案</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>macOS 27 上，滚动视图的滚动边缘（<code>NSScrollPocket</code>）在朝向内容的那条边上画一条 0.5 点的分隔线（AppKit 内部的 <code>Separator</code> 图层），线宽等于整个滚动视图。滚动条设成「始终显示」时，竖滚动条在 clip view 旁边另占一列；只要滚动边缘向下延伸到这一列的中段——最常见的是浮动的分组标题被 AppKit 登记成顶部滚动边缘的容器——这条线就从滚动条的滑轨上横穿过去。</p>
+  <p>本提案给 <code>UIFoundationAppleInternal</code> 的 <code>NSScrollView.box</code> 加一个布尔属性 <code>scrollPocketSeparatorsStopAtScroller</code>：打开后，凡是落在竖滚动条中段的分隔线都在滚动条前截止，模糊与着色照旧铺满；做法是给 AppKit 的 <code>Separator</code> 图层挂一个只露出 clip view 那一段的 mask，并在几何变化时跟着更新。默认关闭，纯新增。下游 RuntimeViewer 在 <code>NavigatorScrollViewLayout</code> 里打开它。</p>
+</section>
+
+<section id="decide">
+  <h2>要你定</h2>
+  <div class="callout">
+    <p class="callout-title">已定</p>
+    <ol>
+      <li>没有浮动标题时，顶部滚动边缘的分隔线贴着滚动条上端，就是栏的下沿。这种线保持整条，只截落在滚动条中段（离两端至少 1 点）的线（用户确认）。</li>
+    </ol>
+  </div>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 300" role="img" aria-label="What changes">
+    <rect class="group" x="10" y="10" width="470" height="280" rx="10"/>
+    <text class="group-label" x="22" y="30">UIFoundationAppleInternal/ScrollView/</text>
+    <rect class="box-changed" x="25" y="45" width="440" height="90" rx="6"/>
+    <text x="35" y="66">NSScrollView+ScrollPocket.swift</text>
+    <text class="caption" x="35" y="86">FrameworkToolbox&lt;NSScrollView&gt;</text>
+    <text class="caption" x="35" y="104">existing scroll pocket members, unchanged</text>
+    <text x="35" y="125">+ scrollPocketSeparatorsStopAtScroller: Bool</text>
+    <rect class="box-added" x="25" y="165" width="440" height="110" rx="6"/>
+    <text x="35" y="186">ScrollPocketSeparatorClipping (@MainActor final class)</text>
+    <text class="caption" x="35" y="206">associated with the scroll view, weak back reference</text>
+    <text class="caption" x="35" y="224">observes clip view frame + bounds, vertical scroller frame,</text>
+    <text class="caption" x="35" y="242">each NSScrollPocket's frame</text>
+    <text class="caption" x="35" y="262">update(): separator.mask = maskLayer | nil</text>
+    <rect class="group" x="520" y="10" width="470" height="280" rx="10"/>
+    <text class="group-label" x="532" y="30">AppKit (macOS 27.2, private)</text>
+    <rect class="box-kept" x="535" y="45" width="440" height="50" rx="6"/>
+    <text x="545" y="66">NSScrollView</text>
+    <text class="caption" x="545" y="84">layout() → _updatePockets → _updateTopPocketGeometry</text>
+    <rect class="box-kept" x="535" y="115" width="440" height="50" rx="6"/>
+    <text x="545" y="136">NSScrollPocket (top / bottom)</text>
+    <text class="caption" x="545" y="154">frame spans the whole scroll view</text>
+    <rect class="box-kept" x="535" y="185" width="440" height="90" rx="6"/>
+    <text x="545" y="206">layer › "v8" › "Separator" (CALayer)</text>
+    <text class="caption" x="545" y="226">frame, colour, opacity, zPosition reset on every update</text>
+    <text class="caption" x="545" y="244">mask never touched by AppKit</text>
+    <path class="arrow" d="M 245 135 L 245 165"/>
+    <path class="arrow" d="M 465 220 L 535 230"/>
+    <path class="arrow arrow-weak" d="M 535 140 L 465 200"/>
+  </svg>
+  </div>
+  <p class="figure-caption">属性负责开关，<code>ScrollPocketSeparatorClipping</code> 负责观察与计算；实线是「挂 mask」，虚线是「滚动边缘 frame 变化的通知」。</p>
+<pre><code>NSScrollView.layout()                         (AppKit)
+  └─ _updatePockets → _updateTopPocketGeometry
+       └─ NSScrollPocket.setFrame(...)        posts NSView.frameDidChangeNotification
+            └─ ScrollPocketSeparatorClipping.update()            (UIFoundation, same pass)
+                 ├─ separator line = pocket's content-facing edge
+                 ├─ scroller legacy and visible?
+                 ├─ line at least 1 pt inside the scroller's ends?
+                 │     yes → maskLayer.frame = kept range; separator.mask = maskLayer
+                 │     no  → separator.mask = nil (only if it is ours)
+                 └─ CATransaction(disableActions)</code></pre>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Researchs/AppKit-NSScrollView-ScrollPocket-Internals.md</code></td><td><span class="tag tag-changed">修改</span></td><td>新增第 6 节「The separator」，原第 6 节顺延为第 7 节</td><td>逆向依据进 <code>Researchs/</code></td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/ScrollPocketTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>钉住 AppKit 行为的测试；fixture 增加带浮动分组行的 source list outline 与常显滚动条</td><td>AppKit 改了做法时先变红</td><td class="numeric">1</td></tr>
+      <tr><td><code>NSScrollView+ScrollPocket.swift</code> · <code>FrameworkToolbox&lt;NSScrollView&gt;</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>scrollPocketSeparatorsStopAtScroller</code></td><td>对外 API</td><td class="numeric">2</td></tr>
+      <tr><td><code>ScrollPocketSeparatorClipping.swift</code></td><td><span class="tag tag-added">新增</span></td><td>挂在滚动视图上，观察几何变化，按边挂上 / 摘下 mask</td><td>观察与计算收在一处</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/ScrollPocketTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>行为测试（见落地步骤 2）</td><td>先红后绿</td><td class="numeric">2</td></tr>
+      <tr><td><code>Documentations/ScrollPockets.md</code></td><td><span class="tag tag-changed">修改</span></td><td>用法、契约、坑各加一处</td><td>指南与行为同批</td><td class="numeric">3</td></tr>
+      <tr><td><code>Documentations/Evolutions/README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>登记本提案</td><td>索引</td><td class="numeric">0 / 4</td></tr>
+      <tr><td><code>draft-scroll-pocket-separators-stop-at-scroller.html</code></td><td><span class="tag tag-added">新增</span></td><td>本页</td><td>提案规范</td><td class="numeric">0</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p><code>AGENTS.md</code> 的组件索引已有指向 <code>ScrollPockets.md</code> 的一行；两个插件 skill 都不涉及 scroll pocket，不改、不抬插件版本。</p>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details open>
+    <summary>公开 API 与调用点</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">extension</span> <span class="token-type">FrameworkToolbox</span> <span class="token-keyword">where</span> Base: <span class="token-type">NSScrollView</span> {
+    <span class="token-comment">/// Whether the hairline AppKit draws along the content-facing edge of the scroll view's
+    /// scroll pockets stops at a legacy vertical scroller instead of running across it.
+    /// `false` until set, which is AppKit's behaviour.</span>
+    <span class="token-keyword">public var</span> scrollPocketSeparatorsStopAtScroller: <span class="token-type">Bool</span> { <span class="token-keyword">get nonmutating set</span> }
+}
+
+<span class="token-comment">// RuntimeViewer's NavigatorScrollViewLayout</span>
+scrollView.box.scrollPocketSeparatorsStopAtScroller = <span class="token-keyword">true</span></code></pre>
+      <p>命名照 AppKit 布尔属性读作断言的写法（<code>floatsGroupRows</code>），以 <code>scrollPocket</code> 开头与同组 API 对齐，<code>Separators</code> 用 AppKit 自己的词。不分边：两条边规则相同。</p>
+    </div>
+  </details>
+  <details>
+    <summary>ScrollPocketSeparatorClipping 怎么工作</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>挂载</strong>：associated object，随滚动视图释放；<code>deinit</code> 不碰 AppKit。</li>
+        <li><strong>观察</strong>：clip view 的 frame 与 bounds（打开 <code>postsBoundsChangedNotifications</code>）、竖滚动条的 frame、每条边当前滚动边缘的 frame；每次更新先核对滚动条与滚动边缘是否换了对象，换了就改观察。通知在同一个布局过程中同步到达，mask 与 AppKit 的新 frame 在同一次提交里生效，不闪帧。</li>
+        <li><strong>找分隔线</strong>：滚动边缘图层的子图层 <code>"v8"</code> 下名为 <code>"Separator"</code> 的图层；找不到（macOS 26，或 AppKit 改名）就什么都不做。</li>
+        <li><strong>判断</strong>：滚动条可见且为常显样式；分隔线在滚动边缘朝向内容的那条边（按 <code>isFlipped</code> 换算）；该位置离滚动条两端都至少 1 点。</li>
+        <li><strong>计算</strong>：保留滚动边缘宽度减去滚动条横向范围的那一段（滚动条在左侧时保留右段），换到 <code>Separator</code> 坐标，纵向放宽 1 点。</li>
+        <li><strong>不越权</strong>：只动空的或本对象挂的 mask；图层改动都关掉隐式动画。</li>
+        <li><strong>关掉</strong>：摘掉 mask、撤销观察、解除关联。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <details>
+    <summary>六种布局的实测对照（MacBook，macOS 27.2.1，滚动条常显）</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>配置</th><th>顶部滚动边缘</th><th>Separator</th></tr></thead>
+        <tbody>
+          <tr><td>列表夹在两条栏之间，无安全区、无 pocket 调用（RuntimeViewer 0052 之前）</td><td class="numeric">355 × 19</td><td>宽 355，停在滚动条左边</td></tr>
+          <tr><td>列表伸到栏下，栏高作为安全区，只用公开接口（0052 第一期）</td><td class="numeric">372 × 55</td><td>宽 372，横穿滚动条</td></tr>
+          <tr><td>再加两条边常显</td><td class="numeric">372 × 55</td><td>宽 372</td></tr>
+          <tr><td>再把两条栏当普通视图登记成容器</td><td class="numeric">372 × 55</td><td>宽 372</td></tr>
+          <tr><td>再让两条栏回答 bar 样式</td><td class="numeric">372 × 55</td><td>宽 372</td></tr>
+          <tr><td>原样的 <code>NavigatorScrollViewLayout</code></td><td class="numeric">372 × 55</td><td>宽 372</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+  <details>
+    <summary>逆向要点（AppKit 27.2）</summary>
+    <div class="details-body">
+      <ul>
+        <li>浮动分组行由 AppKit 自己 <code>registerPocketContainer:onEdge:0</code>（<code>_updateFloatingGroupRowView:row:</code> 的 block，<code>0x18A52B9A0</code>），与调用方无关。</li>
+        <li>顶部滚动边缘从 <code>bounds</code> 起算、按安全区截出顶部一条，再并上容器（<code>_updateTopPocketGeometry</code>，<code>0x18AE6D014</code>），宽度总是整个滚动视图。</li>
+        <li><code>Separator</code> 由 <code>sub_18B463018</code> 创建一次；之后每次更新（<code>sub_18B466DD4</code>，十二个调用方）重设 frame、颜色、不透明度、zPosition，从不设 mask。</li>
+        <li>线厚 <code>round(scale × 2/3) / scale</code>；颜色深色白 7%、浅色黑 10%。</li>
+        <li>挂 mask 后经过滚动、改窗口大小、切外观、切滚动条样式、隐藏再显示、移出再放回，图层始终是同一个，mask 始终在。</li>
+        <li>被证伪：线不是 <code>NSBannerView</code> 画的（source list 行不插它）；也不是 RuntimeViewer 的私有 pocket 调用引起的。</li>
+        <li>macOS 26 没有 <code>v8</code> 图层树，不在本提案范围，也没有实测。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="alternatives">
+  <h2>替代方案</h2>
+  <details>
+    <summary>五条被否的路径</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>收窄整个滚动边缘</strong>：滚动条那一列顶部少掉模糊和着色，栏下出现接缝；还要和每次布局的 <code>_updatePockets</code> 抢 frame。用户选了只收短分隔线。</li>
+        <li><strong>改 <code>Separator</code> 的 frame</strong>：AppKit 在十几条路径上（包括滚动）都会重设它。</li>
+        <li><strong>关掉分隔线自己画</strong>：颜色、厚度、随滚动渐显的不透明度都在 AppKit 的模型里，照抄必然走样。</li>
+        <li><strong>让安全区不覆盖滚动条那一列</strong>：安全区表达不了「只除去右边一列」；登记的栏本身也横跨整个宽度。</li>
+        <li><strong>不让浮动分组行登记成容器</strong>：标题下就没有模糊，source list 的浮动行自己不画背景，标题会和滚过去的行叠在一起。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <ul>
+    <li><strong>源码兼容性</strong>：纯新增，默认关闭，不打开时行为完全不变。</li>
+    <li><strong>ABI</strong>：不适用 —— 本库以 SPM 源码分发。</li>
+    <li><strong>RuntimeViewer</strong>：发版后在 <code>NavigatorScrollViewLayout</code> 里打开，所有导航页一起生效；UIFoundation 下限从 0.51.0 抬到本版本，会跨过 0.52.0（QuickActionBar 旧 <code>present</code> 废弃，Open Quickly 要在 macOS 26+ 上看一眼）。作为缺陷修复记在它自己的 <code>ResolvedIssues/</code>。</li>
+    <li><strong>其他下游</strong>（MachOKitUI、PrivateSymbols、StarLight）：不打开就没有变化。</li>
+    <li><strong>演进</strong>：依赖私有图层名 <code>v8</code>、<code>Separator</code>，AppKit 改了就退化为什么都不做，钉住 AppKit 行为的测试会先变红。计划 0.53.0。</li>
+  </ul>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <ol>
+    <li><strong>逆向依据与 AppKit 行为测试</strong>：<code>topPocketSpansTheWholeScrollViewUnderATopSafeArea</code>、<code>floatingGroupRowExtendsTheTopPocketToItsBottom</code>、<code>separatorRunsAcrossALegacyScrollerByDefault</code>、<code>appKitLeavesTheSeparatorMaskAlone</code></li>
+    <li><strong>属性与 <code>ScrollPocketSeparatorClipping</code></strong>：<code>separatorsRunAcrossTheScrollerUntilTurnedOn</code>、<code>separatorUnderAFloatingGroupRowStopsAtTheScroller</code>、<code>separatorAlongTheScrollersEndStaysWhole</code>、<code>separatorBesideAnOverlayScrollerStaysWhole</code>、<code>hiddenScrollerLeavesTheSeparatorWhole</code>、<code>maskFollowsTheScrollViewsWidth</code>、<code>maskFollowsTheScrollerStyle</code>、<code>scrollerOnTheLeftKeepsTheRightPart</code>、<code>turningItOffRemovesTheMasks</code>、<code>settingItTwiceInstallsOnce</code>、<code>aMaskOfSomeoneElseIsLeftAlone</code></li>
+    <li><strong>指南</strong>：<code>ScrollPockets.md</code> 的用法、契约、坑</li>
+    <li><strong>落地与发版</strong>：取号、<code>Implemented</code>、tag 0.53.0；随后 RuntimeViewer 接入，用户在常显滚动条下目视确认侧栏、Find、Report</li>
+  </ol>
+  <div class="callout callout-note"><p>测试会开窗口（屏幕外、order front），在用户不在用的那台机器上跑。</p></div>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>3 条，最近一条：Accepted</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-11-29</td><td>Created as Draft</td><td>RuntimeViewer 侧栏的浮动分组标题下，滚动边缘的分隔线横穿常显滚动条；用户选了只收短分隔线，并确认放进本库的 <code>UIFoundationAppleInternal</code>。</td></tr>
+          <tr><td class="numeric">2026-11-29</td><td>规则：线贴着滚动条一端时不截</td><td>那是栏的下沿，栏本身横跨滚动条那一列；只截落在滚动条中段（离两端至少 1 点）的线。用户确认。</td></tr>
+          <tr><td class="numeric">2026-11-29</td><td>Accepted</td><td>用户批准，开始实现。</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
