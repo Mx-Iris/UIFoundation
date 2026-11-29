@@ -79,6 +79,22 @@ trailingPaneView.box.titlebarBackdropGroupName = "EditorPane-\(trailingPaneID)"
 读回 `nil` 表示这个视图没起名、沿用上层的。各组只模糊自己 pocket 背后的东西，盖在 pocket 上面的视图（Minimap）照样
 清晰。两种解法可以叠用：压在独立 pocket 下面的那层分好组，透出来的部分也是完整的模糊。
 
+### 滚动条常显时，别让分隔线横穿滚动条
+
+macOS 27 的 pocket 在朝向内容的那条边上画一条 0.5 点的分隔线，宽度等于整个滚动视图。滚动条设成「始终显示」时，
+竖滚动条在 clip view 旁边另占一列；pocket 一伸进这一列的中段，线就从滑轨上横穿过去。最常见的是浮动的分组标题：
+AppKit 自己把浮动的分组行登记成顶部 pocket 的容器，pocket 跟着伸到标题的底边。打开这个开关，线就停在滚动条前：
+
+```swift
+scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+```
+
+贴着滚动条两端的线（没有浮动标题时，顶部 pocket 只到栏的下沿，那条线就是栏的边框）和浮动样式滚动条旁的线保持
+整条；pocket 的模糊与着色照旧铺满整个滚动视图。它给 AppKit 的分隔线图层挂一个 mask，并在 clip view、滚动条、
+pocket 的几何变化时跟着更新；关掉开关就摘掉 mask。决策记录见
+[`Evolutions/draft-scroll-pocket-separators-stop-at-scroller.md`](Evolutions/draft-scroll-pocket-separators-stop-at-scroller.md)，
+逆向依据见报告第 6 节。
+
 ## 必须遵守的契约
 
 以下各条都是在 macOS 27.2 上实测的。
@@ -100,6 +116,9 @@ trailingPaneView.box.titlebarBackdropGroupName = "EditorPane-\(trailingPaneID)"
    `ScrollPocketTests` 里有一条专门确认「默认共用一个分组」，它变红说明 AppKit 改了做法，这一节要重新核对。
 7. **`ScrollPocketView` 的 `captureView` 必须放在它所盖内容的后面、同一位置。** 底色重放就是从这块截的；不放进视图
    层级，Hard 配方那层近乎不透明的底色没有来源。两者的位置要一起跟着布局变。
+8. **分隔线的宽度来自顶部安全区，不来自容器。** pocket 以滚动视图顶部安全区那一整条为底子，再并上登记的容器，所以
+   列表一有顶部安全区（栏浮在列表上），pocket 和它的分隔线就横跨整个滚动视图，包括常显滚动条那一列；列表夹在栏
+   之间、没有安全区时，pocket 只有浮动行那么宽。`scrollPocketSeparatorsStopAtScroller` 只收短线，不改 pocket 的宽度。
 
 ## 坑
 
@@ -118,3 +137,7 @@ trailingPaneView.box.titlebarBackdropGroupName = "EditorPane-\(trailingPaneID)"
   `responds(to:)`，在 macOS 26 上分别读回 `false` 和 `nil`、赋值不起作用；`NSScrollPocket.h` 也把它们标成 macOS 27 起
   可用，编译器会要求 `#available`。macOS 26 上独立 pocket 画不画分隔线由 AppKit 自己决定，没有实测过。
   `ScrollPocketTests` 用一个照 macOS 26 回答 `responds(to:)` 的 pocket 子类盯着这一点。
+- **`scrollPocketSeparatorsStopAtScroller` 认的是私有图层名。** 它按 AppKit 27.2 的命名找 pocket 图层下的 `v8` 与
+  `Separator`；macOS 26 没有这套图层（分隔线在 `NSHardPocketView` 里），开关在那里什么都不做，也没有实测过 26 上
+  有没有同样的现象。AppKit 改了名字时它同样悄悄失效，`ScrollPocketTests` 里「Separators across a legacy scroller」
+  那几条会先变红。AppKit 销毁又重建 pocket 时，新 pocket 的线要等下一次滚动或几何变化才挂上 mask。

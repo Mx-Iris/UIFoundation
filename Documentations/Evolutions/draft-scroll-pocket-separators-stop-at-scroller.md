@@ -323,7 +323,7 @@ macOS 27 时 `update()` 直接返回，不抛错、不记日志（每次滚动�
    - 行为：`turningItOffRemovesTheMasks`（关掉后 mask 摘掉，之后的变化也不再挂）
    - 行为：`settingItTwiceInstallsOnce`（重复打开只有一份观察）
    - 行为：`aMaskOfSomeoneElseIsLeftAlone`（`Separator` 已有别人的 mask 时不替换）
-3. **指南** —— 第 6 行：`ScrollPockets.md` 的用法、契约、坑
+3. **指南** —— 第 6 行：`ScrollPockets.md` 的用法、契约、坑（已完成）
 4. **落地与发版** —— 第 7 行：提案取号、`Implemented`、打 tag 0.53.0；随后在 RuntimeViewer 接入（见下游影响），由用户在
    常显滚动条下目视确认侧栏、Find、Report 三处
 
