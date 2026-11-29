@@ -342,6 +342,181 @@ struct ScrollPocketTests {
         #expect(fixture.topSeparatorLayer() === separatorLayer)
         #expect(separatorLayer.mask === maskLayer)
     }
+
+    // MARK: Separators stopping at the scroller
+
+    @available(macOS 27.0, *)
+    @Test("Separators run across the scroller until the switch is turned on")
+    func separatorsRunAcrossTheScrollerUntilTurnedOn() {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+
+        #expect(fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller == false)
+        #expect(fixture.topSeparatorLayer()?.mask == nil)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("Under a floating group row the separator stops where the scroller starts")
+    func separatorUnderAFloatingGroupRowStopsAtTheScroller() throws {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+        fixture.layOut()
+
+        #expect(fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller)
+        let shownRange = try #require(fixture.shownRangeOfTopSeparator())
+        let scrollerFrame = try #require(fixture.scrollerFrame())
+        #expect(shownRange.lowerBound == 0)
+        #expect(shownRange.upperBound == scrollerFrame.minX)
+        #expect(shownRange.upperBound == fixture.scrollView.contentView.frame.maxX)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("A separator along the scroller's end, a bar's border, stays whole")
+    func separatorAlongTheScrollersEndStaysWhole() throws {
+        let fixture = FloatingGroupRowFixture(floatsGroupRows: false)
+        defer { fixture.tearDown() }
+
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+        fixture.layOut()
+
+        let topPocket = try #require(fixture.scrollView.box.scrollPocket(on: .top))
+        let scrollerFrame = try #require(fixture.scrollerFrame())
+        #expect(topPocket.frame.maxY == scrollerFrame.minY)
+        #expect(fixture.topSeparatorLayer()?.mask == nil)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("A separator beside an overlay scroller stays whole")
+    func separatorBesideAnOverlayScrollerStaysWhole() {
+        let fixture = FloatingGroupRowFixture(scrollerStyle: .overlay)
+        defer { fixture.tearDown() }
+
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+        fixture.layOut()
+
+        #expect(fixture.topSeparatorLayer()?.mask == nil)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("A legacy scroller hidden because the content fits leaves the separator whole")
+    func hiddenScrollerLeavesTheSeparatorWhole() {
+        let fixture = FloatingGroupRowFixture(rowsPerSection: 3, autohidesScrollers: true)
+        defer { fixture.tearDown() }
+
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+        fixture.layOut()
+
+        #expect(fixture.scrollView.verticalScroller?.isHidden == true)
+        #expect(fixture.topSeparatorLayer()?.mask == nil)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("The kept part follows the scroll view's width")
+    func maskFollowsTheScrollViewsWidth() throws {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+
+        fixture.window.setContentSize(NSSize(width: 240, height: 600))
+        fixture.layOut()
+        #expect(fixture.shownRangeOfTopSeparator()?.upperBound == fixture.scrollView.contentView.frame.maxX)
+
+        fixture.window.setContentSize(NSSize(width: 420, height: 600))
+        fixture.layOut()
+        #expect(fixture.shownRangeOfTopSeparator()?.upperBound == fixture.scrollView.contentView.frame.maxX)
+        #expect(fixture.scrollView.contentView.frame.maxX > 400)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("Switching to an overlay scroller takes the mask off, and back to a legacy one hangs it again")
+    func maskFollowsTheScrollerStyle() throws {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+
+        fixture.scrollView.scrollerStyle = .overlay
+        fixture.layOut()
+        #expect(fixture.topSeparatorLayer()?.mask == nil)
+
+        fixture.scrollView.scrollerStyle = .legacy
+        fixture.layOut()
+        let shownRange = try #require(fixture.shownRangeOfTopSeparator())
+        #expect(shownRange.upperBound == fixture.scrollView.contentView.frame.maxX)
+    }
+
+    /// Which side the scroller sits on is AppKit's choice for the whole process (`NSScrollViewShouldFlipScrollerForRTL`,
+    /// the application's layout direction by default), so a test process always has it on the right; the left is
+    /// checked on the computation itself.
+    @Test("The part kept is the one clear of the scroller, on whichever end the scroller sits")
+    func keptRangeFollowsTheScrollersSide() {
+        let pocketBounds = CGRect(x: 0, y: 0, width: 372, height: 55)
+
+        let besideRightScroller = ScrollPocketSeparatorClipping.keptHorizontalRange(
+            ofPocketBounds: pocketBounds,
+            besideScrollerAt: CGRect(x: 355, y: 28, width: 17, height: 600)
+        )
+        let besideLeftScroller = ScrollPocketSeparatorClipping.keptHorizontalRange(
+            ofPocketBounds: pocketBounds,
+            besideScrollerAt: CGRect(x: 0, y: 28, width: 17, height: 600)
+        )
+        let besideScrollerOutside = ScrollPocketSeparatorClipping.keptHorizontalRange(
+            ofPocketBounds: pocketBounds,
+            besideScrollerAt: CGRect(x: 372, y: 28, width: 17, height: 600)
+        )
+
+        #expect(besideRightScroller == 0 ..< 355)
+        #expect(besideLeftScroller == 17 ..< 372)
+        #expect(besideScrollerOutside == nil)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("Turning the switch off takes the masks off and keeps them off")
+    func turningItOffRemovesTheMasks() {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+        fixture.layOut()
+
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = false
+        fixture.scroll(toDocumentY: 900)
+        fixture.window.setContentSize(NSSize(width: 260, height: 600))
+        fixture.layOut()
+
+        #expect(fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller == false)
+        #expect(fixture.topSeparatorLayer()?.mask == nil)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("Turning the switch on twice installs one clipping")
+    func settingItTwiceInstallsOnce() throws {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+        let maskLayer = try #require(fixture.topSeparatorLayer()?.mask)
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+        fixture.scroll(toDocumentY: 900)
+
+        #expect(fixture.topSeparatorLayer()?.mask === maskLayer)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("A mask someone else hung on the separator is left alone")
+    func aMaskOfSomeoneElseIsLeftAlone() throws {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+        let separatorLayer = try #require(fixture.topSeparatorLayer())
+        let foreignMask = CALayer()
+        separatorLayer.mask = foreignMask
+
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+        fixture.scroll(toDocumentY: 900)
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = false
+
+        #expect(separatorLayer.mask === foreignMask)
+    }
 }
 
 // MARK: - Fixture

@@ -306,12 +306,12 @@ macOS 27 时 `update()` 直接返回，不抛错、不记日志（每次滚动�
 
 ## 落地步骤
 
-1. **逆向依据与 AppKit 行为测试** —— 改动地图第 1、2 行
+1. **逆向依据与 AppKit 行为测试** —— 改动地图第 1、2 行（已完成）
    - 行为：`topPocketSpansTheWholeScrollViewUnderATopSafeArea`（有顶部安全区时，顶部滚动边缘横跨整个滚动视图，包括常显滚动条那一列）
    - 行为：`floatingGroupRowExtendsTheTopPocketToItsBottom`（分组行浮动时，顶部滚动边缘延伸到它的底边）
    - 行为：`separatorRunsAcrossALegacyScrollerByDefault`（默认情况下 `Separator` 图层与滚动边缘等宽、横穿常显滚动条）
    - 行为：`appKitLeavesTheSeparatorMaskAlone`（滚动、改窗口大小、切外观之后，挂在 `Separator` 上的 mask 仍在，图层不换）
-2. **`scrollPocketSeparatorsStopAtScroller` 与 `ScrollPocketSeparatorClipping`** —— 第 3、4、5 行
+2. **`scrollPocketSeparatorsStopAtScroller` 与 `ScrollPocketSeparatorClipping`** —— 第 3、4、5 行（已完成）
    - 行为：`separatorsRunAcrossTheScrollerUntilTurnedOn`（默认读回 `false`，不挂 mask）
    - 行为：`separatorUnderAFloatingGroupRowStopsAtTheScroller`（打开后，浮动标题下的分隔线只露出到滚动条前）
    - 行为：`separatorAlongTheScrollersEndStaysWhole`（没有浮动标题、线贴着滚动条上端时不截）
