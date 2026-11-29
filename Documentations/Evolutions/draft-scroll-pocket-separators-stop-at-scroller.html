@@ -163,7 +163,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 滚动边缘的分隔线不再横穿常显的滚动条</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-11-29</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>原文</dt><dd><code>draft-scroll-pocket-separators-stop-at-scroller.md</code></dd></div>
@@ -263,7 +263,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <tbody>
       <tr><td><code>Researchs/AppKit-NSScrollView-ScrollPocket-Internals.md</code></td><td><span class="tag tag-changed">修改</span></td><td>新增第 6 节「The separator」，原第 6 节顺延为第 7 节</td><td>逆向依据进 <code>Researchs/</code></td><td class="numeric">1</td></tr>
       <tr><td><code>Tests/UIFoundationTests/ScrollPocketTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>钉住 AppKit 行为的测试；fixture 增加带浮动分组行的 source list outline 与常显滚动条</td><td>AppKit 改了做法时先变红</td><td class="numeric">1</td></tr>
-      <tr><td><code>NSScrollView+ScrollPocket.swift</code> · <code>FrameworkToolbox&lt;NSScrollView&gt;</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>scrollPocketSeparatorsStopAtScroller</code></td><td>对外 API</td><td class="numeric">2</td></tr>
+      <tr><td><code>ScrollPocketSeparatorClipping.swift</code> · <code>FrameworkToolbox&lt;NSScrollView&gt;</code></td><td><span class="tag tag-added">新增</span></td><td><code>scrollPocketSeparatorsStopAtScroller</code>，与它用的文件私有关联属性放在同一个文件</td><td>对外 API</td><td class="numeric">2</td></tr>
       <tr><td><code>ScrollPocketSeparatorClipping.swift</code></td><td><span class="tag tag-added">新增</span></td><td>挂在滚动视图上，观察几何变化，按边挂上 / 摘下 mask</td><td>观察与计算收在一处</td><td class="numeric">2</td></tr>
       <tr><td><code>Tests/UIFoundationTests/ScrollPocketTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>行为测试（见落地步骤 2）</td><td>先红后绿</td><td class="numeric">2</td></tr>
       <tr><td><code>Documentations/ScrollPockets.md</code></td><td><span class="tag tag-changed">修改</span></td><td>用法、契约、坑各加一处</td><td>指南与行为同批</td><td class="numeric">3</td></tr>
@@ -375,7 +375,7 @@ scrollView.box.scrollPocketSeparatorsStopAtScroller = <span class="token-keyword
   <h2>落地步骤</h2>
   <ol>
     <li><strong>逆向依据与 AppKit 行为测试</strong>：<code>topPocketSpansTheWholeScrollViewUnderATopSafeArea</code>、<code>floatingGroupRowExtendsTheTopPocketToItsBottom</code>、<code>separatorRunsAcrossALegacyScrollerByDefault</code>、<code>appKitLeavesTheSeparatorMaskAlone</code></li>
-    <li><strong>属性与 <code>ScrollPocketSeparatorClipping</code></strong>：<code>separatorsRunAcrossTheScrollerUntilTurnedOn</code>、<code>separatorUnderAFloatingGroupRowStopsAtTheScroller</code>、<code>separatorAlongTheScrollersEndStaysWhole</code>、<code>separatorBesideAnOverlayScrollerStaysWhole</code>、<code>hiddenScrollerLeavesTheSeparatorWhole</code>、<code>maskFollowsTheScrollViewsWidth</code>、<code>maskFollowsTheScrollerStyle</code>、<code>scrollerOnTheLeftKeepsTheRightPart</code>、<code>turningItOffRemovesTheMasks</code>、<code>settingItTwiceInstallsOnce</code>、<code>aMaskOfSomeoneElseIsLeftAlone</code></li>
+    <li><strong>属性与 <code>ScrollPocketSeparatorClipping</code></strong>：<code>separatorsRunAcrossTheScrollerUntilTurnedOn</code>、<code>separatorUnderAFloatingGroupRowStopsAtTheScroller</code>、<code>separatorAlongTheScrollersEndStaysWhole</code>、<code>separatorBesideAnOverlayScrollerStaysWhole</code>、<code>hiddenScrollerLeavesTheSeparatorWhole</code>、<code>maskFollowsTheScrollViewsWidth</code>、<code>maskFollowsTheScrollerStyle</code>、<code>keptRangeFollowsTheScrollersSide</code>、<code>turningItOffRemovesTheMasks</code>、<code>settingItTwiceInstallsOnce</code>、<code>aMaskOfSomeoneElseIsLeftAlone</code></li>
     <li><strong>指南</strong>：<code>ScrollPockets.md</code> 的用法、契约、坑</li>
     <li><strong>落地与发版</strong>：取号、<code>Implemented</code>、tag 0.53.0；随后 RuntimeViewer 接入，用户在常显滚动条下目视确认侧栏、Find、Report</li>
   </ol>
@@ -385,7 +385,7 @@ scrollView.box.scrollPocketSeparatorsStopAtScroller = <span class="token-keyword
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>3 条，最近一条：Accepted</summary>
+    <summary>6 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -394,6 +394,9 @@ scrollView.box.scrollPocketSeparatorsStopAtScroller = <span class="token-keyword
           <tr><td class="numeric">2026-11-29</td><td>Created as Draft</td><td>RuntimeViewer 侧栏的浮动分组标题下，滚动边缘的分隔线横穿常显滚动条；用户选了只收短分隔线，并确认放进本库的 <code>UIFoundationAppleInternal</code>。</td></tr>
           <tr><td class="numeric">2026-11-29</td><td>规则：线贴着滚动条一端时不截</td><td>那是栏的下沿，栏本身横跨滚动条那一列；只截落在滚动条中段（离两端至少 1 点）的线。用户确认。</td></tr>
           <tr><td class="numeric">2026-11-29</td><td>Accepted</td><td>用户批准，开始实现。</td></tr>
+          <tr><td class="numeric">2026-11-29</td><td>In Progress；属性放进新文件</td><td>属性要用文件私有的关联属性，所以与 <code>ScrollPocketSeparatorClipping</code> 放在同一个新文件，<code>NSScrollView+ScrollPocket.swift</code> 不改；测试按图层名直接找分隔线，不经实现。</td></tr>
+          <tr><td class="numeric">2026-11-29</td><td>左侧滚动条改测计算</td><td>竖滚动条在哪一侧由 AppKit 按整个进程决定（<code>NSScrollViewShouldFlipScrollerForRTL</code>），测试进程里永远在右边；改为直接测纯函数 <code>keptHorizontalRange(ofPocketBounds:besideScrollerAt:)</code>。</td></tr>
+          <tr><td class="numeric">2026-11-29</td><td>实现完成，待用户看过后收尾</td><td>MacBook 上 <code>ScrollPocketTests</code> 34 条全过、整个 <code>UIFoundationTests</code> 323 条通过，本机全部 trait 组合编译通过；指南与报告已更新，不另写实现说明，不加术语。</td></tr>
         </tbody>
       </table>
       </div>
