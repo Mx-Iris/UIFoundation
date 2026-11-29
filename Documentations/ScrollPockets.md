@@ -140,4 +140,8 @@ pocket 的几何变化时跟着更新；关掉开关就摘掉 mask。决策记�
 - **`scrollPocketSeparatorsStopAtScroller` 认的是私有图层名。** 它按 AppKit 27.2 的命名找 pocket 图层下的 `v8` 与
   `Separator`；macOS 26 没有这套图层（分隔线在 `NSHardPocketView` 里），开关在那里什么都不做，也没有实测过 26 上
   有没有同样的现象。AppKit 改了名字时它同样悄悄失效，`ScrollPocketTests` 里「Separators across a legacy scroller」
-  那几条会先变红。AppKit 销毁又重建 pocket 时，新 pocket 的线要等下一次滚动或几何变化才挂上 mask。
+  那几条会先变红。
+- **页面上屏时没有任何几何通知可等。** 开关在页面建视图时就打开、clip view 的 inset 也提前设好时，clip view 与
+  滚动条的最后一次变化发生在滚动视图刚进窗口、还没有图层的时候；之后 AppKit 才给它图层、在第一次布局里建 pocket、
+  再建分隔线，期间没有任何 frame 或 bounds 通知。0.53.0 因此要等第一次滚动才挂上 mask；0.53.1 起改为同时用 KVO 盯
+  滚动视图的 `layer`、它的 `sublayers`（每个新 pocket 的图层）和每个 pocket 的 `v8` 图层的 `sublayers`（分隔线）。

@@ -278,6 +278,16 @@ and shown, and the window ordered out and in: the layer was the same object thro
 lives as long as its pocket; a pocket AppKit destroys (`_destroyPocketForEdge:`) and makes again comes with a new one.
 `NSScrollView.box.scrollPocketSeparatorsStopAtScroller` is built on this.
 
+**When the separator appears.** A navigator page turns the switch on and insets its clip view while it builds its
+view, before the view is in a window, and its rows arrive once it is on screen. Traced on 27.2.1 with the
+`separatorIsMaskedBeforeAnyScrolling` fixture: the clip view and the scroller post their last frame changes while
+the scroll view joins the window — `window` changes first (key-value notification), with no layer yet; only then does
+the scroll view get its layer (a key-value notification for `layer`), the first layout make the pockets, and the
+pocket's update add `Separator` to `v8`. None of the last three moves the clip view or the scroller, so a clipping
+that waits for their notifications leaves the separator whole until the first scroll — what 0.53.0 did. `addSublayer:`
+and `insertSublayer:atIndex:` post key-value notifications for `sublayers` (a probe counted one each), so watching
+the scroll view's `layer`, then that layer's `sublayers`, then each pocket's `v8` `sublayers` catches every step.
+
 **Not the banner.** A floating group row of an inset or plain table gets an `NSBannerView` as its background
 (`-[NSTableRowView _makeGroupBackgroundView]`, `0x18A52A698`), whose `_NSBannerDecorationView` draws a divider of its own
 along the row — but not a source list row (`_needsGroupBackgroundView`, `0x18A4861FC`, answers NO for one), and the
