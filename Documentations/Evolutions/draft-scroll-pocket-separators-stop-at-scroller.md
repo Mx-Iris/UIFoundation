@@ -1,6 +1,6 @@
 # Draft - 滚动边缘的分隔线不再横穿常显的滚动条
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-11-29
 - **最后更新**: 2026-11-29
@@ -121,8 +121,8 @@ view、竖滚动条、各条滚动边缘的 frame 变化以及 clip view 滚动�
 |---|---|---|---|---|
 | `Researchs/AppKit-NSScrollView-ScrollPocket-Internals.md` | 修改 | 新增第 6 节「The separator」（调研第 1–5 条的地址、几何、实测表）；原第 6 节「Open questions」顺延为第 7 节 | 逆向依据进 `Researchs/` | 1 |
 | `Tests/UIFoundationTests/ScrollPocketTests.swift` · `ScrollPocketTests` | 修改 | 新增钉住 AppKit 行为的测试：顶部安全区下的滚动边缘横跨整个滚动视图、浮动分组行把它延伸到行底、`Separator` 横穿常显滚动条；fixture 增加带浮动分组行的 source list outline 与常显滚动条 | AppKit 改了做法时这些先变红 | 1 |
-| `Sources/UIFoundationAppleInternal/ScrollView/NSScrollView+ScrollPocket.swift` · `FrameworkToolbox<NSScrollView>` | 修改 | 新增 `scrollPocketSeparatorsStopAtScroller` | 对外 API | 2 |
-| `Sources/UIFoundationAppleInternal/ScrollView/ScrollPocketSeparatorClipping.swift` · `ScrollPocketSeparatorClipping` | 新增 | `@MainActor final class`：挂在滚动视图上（associated object），观察几何变化，按边计算并挂上 / 摘下 mask | 把观察与计算收在一处，属性只负责开关 | 2 |
+| `Sources/UIFoundationAppleInternal/ScrollView/ScrollPocketSeparatorClipping.swift` · `FrameworkToolbox<NSScrollView>` | 新增 | `scrollPocketSeparatorsStopAtScroller`，与它用的私有关联属性 `NSScrollView.scrollPocketSeparatorClipping` 放在同一个文件 | 对外 API；关联属性是文件私有的 | 2 |
+| `Sources/UIFoundationAppleInternal/ScrollView/ScrollPocketSeparatorClipping.swift` · `ScrollPocketSeparatorClipping` | 新增 | `@MainActor final class`：挂在滚动视图上（`@AssociatedObject`），观察几何变化，按边计算并挂上 / 摘下 mask | 把观察与计算收在一处，属性只负责开关 | 2 |
 | `Tests/UIFoundationTests/ScrollPocketTests.swift` · `ScrollPocketTests` | 修改 | 新增行为测试（见落地步骤 2） | 先红后绿 | 2 |
 | `Documentations/ScrollPockets.md` | 修改 | 「用法」加一节「分隔线停在滚动条前」；「必须遵守的契约」加一条；「坑」加一条（图层名是私有的、26 不生效） | 指南与行为同批 | 3 |
 | `Documentations/Evolutions/README.md`、`Documentations/README.md` | 修改 | 登记本提案（draft → 落地编号） | 索引 | 0 / 4 |
@@ -137,14 +137,12 @@ view、竖滚动条、各条滚动边缘的 frame 变化以及 clip view 滚动�
 
 ```text
 UIFoundationAppleInternal/ScrollView/
-├── NSScrollView+ScrollPocket.swift
-│     FrameworkToolbox<NSScrollView>
-│       registerScrollPocketContainer(_:on:)        (kept)
-│       alwaysShownScrollPocketEdges                (kept)
-│       scrollPocket(on:)                           (kept)
-│     + scrollPocketSeparatorsStopAtScroller: Bool  ──installs / removes──┐
-└── + ScrollPocketSeparatorClipping.swift                                │
-      + @MainActor final class ScrollPocketSeparatorClipping  <──────────┘
+├── NSScrollView+ScrollPocket.swift               (kept)
+│     scrollPocket(on:) used to find each pocket
+└── + ScrollPocketSeparatorClipping.swift
+      + FrameworkToolbox<NSScrollView>.scrollPocketSeparatorsStopAtScroller: Bool ──installs / removes──┐
+      + private NSScrollView.scrollPocketSeparatorClipping (@AssociatedObject)                          │
+      + @MainActor final class ScrollPocketSeparatorClipping  <─────────────────────────────────────────┘
           weak scrollView: NSScrollView
           observes: clipView frame + bounds, verticalScroller frame,
                     each NSScrollPocket's frame
@@ -308,12 +306,12 @@ macOS 27 时 `update()` 直接返回，不抛错、不记日志（每次滚动�
 
 ## 落地步骤
 
-1. **逆向依据与 AppKit 行为测试** —— 改动地图第 1、2 行
+1. **逆向依据与 AppKit 行为测试** —— 改动地图第 1、2 行（已完成）
    - 行为：`topPocketSpansTheWholeScrollViewUnderATopSafeArea`（有顶部安全区时，顶部滚动边缘横跨整个滚动视图，包括常显滚动条那一列）
    - 行为：`floatingGroupRowExtendsTheTopPocketToItsBottom`（分组行浮动时，顶部滚动边缘延伸到它的底边）
    - 行为：`separatorRunsAcrossALegacyScrollerByDefault`（默认情况下 `Separator` 图层与滚动边缘等宽、横穿常显滚动条）
    - 行为：`appKitLeavesTheSeparatorMaskAlone`（滚动、改窗口大小、切外观之后，挂在 `Separator` 上的 mask 仍在，图层不换）
-2. **`scrollPocketSeparatorsStopAtScroller` 与 `ScrollPocketSeparatorClipping`** —— 第 3、4、5 行
+2. **`scrollPocketSeparatorsStopAtScroller` 与 `ScrollPocketSeparatorClipping`** —— 第 3、4、5 行（已完成）
    - 行为：`separatorsRunAcrossTheScrollerUntilTurnedOn`（默认读回 `false`，不挂 mask）
    - 行为：`separatorUnderAFloatingGroupRowStopsAtTheScroller`（打开后，浮动标题下的分隔线只露出到滚动条前）
    - 行为：`separatorAlongTheScrollersEndStaysWhole`（没有浮动标题、线贴着滚动条上端时不截）
@@ -321,11 +319,11 @@ macOS 27 时 `update()` 直接返回，不抛错、不记日志（每次滚动�
    - 行为：`hiddenScrollerLeavesTheSeparatorWhole`（自动隐藏的滚动条藏起来时不截）
    - 行为：`maskFollowsTheScrollViewsWidth`（窗口变窄、变宽后保留的宽度跟着 clip view 变）
    - 行为：`maskFollowsTheScrollerStyle`（常显 → 浮动摘掉 mask，浮动 → 常显挂回）
-   - 行为：`scrollerOnTheLeftKeepsTheRightPart`（从右到左布局时保留右边那段）
+   - 行为：`keptRangeFollowsTheScrollersSide`（滚动条在右侧保留左段、在左侧保留右段，两者不重叠时不截；直接测计算本身）
    - 行为：`turningItOffRemovesTheMasks`（关掉后 mask 摘掉，之后的变化也不再挂）
    - 行为：`settingItTwiceInstallsOnce`（重复打开只有一份观察）
    - 行为：`aMaskOfSomeoneElseIsLeftAlone`（`Separator` 已有别人的 mask 时不替换）
-3. **指南** —— 第 6 行：`ScrollPockets.md` 的用法、契约、坑
+3. **指南** —— 第 6 行：`ScrollPockets.md` 的用法、契约、坑（已完成）
 4. **落地与发版** —— 第 7 行：提案取号、`Implemented`、打 tag 0.53.0；随后在 RuntimeViewer 接入（见下游影响），由用户在
    常显滚动条下目视确认侧栏、Find、Report 三处
 
@@ -341,3 +339,6 @@ macOS 27 时 `update()` 直接返回，不抛错、不记日志（每次滚动�
 | 2026-11-29 | Created as Draft | RuntimeViewer 侧栏的浮动分组标题下，滚动边缘的分隔线横穿常显滚动条。查明是 AppKit 的 `Separator` 图层随顶部安全区横跨整个滚动视图；用户在「收短分隔线」「收窄整个滚动边缘」「保持现状」中选了只收短分隔线，并确认放进本库的 `UIFoundationAppleInternal`。 |
 | 2026-11-29 | 规则：线贴着滚动条一端时不截 | 没有浮动标题时，顶部滚动边缘的分隔线就是栏的下沿，栏本身横跨滚动条那一列，截掉一段反而像栏的边框缺了一角；只截落在滚动条中段（离两端至少 1 点）的线。用户确认。 |
 | 2026-11-29 | Accepted | 用户批准，开始实现。 |
+| 2026-11-29 | In Progress；属性放进新文件 | 实现分支 `feature/scroll-pocket-separators-stop-at-scroller`。`scrollPocketSeparatorsStopAtScroller` 要用一个文件私有的关联属性（`@AssociatedObject`，照 `CustomToolTipManager` 的写法），所以与 `ScrollPocketSeparatorClipping` 放在同一个新文件里，`NSScrollView+ScrollPocket.swift` 不改。测试里找分隔线的写法独立于实现（按图层名直接找），AppKit 改名时钉住行为的测试不会被实现的退化掩盖。 |
+| 2026-11-29 | 左侧滚动条改测计算 | 竖滚动条放左还是右由 AppKit 按整个进程决定（`NSScrollViewShouldFlipScrollerForRTL`，默认取 `NSApp.userInterfaceLayoutDirection`，一次算定后缓存），单个滚动视图设 `userInterfaceLayoutDirection` 不起作用，测试进程里滚动条永远在右边（MacBook 实测，这条窗口测试因此失败）。把「保留哪一段」抽成纯函数 `ScrollPocketSeparatorClipping.keptHorizontalRange(ofPocketBounds:besideScrollerAt:)`，用左右两侧的滚动条矩形直接测它，替掉原计划的 `scrollerOnTheLeftKeepsTheRightPart`。 |
+| 2026-11-29 | 实现完成，待用户看过后收尾 | 三步已提交。验证：MacBook（macOS 27.2.1）上 `swift test --traits AppleInternal --filter ScrollPocketTests` 34 条全过，整个 `UIFoundationTests` 323 条通过（1 条是测试里早已标注的已知问题）；本机全部 trait 组合编译通过。文档：使用指南 `ScrollPockets.md`（用法、契约 8、坑）与报告第 6 节已同批更新，不另写实现说明；`Glossary.md` 只有 AsyncDocument 的「快照模型」一条，scroll pocket 一族向来不进术语表，本次不加。落地时剩：取号、发版（计划 0.53.0）、RuntimeViewer 接入并请用户在常显滚动条下目视。 |

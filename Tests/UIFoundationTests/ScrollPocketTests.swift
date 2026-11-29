@@ -279,6 +279,244 @@ struct ScrollPocketTests {
         view.box.titlebarBackdropGroupName = nil
         #expect(view.box.titlebarBackdropGroupName == nil)
     }
+
+    // MARK: Separators across a legacy scroller
+
+    // What AppKit does, which `scrollPocketSeparatorsStopAtScroller` works around. A failure in this group means AppKit
+    // changed how it lays out a pocket or its separator: re-read section 6 of the report before touching the wrapper.
+
+    @available(macOS 27.0, *)
+    @Test("Under a top safe area the top pocket spans the whole scroll view, a legacy scroller's column included")
+    func topPocketSpansTheWholeScrollViewUnderATopSafeArea() throws {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+
+        let topPocket = try #require(fixture.scrollView.box.scrollPocket(on: .top))
+        #expect(topPocket.frame.width == fixture.scrollView.bounds.width)
+        #expect(fixture.scrollView.contentView.frame.width < fixture.scrollView.bounds.width)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("A floating group row stretches the top pocket down to its bottom edge")
+    func floatingGroupRowExtendsTheTopPocketToItsBottom() throws {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+
+        let floatingRow = try #require(fixture.floatingGroupRow())
+        let topPocket = try #require(fixture.scrollView.box.scrollPocket(on: .top))
+        let floatingRowFrame = fixture.scrollView.convert(floatingRow.bounds, from: floatingRow)
+        #expect(topPocket.frame.maxY == floatingRowFrame.maxY)
+        #expect(topPocket.frame.maxY > fixture.scrollView.safeAreaInsets.top)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("By default the top pocket's separator runs across a legacy scroller")
+    func separatorRunsAcrossALegacyScrollerByDefault() throws {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+
+        let separatorLayer = try #require(fixture.topSeparatorLayer(), "AppKit no longer names the separator layer as on macOS 27.2")
+        let separatorFrame = fixture.frameInScrollView(of: separatorLayer)
+        let scrollerFrame = try #require(fixture.scrollerFrame())
+        #expect(separatorFrame.width == fixture.scrollView.bounds.width)
+        #expect(separatorFrame.maxX >= scrollerFrame.maxX)
+        #expect(separatorFrame.minY > scrollerFrame.minY && separatorFrame.maxY < scrollerFrame.maxY)
+        #expect(separatorLayer.mask == nil)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("AppKit keeps the separator layer and leaves a mask hung on it alone")
+    func appKitLeavesTheSeparatorMaskAlone() throws {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+        let separatorLayer = try #require(fixture.topSeparatorLayer())
+        let maskLayer = CALayer()
+        separatorLayer.mask = maskLayer
+
+        fixture.scroll(toDocumentY: 900)
+        fixture.scroll(toDocumentY: 400)
+        fixture.window.setContentSize(NSSize(width: 260, height: 600))
+        fixture.window.appearance = NSAppearance(named: .aqua)
+        fixture.layOut()
+
+        #expect(fixture.topSeparatorLayer() === separatorLayer)
+        #expect(separatorLayer.mask === maskLayer)
+    }
+
+    // MARK: Separators stopping at the scroller
+
+    @available(macOS 27.0, *)
+    @Test("Separators run across the scroller until the switch is turned on")
+    func separatorsRunAcrossTheScrollerUntilTurnedOn() {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+
+        #expect(fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller == false)
+        #expect(fixture.topSeparatorLayer()?.mask == nil)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("Under a floating group row the separator stops where the scroller starts")
+    func separatorUnderAFloatingGroupRowStopsAtTheScroller() throws {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+        fixture.layOut()
+
+        #expect(fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller)
+        let shownRange = try #require(fixture.shownRangeOfTopSeparator())
+        let scrollerFrame = try #require(fixture.scrollerFrame())
+        #expect(shownRange.lowerBound == 0)
+        #expect(shownRange.upperBound == scrollerFrame.minX)
+        #expect(shownRange.upperBound == fixture.scrollView.contentView.frame.maxX)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("A separator along the scroller's end, a bar's border, stays whole")
+    func separatorAlongTheScrollersEndStaysWhole() throws {
+        let fixture = FloatingGroupRowFixture(floatsGroupRows: false)
+        defer { fixture.tearDown() }
+
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+        fixture.layOut()
+
+        let topPocket = try #require(fixture.scrollView.box.scrollPocket(on: .top))
+        let scrollerFrame = try #require(fixture.scrollerFrame())
+        #expect(topPocket.frame.maxY == scrollerFrame.minY)
+        #expect(fixture.topSeparatorLayer()?.mask == nil)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("A separator beside an overlay scroller stays whole")
+    func separatorBesideAnOverlayScrollerStaysWhole() {
+        let fixture = FloatingGroupRowFixture(scrollerStyle: .overlay)
+        defer { fixture.tearDown() }
+
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+        fixture.layOut()
+
+        #expect(fixture.topSeparatorLayer()?.mask == nil)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("A legacy scroller hidden because the content fits leaves the separator whole")
+    func hiddenScrollerLeavesTheSeparatorWhole() {
+        let fixture = FloatingGroupRowFixture(rowsPerSection: 3, autohidesScrollers: true)
+        defer { fixture.tearDown() }
+
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+        fixture.layOut()
+
+        #expect(fixture.scrollView.verticalScroller?.isHidden == true)
+        #expect(fixture.topSeparatorLayer()?.mask == nil)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("The kept part follows the scroll view's width")
+    func maskFollowsTheScrollViewsWidth() throws {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+
+        fixture.window.setContentSize(NSSize(width: 240, height: 600))
+        fixture.layOut()
+        #expect(fixture.shownRangeOfTopSeparator()?.upperBound == fixture.scrollView.contentView.frame.maxX)
+
+        fixture.window.setContentSize(NSSize(width: 420, height: 600))
+        fixture.layOut()
+        #expect(fixture.shownRangeOfTopSeparator()?.upperBound == fixture.scrollView.contentView.frame.maxX)
+        #expect(fixture.scrollView.contentView.frame.maxX > 400)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("Switching to an overlay scroller takes the mask off, and back to a legacy one hangs it again")
+    func maskFollowsTheScrollerStyle() throws {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+
+        fixture.scrollView.scrollerStyle = .overlay
+        fixture.layOut()
+        #expect(fixture.topSeparatorLayer()?.mask == nil)
+
+        fixture.scrollView.scrollerStyle = .legacy
+        fixture.layOut()
+        let shownRange = try #require(fixture.shownRangeOfTopSeparator())
+        #expect(shownRange.upperBound == fixture.scrollView.contentView.frame.maxX)
+    }
+
+    /// Which side the scroller sits on is AppKit's choice for the whole process (`NSScrollViewShouldFlipScrollerForRTL`,
+    /// the application's layout direction by default), so a test process always has it on the right; the left is
+    /// checked on the computation itself.
+    @Test("The part kept is the one clear of the scroller, on whichever end the scroller sits")
+    func keptRangeFollowsTheScrollersSide() {
+        let pocketBounds = CGRect(x: 0, y: 0, width: 372, height: 55)
+
+        let besideRightScroller = ScrollPocketSeparatorClipping.keptHorizontalRange(
+            ofPocketBounds: pocketBounds,
+            besideScrollerAt: CGRect(x: 355, y: 28, width: 17, height: 600)
+        )
+        let besideLeftScroller = ScrollPocketSeparatorClipping.keptHorizontalRange(
+            ofPocketBounds: pocketBounds,
+            besideScrollerAt: CGRect(x: 0, y: 28, width: 17, height: 600)
+        )
+        let besideScrollerOutside = ScrollPocketSeparatorClipping.keptHorizontalRange(
+            ofPocketBounds: pocketBounds,
+            besideScrollerAt: CGRect(x: 372, y: 28, width: 17, height: 600)
+        )
+
+        #expect(besideRightScroller == 0 ..< 355)
+        #expect(besideLeftScroller == 17 ..< 372)
+        #expect(besideScrollerOutside == nil)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("Turning the switch off takes the masks off and keeps them off")
+    func turningItOffRemovesTheMasks() {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+        fixture.layOut()
+
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = false
+        fixture.scroll(toDocumentY: 900)
+        fixture.window.setContentSize(NSSize(width: 260, height: 600))
+        fixture.layOut()
+
+        #expect(fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller == false)
+        #expect(fixture.topSeparatorLayer()?.mask == nil)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("Turning the switch on twice installs one clipping")
+    func settingItTwiceInstallsOnce() throws {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+        let maskLayer = try #require(fixture.topSeparatorLayer()?.mask)
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+        fixture.scroll(toDocumentY: 900)
+
+        #expect(fixture.topSeparatorLayer()?.mask === maskLayer)
+    }
+
+    @available(macOS 27.0, *)
+    @Test("A mask someone else hung on the separator is left alone")
+    func aMaskOfSomeoneElseIsLeftAlone() throws {
+        let fixture = FloatingGroupRowFixture()
+        defer { fixture.tearDown() }
+        let separatorLayer = try #require(fixture.topSeparatorLayer())
+        let foreignMask = CALayer()
+        separatorLayer.mask = foreignMask
+
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+        fixture.scroll(toDocumentY: 900)
+        fixture.scrollView.box.scrollPocketSeparatorsStopAtScroller = false
+
+        #expect(separatorLayer.mask === foreignMask)
+    }
 }
 
 // MARK: - Fixture
@@ -510,6 +748,176 @@ extension ScrollPocketTests {
 
         private static func backdropLayers(in layer: CALayer) -> [CABackdropLayer] {
             ((layer as? CABackdropLayer).map { [$0] } ?? []) + (layer.sublayers ?? []).flatMap { backdropLayers(in: $0) }
+        }
+    }
+
+    /// A source list outline in a scroll view filling a window outside every display, under a top safe area as deep as
+    /// a bar floating over the list — how Xcode's navigators and RuntimeViewer's sidebar are laid out — scrolled into
+    /// its first section, so that the section's header floats under the bar. The vertical scroller is a legacy one
+    /// unless asked otherwise: what scroll bars shown always give.
+    @MainActor
+    final class FloatingGroupRowFixture {
+        static let topBarDepth: CGFloat = 28
+        /// How far below the safe area the first row starts, as RuntimeViewer's navigator lists have it.
+        static let topContentInsetBeyondSafeArea: CGFloat = 8
+
+        let window: NSWindow
+        let scrollView: NSScrollView
+        let outlineView: NSOutlineView
+        private let dataSource: SectionedOutlineDataSource
+
+        init(
+            floatsGroupRows: Bool = true,
+            scrollerStyle: NSScroller.Style = .legacy,
+            rowsPerSection: Int = 60,
+            autohidesScrollers: Bool = false
+        ) {
+            let bounds = NSRect(x: 0, y: 0, width: 300, height: 600)
+            window = NSWindow(
+                contentRect: bounds.offsetBy(dx: -6000, dy: -6000),
+                styleMask: [.titled, .resizable],
+                backing: .buffered,
+                defer: false
+            )
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: .darkAqua)
+            let containerView = NSView(frame: bounds)
+            window.contentView = containerView
+
+            outlineView = NSOutlineView()
+            outlineView.headerView = nil
+            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Column"))
+            outlineView.addTableColumn(column)
+            outlineView.outlineTableColumn = column
+            outlineView.style = .sourceList
+            outlineView.floatsGroupRows = floatsGroupRows
+            dataSource = SectionedOutlineDataSource(rowsPerSection: rowsPerSection)
+            outlineView.dataSource = dataSource
+            outlineView.delegate = dataSource
+
+            scrollView = NSScrollView(frame: bounds)
+            scrollView.autoresizingMask = [.width, .height]
+            scrollView.documentView = outlineView
+            scrollView.hasVerticalScroller = true
+            scrollView.autohidesScrollers = autohidesScrollers
+            scrollView.scrollerStyle = scrollerStyle
+            scrollView.additionalSafeAreaInsets = NSEdgeInsets(top: Self.topBarDepth, left: 0, bottom: 0, right: 0)
+            scrollView.contentView.automaticallyAdjustsContentInsets = false
+            containerView.addSubview(scrollView)
+
+            outlineView.reloadData()
+            for section in dataSource.sections {
+                outlineView.expandItem(section)
+            }
+
+            window.orderFrontRegardless()
+            layOut()
+            scrollView.contentView.contentInsets = NSEdgeInsets(
+                top: scrollView.safeAreaInsets.top + Self.topContentInsetBeyondSafeArea,
+                left: 0,
+                bottom: 0,
+                right: 0
+            )
+            scroll(toDocumentY: 400)
+        }
+
+        /// Scrolls so that `documentY` of the outline is at the top of the content area, then lays out.
+        func scroll(toDocumentY documentY: CGFloat) {
+            let clipView = scrollView.contentView
+            clipView.scroll(to: NSPoint(x: clipView.bounds.minX, y: documentY - clipView.contentInsets.top))
+            scrollView.reflectScrolledClipView(clipView)
+            layOut()
+        }
+
+        /// What the window does at the end of a run loop turn, and then the Core Animation commit in which AppKit
+        /// updates the pockets' layers.
+        func layOut() {
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            CATransaction.flush()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+
+        func tearDown() {
+            window.orderOut(nil)
+        }
+
+        /// The group row floating over the list: the table moves its row view out into a container in the scroll view.
+        func floatingGroupRow() -> NSTableRowView? {
+            scrollView.subviews.lazy.flatMap(\.subviews).compactMap { $0 as? NSTableRowView }.first
+        }
+
+        /// The top pocket's separator, found by the names AppKit 27.2 gives its layers (report, section 6) — on its own,
+        /// not through the wrapper, so that these tests notice a rename even when the wrapper does not.
+        func topSeparatorLayer() -> CALayer? {
+            let pocketLayerTree = scrollView.box.scrollPocket(on: .top)?.layer?.sublayers?.first { $0.name == "v8" }
+            return pocketLayerTree?.sublayers?.first { $0.name == "Separator" }
+        }
+
+        func frameInScrollView(of layer: CALayer) -> CGRect {
+            guard let scrollViewLayer = scrollView.layer else { return .null }
+            return layer.convert(layer.bounds, to: scrollViewLayer)
+        }
+
+        /// The vertical scroller's frame, while it is shown.
+        func scrollerFrame() -> CGRect? {
+            guard let scroller = scrollView.verticalScroller, !scroller.isHidden else { return nil }
+            return scroller.frame
+        }
+
+        /// The horizontal extent of the top separator its mask lets show, in the scroll view's coordinates: all of it
+        /// when it has no mask.
+        func shownRangeOfTopSeparator() -> ClosedRange<CGFloat>? {
+            guard let separatorLayer = topSeparatorLayer(), let scrollViewLayer = scrollView.layer else { return nil }
+            let separatorFrame = separatorLayer.convert(separatorLayer.bounds, to: scrollViewLayer)
+            guard let maskLayer = separatorLayer.mask else { return separatorFrame.minX ... separatorFrame.maxX }
+            let shownFrame = separatorFrame.intersection(separatorLayer.convert(maskLayer.frame, to: scrollViewLayer))
+            return shownFrame.isNull ? nil : shownFrame.minX ... shownFrame.maxX
+        }
+    }
+
+    /// Three sections of plain rows, each section a group item.
+    final class SectionedOutlineDataSource: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate {
+        final class Item {
+            let title: String
+            let children: [Item]
+
+            init(title: String, children: [Item] = []) {
+                self.title = title
+                self.children = children
+            }
+        }
+
+        let sections: [Item]
+
+        init(rowsPerSection: Int) {
+            sections = (0 ..< 3).map { sectionIndex in
+                Item(
+                    title: "Section \(sectionIndex)",
+                    children: (0 ..< rowsPerSection).map { rowIndex in Item(title: "Row \(sectionIndex).\(rowIndex)") }
+                )
+            }
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
+            (item as? Item)?.children.count ?? sections.count
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
+            (item as? Item)?.children[index] ?? sections[index]
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
+            (item as? Item)?.children.isEmpty == false
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, isGroupItem item: Any) -> Bool {
+            guard let item = item as? Item else { return false }
+            return sections.contains { $0 === item }
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
+            (item as? Item).map { NSTextField(labelWithString: $0.title) }
         }
     }
 }

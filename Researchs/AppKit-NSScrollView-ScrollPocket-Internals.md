@@ -226,7 +226,67 @@ occlusion views' capture views at its back. Measured on 27.2, in RuntimeViewer's
   Those pockets still lie beneath it; `-[NSScrollView setAllowedPocketEdges:0]` removes them altogether (and with them
   any container registered on them), but Xcode leaves them, and so does RuntimeViewer.
 
-## 6. Open questions
+## 6. The separator
+
+> Read off macOS 27.2 (the same cache and IDA database as section 5), 2026-11-29. Measured on macOS 27.2.1 (26B131),
+> first with a throwaway probe in RuntimeViewer's package tests on a MacBook Pro, then with the `FloatingGroupRowFixture`
+> tests in `ScrollPocketTests.swift`. The case behind it: RuntimeViewer's sidebar, with scroll bars shown always.
+
+**The symptom.** A list running under a bar — its top safe area as deep as the bar — with scroll bars shown always, the
+vertical scroller in a column of its own beside the clip view. Scrolled until a section header floats under the bar,
+the hairline under the header runs on across the scroller's track to the scroll view's trailing edge. The header's
+row view stops at the clip view; the line does not.
+
+**Who draws it.** The pocket's v8 layer tree (the `CALayer` named `v8` under the pocket view's layer) holds a
+`CALayer` named `Separator`, made by `sub_18B463018` the first time the model gives it an opacity above 0, with a
+shared delegate that turns actions off. From then on every pocket update — `sub_18B466DD4`, called from
+`NSScrollPocket.layout()` (`0x18B479FA0`) and eleven other places, scrolling among them — sets its `backgroundColor`,
+its `frame`, a `zPosition` of 1 and its `opacity`, and nothing else: never its mask. The frame (`sub_18B462AEC`) runs
+along the pocket's content-facing edge, as wide as the `v8` layer's bounds — the pocket's — and
+`round(scale × 2/3) / scale` thick, half a point on a 2× display. Measured colour: white at 7 % in dark appearance,
+black at 10 % in light. `allowsSeparator` (`sub_18B473E5C`) switches it off altogether; nothing narrows it.
+
+**Why it spans the scroller.** Two things, both AppKit's own:
+
+- A floating group row is a top pocket container. `-[NSTableRowData _setFloatingRowAtIndex:forType:]`
+  (`0x18AEB9F18`) takes the row's own view (`rowViewAtRow:makeIfNecessary:`), and the block in
+  `-[NSTableRowData _updateFloatingGroupRowView:row:]` (`0x18A52B9A0`) moves it into the scroll view's floating
+  subviews and calls `registerPocketContainer:onEdge:0` on it; leaving, it unregisters. So the top pocket reaches down
+  to the bottom of the floating row whatever the caller registered.
+- The top pocket starts from the scroll view's whole `bounds` (`_updateTopPocketGeometry`, `0x18AE6D014`): a strip as
+  deep as the top safe area, as wide as the scroll view, united with the containers. The floating row is only as wide
+  as the clip view, but the union keeps the strip's width.
+
+Measured with the same list six ways (300-point wide window in the probe, 17-point legacy scroller):
+
+| Layout | Top pocket | `Separator` |
+|---|---|---|
+| list between the bars, no safe area, no pocket call | 355 × 19 — the floating row alone | 355 wide, stops at the scroller |
+| list under the bars, the bar's depth as top safe area, public API only | 372 × 55 | 372 wide, across the scroller |
+| the same, both edges always shown | 372 × 55 | 372 wide |
+| the same, the bars registered as plain views | 372 × 55 | 372 wide |
+| the same, the bars registered and answering the bar style | 372 × 55 | 372 wide |
+| RuntimeViewer's `NavigatorScrollViewLayout` as is | 372 × 55 | 372 wide |
+
+So the width comes from the top safe area alone; none of the private calls of sections 1 to 3 changes it. Without a
+floating row the pocket ends at the safe area, which is where a legacy scroller begins: the line is then the bar's
+border, along the scroller's top end, not across it.
+
+**A mask stays.** A mask hung on `Separator` survived scrolling further, back to the top and down again, the window
+narrowed and widened, the appearance switched both ways, the scroller style switched both ways, the scroll view hidden
+and shown, and the window ordered out and in: the layer was the same object throughout and kept the mask. The layer
+lives as long as its pocket; a pocket AppKit destroys (`_destroyPocketForEdge:`) and makes again comes with a new one.
+`NSScrollView.box.scrollPocketSeparatorsStopAtScroller` is built on this.
+
+**Not the banner.** A floating group row of an inset or plain table gets an `NSBannerView` as its background
+(`-[NSTableRowView _makeGroupBackgroundView]`, `0x18A52A698`), whose `_NSBannerDecorationView` draws a divider of its own
+along the row — but not a source list row (`_needsGroupBackgroundView`, `0x18A4861FC`, answers NO for one), and the
+row is only as wide as the clip view anyway. The line across the scroller is the pocket's.
+
+**macOS 26.** Its pocket has no v8 layer tree; separators there belong to `NSHardPocketView` (`_edgesWithSeparators`).
+Not measured.
+
+## 7. Open questions
 
 - What each `scrollPocketStyle` value draws, and what the element styles other than 2 change.
 - What `allowedPocketEdges` restricts. Of `_scrollPocketElementBehavioralVariance` only one bit is known: an element
