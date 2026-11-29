@@ -51,6 +51,16 @@ extension FrameworkToolbox where Base: NSScrollView {
 /// mask on the layer that shows only the part to keep, and recomputes it whenever the geometry it depends on changes:
 /// the clip view's frame and bounds, the vertical scroller's frame, and each pocket's frame. The notifications arrive
 /// in the same layout pass as AppKit's own changes, so the mask lands in the same Core Animation commit.
+///
+/// Those notifications alone miss a page that comes up with its clip view already inset: the clip view and the
+/// scroller post their last changes while the scroll view is joining the window, before it has a layer; AppKit then
+/// gives it one, makes the pocket in the first layout and the separator after that, and nothing told this object about
+/// any of it until the first scroll (measured on macOS 27.2.1). It therefore also watches, through key-value
+/// observing, the scroll view's `layer`, which it gets on joining a window; that layer's `sublayers`, which gain the
+/// layer of every pocket AppKit adds; and each pocket's `v8` layer's `sublayers`, which gain the separator.
+/// `addSublayer(_:)` and `insertSublayer(_:at:)` post the notifications for `sublayers`. A change of the scroll view's
+/// layer or of its layer tree also asks for one more update on the next turn of the main queue, in case AppKit records
+/// a new pocket only after adding its view.
 @MainActor
 final class ScrollPocketSeparatorClipping: NSObject {
     /// The name of the pocket's layer tree, a sublayer of the pocket view's layer (macOS 27.2).
@@ -75,16 +85,35 @@ final class ScrollPocketSeparatorClipping: NSObject {
     private var observedPockets: [NSScrollView.ScrollPocketEdge: NSView] = [:]
     private var hungMasks: [NSScrollView.ScrollPocketEdge: HungMask] = [:]
 
+    /// The scroll view's own layer, which it gets on joining a window, and the observation of it.
+    private var scrollViewLayerAssignmentObservation: NSKeyValueObservation?
+    /// The scroll view's layer, whose sublayers gain each pocket's layer, and the observation of them.
+    private weak var observedScrollViewLayer: CALayer?
+    private var scrollViewLayerObservation: NSKeyValueObservation?
+    /// Each pocket's `v8` layer, whose sublayers gain the separator, and the observations of them.
+    private var observedPocketLayerTrees: [NSScrollView.ScrollPocketEdge: CALayer] = [:]
+    private var pocketLayerTreeObservations: [NSScrollView.ScrollPocketEdge: NSKeyValueObservation] = [:]
+
+    private var isUpdating = false
+    private var isDeferredUpdateScheduled = false
+
     init(scrollView: NSScrollView) {
         self.scrollView = scrollView
         super.init()
+        scrollViewLayerAssignmentObservation = scrollView.observe(\.layer) { [weak self] _, _ in
+            self?.layerTreeDidChange(asksForDeferredUpdate: true)
+        }
     }
 
     /// The separator layer AppKit made in `pocket`, or `nil` when it has made none yet or its layer tree is not the
     /// one read off macOS 27.2.
     static func separatorLayer(in pocket: NSView) -> CALayer? {
-        let pocketLayerTree = pocket.layer?.sublayers?.first { $0.name == pocketLayerTreeName }
-        return pocketLayerTree?.sublayers?.first { $0.name == separatorLayerName }
+        pocketLayerTree(in: pocket)?.sublayers?.first { $0.name == separatorLayerName }
+    }
+
+    /// The root of the layer tree the pocket draws through, a sublayer of the pocket view's layer.
+    private static func pocketLayerTree(in pocket: NSView) -> CALayer? {
+        pocket.layer?.sublayers?.first { $0.name == pocketLayerTreeName }
     }
 
     /// The mask this object hung on the separator of the pocket on `edge`, while it is hung there.
@@ -96,7 +125,10 @@ final class ScrollPocketSeparatorClipping: NSObject {
 
     /// Brings the observed views and every separator's mask up to date with the scroll view.
     func update() {
-        guard let scrollView else { return }
+        // A mask or an observation set up here can make a layer tree post again while this runs.
+        guard let scrollView, !isUpdating else { return }
+        isUpdating = true
+        defer { isUpdating = false }
         observeCurrentViews(of: scrollView)
         for edge in NSScrollView.ScrollPocketEdge.allCases {
             updateSeparator(on: edge, of: scrollView)
@@ -109,6 +141,15 @@ final class ScrollPocketSeparatorClipping: NSObject {
         observedClipView = nil
         observedScroller = nil
         observedPockets = [:]
+        scrollViewLayerAssignmentObservation?.invalidate()
+        scrollViewLayerAssignmentObservation = nil
+        scrollViewLayerObservation?.invalidate()
+        scrollViewLayerObservation = nil
+        observedScrollViewLayer = nil
+        pocketLayerTreeObservations.values.forEach { $0.invalidate() }
+        pocketLayerTreeObservations = [:]
+        observedPocketLayerTrees = [:]
+        scrollView = nil
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for hungMask in hungMasks.values where hungMask.separatorLayer?.mask === hungMask.maskLayer {
@@ -120,6 +161,33 @@ final class ScrollPocketSeparatorClipping: NSObject {
 
     @objc private func geometryDidChange(_ notification: Notification) {
         update()
+    }
+
+    /// The scroll view got a layer, or a layer tree gained or lost a layer: a pocket, or a pocket's separator.
+    /// Key-value notifications arrive on the thread that made the change, which for AppKit's views is the main thread.
+    private nonisolated func layerTreeDidChange(asksForDeferredUpdate: Bool) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.update()
+            }
+            return
+        }
+        MainActor.assumeIsolated {
+            update()
+            if asksForDeferredUpdate {
+                scheduleDeferredUpdate()
+            }
+        }
+    }
+
+    private func scheduleDeferredUpdate() {
+        guard !isDeferredUpdateScheduled else { return }
+        isDeferredUpdateScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            isDeferredUpdateScheduled = false
+            update()
+        }
     }
 
     // MARK: Observing
@@ -150,17 +218,36 @@ final class ScrollPocketSeparatorClipping: NSObject {
             observedScroller = scroller
         }
 
+        let scrollViewLayer = scrollView.layer
+        if observedScrollViewLayer !== scrollViewLayer {
+            scrollViewLayerObservation?.invalidate()
+            scrollViewLayerObservation = scrollViewLayer?.observe(\.sublayers) { [weak self] _, _ in
+                self?.layerTreeDidChange(asksForDeferredUpdate: true)
+            }
+            observedScrollViewLayer = scrollViewLayer
+        }
+
         for edge in NSScrollView.ScrollPocketEdge.allCases {
             let pocket = scrollView.box.scrollPocket(on: edge)
-            guard observedPockets[edge] !== pocket else { continue }
-            if let observedPocket = observedPockets[edge] {
-                stopObserving(observedPocket, for: NSView.frameDidChangeNotification)
+            if observedPockets[edge] !== pocket {
+                if let observedPocket = observedPockets[edge] {
+                    stopObserving(observedPocket, for: NSView.frameDidChangeNotification)
+                }
+                if let pocket {
+                    pocket.postsFrameChangedNotifications = true
+                    startObserving(pocket, for: NSView.frameDidChangeNotification)
+                }
+                observedPockets[edge] = pocket
             }
-            if let pocket {
-                pocket.postsFrameChangedNotifications = true
-                startObserving(pocket, for: NSView.frameDidChangeNotification)
+
+            let pocketLayerTree = pocket.flatMap(Self.pocketLayerTree(in:))
+            if observedPocketLayerTrees[edge] !== pocketLayerTree {
+                pocketLayerTreeObservations[edge]?.invalidate()
+                pocketLayerTreeObservations[edge] = pocketLayerTree?.observe(\.sublayers) { [weak self] _, _ in
+                    self?.layerTreeDidChange(asksForDeferredUpdate: false)
+                }
+                observedPocketLayerTrees[edge] = pocketLayerTree
             }
-            observedPockets[edge] = pocket
         }
     }
 

@@ -446,6 +446,29 @@ struct ScrollPocketTests {
         #expect(shownRange.upperBound == fixture.scrollView.contentView.frame.maxX)
     }
 
+    /// The way a navigator page comes up: the switch on and the clip view's insets set while the page builds its
+    /// view, before it is in a window, and the list's rows arriving once it is on screen. AppKit makes the pocket in
+    /// the first layout and its separator soon after, and the floating group row then stretches the pocket — none of
+    /// it moving the clip view or the scroller. Until 0.53.1 the separator stayed unmasked until the first scroll.
+    @available(macOS 27.0, *)
+    @Test("A page that comes up with its rows arriving later gets its separator masked without any scrolling", arguments: [false, true])
+    func separatorIsMaskedBeforeAnyScrolling(alwaysShowsPocketEdges: Bool) throws {
+        let fixture = FloatingGroupRowFixture(
+            turnsSwitchOnBeforeLayout: true,
+            loadsRowsAfterShowing: true,
+            initialDocumentY: nil,
+            setsContentInsetsBeforeShowing: true,
+            alwaysShowsPocketEdges: alwaysShowsPocketEdges
+        )
+        defer { fixture.tearDown() }
+
+        let separatorLayer = try #require(fixture.topSeparatorLayer())
+        let scrollerFrame = try #require(fixture.scrollerFrame())
+        #expect(fixture.frameInScrollView(of: separatorLayer).minY > scrollerFrame.minY)
+        #expect(separatorLayer.mask != nil)
+        #expect(fixture.shownRangeOfTopSeparator()?.upperBound == scrollerFrame.minX)
+    }
+
     /// Which side the scroller sits on is AppKit's choice for the whole process (`NSScrollViewShouldFlipScrollerForRTL`,
     /// the application's layout direction by default), so a test process always has it on the right; the left is
     /// checked on the computation itself.
@@ -770,7 +793,12 @@ extension ScrollPocketTests {
             floatsGroupRows: Bool = true,
             scrollerStyle: NSScroller.Style = .legacy,
             rowsPerSection: Int = 60,
-            autohidesScrollers: Bool = false
+            autohidesScrollers: Bool = false,
+            turnsSwitchOnBeforeLayout: Bool = false,
+            loadsRowsAfterShowing: Bool = false,
+            initialDocumentY: CGFloat? = 400,
+            setsContentInsetsBeforeShowing: Bool = false,
+            alwaysShowsPocketEdges: Bool = false
         ) {
             let bounds = NSRect(x: 0, y: 0, width: 300, height: 600)
             window = NSWindow(
@@ -803,22 +831,47 @@ extension ScrollPocketTests {
             scrollView.scrollerStyle = scrollerStyle
             scrollView.additionalSafeAreaInsets = NSEdgeInsets(top: Self.topBarDepth, left: 0, bottom: 0, right: 0)
             scrollView.contentView.automaticallyAdjustsContentInsets = false
+            if alwaysShowsPocketEdges {
+                scrollView.box.alwaysShownScrollPocketEdges = [.top, .bottom]
+            }
+            if setsContentInsetsBeforeShowing {
+                scrollView.contentView.contentInsets = NSEdgeInsets(top: Self.topBarDepth + Self.topContentInsetBeyondSafeArea, left: 0, bottom: 0, right: 0)
+            }
+            // As a navigator page does: it turns the switch on while it builds its view, before the view is in a window.
+            if turnsSwitchOnBeforeLayout {
+                scrollView.box.scrollPocketSeparatorsStopAtScroller = true
+            }
             containerView.addSubview(scrollView)
 
-            outlineView.reloadData()
-            for section in dataSource.sections {
-                outlineView.expandItem(section)
+            if !loadsRowsAfterShowing {
+                loadRows()
             }
 
             window.orderFrontRegardless()
             layOut()
-            scrollView.contentView.contentInsets = NSEdgeInsets(
-                top: scrollView.safeAreaInsets.top + Self.topContentInsetBeyondSafeArea,
-                left: 0,
-                bottom: 0,
-                right: 0
-            )
-            scroll(toDocumentY: 400)
+            if !setsContentInsetsBeforeShowing {
+                scrollView.contentView.contentInsets = NSEdgeInsets(
+                    top: scrollView.safeAreaInsets.top + Self.topContentInsetBeyondSafeArea,
+                    left: 0,
+                    bottom: 0,
+                    right: 0
+                )
+            }
+            // A navigator page's list arrives after its window is on screen.
+            if loadsRowsAfterShowing {
+                loadRows()
+                layOut()
+            }
+            if let initialDocumentY {
+                scroll(toDocumentY: initialDocumentY)
+            }
+        }
+
+        func loadRows() {
+            outlineView.reloadData()
+            for section in dataSource.sections {
+                outlineView.expandItem(section)
+            }
         }
 
         /// Scrolls so that `documentY` of the outline is at the top of the content area, then lays out.
