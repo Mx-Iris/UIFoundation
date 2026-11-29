@@ -1,7 +1,7 @@
 //
 //  Read off macOS 27.2's AppKit and measured on macOS 27.2.1 (26B131).
 //  Reverse-engineering notes: Researchs/AppKit-NSScrollView-ScrollPocket-Internals.md, section 6
-//  Decision record: Documentations/Evolutions/draft-scroll-pocket-separators-stop-at-scroller.md
+//  Decision record: Documentations/Evolutions/0046-scroll-pocket-separators-stop-at-scroller.md
 //
 
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)

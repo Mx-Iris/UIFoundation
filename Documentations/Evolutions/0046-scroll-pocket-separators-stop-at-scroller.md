@@ -1,13 +1,13 @@
-# Draft - 滚动边缘的分隔线不再横穿常显的滚动条
+# 0046 - 滚动边缘的分隔线不再横穿常显的滚动条
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-11-29
 - **最后更新**: 2026-11-29
 - **所属愿景**: 无
 - **关联提案**: [0029 - NSScrollView 的滚动边缘（scroll pocket）](0029-scroll-view-scroll-pockets.md)、[0038 - 并排滚动视图的滚动边缘](0038-scroll-pockets-across-scroll-views.md)
 - **实现分支 / PR**: `feature/scroll-pocket-separators-stop-at-scroller`
-- **配套文档**: 落地时在 [`ScrollPockets.md`](../ScrollPockets.md) 补一节「分隔线停在滚动条前」，逆向依据补进 [`Researchs/AppKit-NSScrollView-ScrollPocket-Internals.md`](../../Researchs/AppKit-NSScrollView-ScrollPocket-Internals.md) 新的第 6 节
+- **配套文档**: 使用指南 [`ScrollPockets.md`](../ScrollPockets.md)「滚动条常显时，别让分隔线横穿滚动条」一节与契约 8；逆向依据 [`Researchs/AppKit-NSScrollView-ScrollPocket-Internals.md`](../../Researchs/AppKit-NSScrollView-ScrollPocket-Internals.md) 第 6 节
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -126,7 +126,7 @@ view、竖滚动条、各条滚动边缘的 frame 变化以及 clip view 滚动�
 | `Tests/UIFoundationTests/ScrollPocketTests.swift` · `ScrollPocketTests` | 修改 | 新增行为测试（见落地步骤 2） | 先红后绿 | 2 |
 | `Documentations/ScrollPockets.md` | 修改 | 「用法」加一节「分隔线停在滚动条前」；「必须遵守的契约」加一条；「坑」加一条（图层名是私有的、26 不生效） | 指南与行为同批 | 3 |
 | `Documentations/Evolutions/README.md`、`Documentations/README.md` | 修改 | 登记本提案（draft → 落地编号） | 索引 | 0 / 4 |
-| `Documentations/Evolutions/draft-scroll-pocket-separators-stop-at-scroller.html` | 新增 | 网页版 | 提案规范 | 0 |
+| `Documentations/Evolutions/0046-scroll-pocket-separators-stop-at-scroller.html` | 新增 | 网页版 | 提案规范 | 0 |
 
 `AGENTS.md` 的组件索引已有「Scroll pockets」一行指向 `ScrollPockets.md`，不用改；`AgentPlugins/uifoundation/skills/`
 两个 skill 都不涉及 scroll pocket，不用改、不用抬插件版本。
@@ -324,8 +324,8 @@ macOS 27 时 `update()` 直接返回，不抛错、不记日志（每次滚动�
    - 行为：`settingItTwiceInstallsOnce`（重复打开只有一份观察）
    - 行为：`aMaskOfSomeoneElseIsLeftAlone`（`Separator` 已有别人的 mask 时不替换）
 3. **指南** —— 第 6 行：`ScrollPockets.md` 的用法、契约、坑（已完成）
-4. **落地与发版** —— 第 7 行：提案取号、`Implemented`、打 tag 0.53.0；随后在 RuntimeViewer 接入（见下游影响），由用户在
-   常显滚动条下目视确认侧栏、Find、Report 三处
+4. **落地与发版** —— 第 7 行：提案取号、`Implemented`、打 tag 0.53.0（已完成）；随后在 RuntimeViewer 接入（见下游影响），由用户在
+   常显滚动条下目视确认侧栏、Find、Report 三处（后续项，见决策日志）
 
 测试都会开窗口（与现有 `ScrollPocketTests` 一样放在屏幕外并 order front），在用户不在用的那台机器上跑。
 
@@ -342,3 +342,4 @@ macOS 27 时 `update()` 直接返回，不抛错、不记日志（每次滚动�
 | 2026-11-29 | In Progress；属性放进新文件 | 实现分支 `feature/scroll-pocket-separators-stop-at-scroller`。`scrollPocketSeparatorsStopAtScroller` 要用一个文件私有的关联属性（`@AssociatedObject`，照 `CustomToolTipManager` 的写法），所以与 `ScrollPocketSeparatorClipping` 放在同一个新文件里，`NSScrollView+ScrollPocket.swift` 不改。测试里找分隔线的写法独立于实现（按图层名直接找），AppKit 改名时钉住行为的测试不会被实现的退化掩盖。 |
 | 2026-11-29 | 左侧滚动条改测计算 | 竖滚动条放左还是右由 AppKit 按整个进程决定（`NSScrollViewShouldFlipScrollerForRTL`，默认取 `NSApp.userInterfaceLayoutDirection`，一次算定后缓存），单个滚动视图设 `userInterfaceLayoutDirection` 不起作用，测试进程里滚动条永远在右边（MacBook 实测，这条窗口测试因此失败）。把「保留哪一段」抽成纯函数 `ScrollPocketSeparatorClipping.keptHorizontalRange(ofPocketBounds:besideScrollerAt:)`，用左右两侧的滚动条矩形直接测它，替掉原计划的 `scrollerOnTheLeftKeepsTheRightPart`。 |
 | 2026-11-29 | 实现完成，待用户看过后收尾 | 三步已提交。验证：MacBook（macOS 27.2.1）上 `swift test --traits AppleInternal --filter ScrollPocketTests` 34 条全过，整个 `UIFoundationTests` 323 条通过（1 条是测试里早已标注的已知问题）；本机全部 trait 组合编译通过。文档：使用指南 `ScrollPockets.md`（用法、契约 8、坑）与报告第 6 节已同批更新，不另写实现说明；`Glossary.md` 只有 AsyncDocument 的「快照模型」一条，scroll pocket 一族向来不进术语表，本次不加。落地时剩：取号、发版（计划 0.53.0）、RuntimeViewer 接入并请用户在常显滚动条下目视。 |
+| 2026-11-29 | Implemented，编号 0046，随 0.53.0 发布 | 用户看过后同意收尾并发版。配套文档登记在头部：使用指南 `ScrollPockets.md` 的「滚动条常显时，别让分隔线横穿滚动条」一节与契约 8，逆向依据为报告第 6 节；不另写实现说明，不加术语（理由见上一行）。后续项：RuntimeViewer 接入（`NavigatorScrollViewLayout` 打开开关、UIFoundation 下限抬到 0.53.0），由它作为缺陷修复另行落地并请用户目视。 |

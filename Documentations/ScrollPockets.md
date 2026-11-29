@@ -92,7 +92,7 @@ scrollView.box.scrollPocketSeparatorsStopAtScroller = true
 贴着滚动条两端的线（没有浮动标题时，顶部 pocket 只到栏的下沿，那条线就是栏的边框）和浮动样式滚动条旁的线保持
 整条；pocket 的模糊与着色照旧铺满整个滚动视图。它给 AppKit 的分隔线图层挂一个 mask，并在 clip view、滚动条、
 pocket 的几何变化时跟着更新；关掉开关就摘掉 mask。决策记录见
-[`Evolutions/draft-scroll-pocket-separators-stop-at-scroller.md`](Evolutions/draft-scroll-pocket-separators-stop-at-scroller.md)，
+[`Evolutions/0046-scroll-pocket-separators-stop-at-scroller.md`](Evolutions/0046-scroll-pocket-separators-stop-at-scroller.md)，
 逆向依据见报告第 6 节。
 
 ## 必须遵守的契约
