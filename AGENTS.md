@@ -65,26 +65,25 @@ repo on disk.
 <important if="you need to build, test, or run this package or the example app">
 
 ```bash
-swift package update && swift build 2>&1 | xcsift
-swift package update && swift test 2>&1 | xcsift
-swift build 2>&1 | xcsift --print-warnings
-swift test --filter UIFoundationTests.testName 2>&1 | xcsift      # one test
-swift build --traits FilterUI 2>&1 | xcsift                       # one opt-in trait; same for swift test
+swift package update && swift build
+swift package update && swift test
+swift test --filter UIFoundationTests.testName      # one test
+swift build --traits FilterUI                       # one opt-in trait; same for swift test
 
 # Every opt-in trait at once. Collisions between trait-gated sources only show up here.
-swift build --traits AppKitPlus,AppleInternal,FilterUI,IDEIcons,Navigation,NSAttributedStringBuilder,QuickActionBar,Settings,SpotlightPanel,StatusItemController,SystemHUD,TabBar,WelcomePanel 2>&1 | xcsift
+swift build --traits AppKitPlus,AppleInternal,FilterUI,IDEIcons,Navigation,NSAttributedStringBuilder,QuickActionBar,Settings,SpotlightPanel,StatusItemController,SystemHUD,TabBar,WelcomePanel
 
 # Example app. It finds the library at ../../UIFoundation, and Xcode names a local package after its
 # real directory, so it builds only from a checkout whose directory is called UIFoundation — never
 # from a .worktrees/UIFoundation-<Purpose> worktree, not even through a symlink. From a worktree,
 # rsync the tree (without .git and .build) into a scratch directory named UIFoundation and build there.
-xcodebuild -project UIFoundationExample-macOS/UIFoundationExample-macOS.xcodeproj -scheme UIFoundationExample-macOS -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build 2>&1 | xcsift
+swift-xcode-build build --project UIFoundationExample-macOS/UIFoundationExample-macOS.xcodeproj --scheme UIFoundationExample-macOS -- CODE_SIGNING_ALLOWED=NO
 
 # The next two run through Xcode. Move UIFoundation.xcworkspace aside first — it only exposes the example schemes.
 # Asset catalogs: swift build / swift test never run actool, so catalog lookups return nil there.
-xcodebuild -scheme UIFoundation-Package -destination "platform=macOS" test -only-testing:UIFoundationTests/FilterResourcesTests
+swift-xcode-build test --scheme UIFoundation-Package --only-testing UIFoundationTests/FilterResourcesTests
 # UIKit notification-message parity: Mac Catalyst, never a simulator.
-xcodebuild test -scheme UIFoundation-Package -destination 'platform=macOS,variant=Mac Catalyst' -only-testing:UIFoundationTests/UIKitNotificationMessageParityTests
+swift-xcode-build test --scheme UIFoundation-Package --platform mac-catalyst --only-testing UIFoundationTests/UIKitNotificationMessageParityTests
 ```
 
 - **`swift package update` deletes the `AppKitPlus-Release` pin from the tracked `Package.resolved`**
