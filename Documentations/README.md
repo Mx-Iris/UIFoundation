@@ -133,6 +133,8 @@
 
 - [CodeReviewDecisions](CodeReviewDecisions.md) —— 代码审查里判为误报或不修的发现：结论、理由、什么时候重审。
   **每次审查先对照它**，已裁决、理由仍成立的直接跳过。
+- [代码库体检账本](Reviews/CodebaseAudits/README.md) —— 定期整仓体检的模块表、规则检查式与历次计数、
+  运行记录；各轮报告由它索引。
 
 ## 术语表
 
