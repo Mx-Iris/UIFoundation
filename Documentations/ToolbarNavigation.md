@@ -281,6 +281,24 @@ The computed-property-over-private-storage shape is what makes the initializer p
 `isDefault(_:)` / `isSelectable(_:)` / `isEnabled(_:)` naming. Both spellings reach the same place: the
 button's wrote `NSButton.isBordered`, and the item property forwards there.
 
+**Autosaving needs identifiers throughout.** A customizable toolbar (`allowsUserCustomization`,
+`true` by default) autosaves its configuration only when the toolbar and every item were given an
+identifier. Leave one out and the builder generates it from a process-wide counter in creation
+order (`"Toolbar 0"`, `"ToolbarItem 3"`), which can differ from launch to launch — another window
+opened first, a release that adds an item — so a configuration saved under it would be restored onto
+the wrong toolbar or the wrong items and then saved again in that state. Until 2026-12 such toolbars
+autosaved anyway. `NSToolbar.box.separator(_:)` follows the same rule: with no identifier it gets a
+generated one, distinct for every separator — they used to share one fixed identifier, so a second
+separator inserted the first one's `NSToolbarItem` again. A `TrackingSeparator` without an identifier
+counts as generated too. `ToolbarBuilderAutosaveTests` pins all of this.
+
+**The delegate returns the same `NSToolbarItem` every time it is asked.** AppKit's header asks for a
+new item on every call of `toolbar(_:itemForItemIdentifier:willBeInsertedIntoToolbar:)`, including
+the calls that build the customization palette (`willBeInsertedIntoToolbar` `false`). What sharing
+the instance does to an item with a custom view while the palette is open is not measured yet, and
+neither is whether a copy of such an item keeps its view — which is why the delegate has not been
+changed to copy.
+
 ---
 
 ## Further reading

@@ -147,6 +147,12 @@ which is why older code pulls such items out into locals.
 **Standard toolbar items sit on `.box`:** `NSToolbar.box.flexibleSpace`, not
 `ToolbarItem.flexibleSpace`. And `NSToolbar.View` takes its view in `init(_:view:)`.
 
+**A customizable toolbar remembers the user's layout only when everything is named.**
+It autosaves when the toolbar and every item — separators included,
+`NSToolbar.box.separator(id)` — get an identifier. Leave one out and the generated ones
+follow creation order across the process, so the builder turns autosaving off rather
+than restore a layout onto the wrong items. (Before 2026-12 it autosaved under them.)
+
 **A toolbar item's view must be configured before `window.toolbar = …`.** That
 assignment calls the delegate and measures each view on the spot; a view configured
 afterwards is measured in whatever state it was in. A spinning `NSProgressIndicator`

@@ -5,7 +5,11 @@ import UIFoundationToolbox
 
 extension FrameworkToolbox where Base: NSToolbar {
     /// A vertical line separator that can be inserted between toolbar items.
-    public static func separator() -> ToolbarItem {
+    ///
+    /// - Parameter identifier: The separator's identifier. Pass one to keep a
+    ///   customizable toolbar autosaving; `nil` generates one, distinct for
+    ///   every separator.
+    public static func separator(_ identifier: NSToolbarItem.Identifier? = nil) -> ToolbarItem {
         let margin: CGFloat = 4
         let lineWidth: CGFloat = 1
         let height: CGFloat = 16
@@ -17,7 +21,10 @@ extension FrameworkToolbox where Base: NSToolbar {
         line.fillColor = .separatorColor
         container.addSubview(line)
 
-        return NSToolbar.View(NSToolbarItem.Identifier("UIFoundation.Toolbar.separator"), view: container)
+        // Every separator needs an identifier of its own: a shared one appears
+        // twice in the toolbar's item list, and both lookups find the first
+        // separator, so one NSToolbarItem would be inserted twice.
+        return NSToolbar.View(identifier, view: container)
     }
 }
 

@@ -40,7 +40,7 @@ extension NSToolbar {
         public init(_ identifier: NSToolbarItem.Identifier? = nil, splitView: NSSplitView, dividerIndex: Int) {
             let resolvedIdentifier = identifier ?? NSToolbar.box.automaticIdentifier(for: "TrackingSeparator")
             self._item = TrackingNSToolbarItem(identifier: resolvedIdentifier, splitView: splitView, dividerIndex: dividerIndex)
-            super.init(resolvedIdentifier)
+            super.init(resolvedIdentifier, hasAutomaticIdentifier: identifier == nil)
             _item.owner = self
         }
 

@@ -240,8 +240,22 @@ open class ToolbarItem: NSObject {
 
     // MARK: - Init
 
+    /// Whether ``identifier`` was generated rather than given. A generated one
+    /// follows creation order, so it is no key to autosave a configuration
+    /// under.
+    let hasAutomaticIdentifier: Bool
+
     init(_ identifier: NSToolbarItem.Identifier? = nil) {
         self.identifier = identifier ?? NSToolbar.box.automaticIdentifier(for: "ToolbarItem")
+        self.hasAutomaticIdentifier = identifier == nil
+        super.init()
+    }
+
+    /// For a subclass that generates its own identifier, so the item still
+    /// counts as automatically identified.
+    init(_ identifier: NSToolbarItem.Identifier, hasAutomaticIdentifier: Bool) {
+        self.identifier = identifier
+        self.hasAutomaticIdentifier = hasAutomaticIdentifier
         super.init()
     }
 }

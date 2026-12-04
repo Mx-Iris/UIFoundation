@@ -11,14 +11,25 @@ extension NSToolbar {
 
     /// Creates a toolbar configured with the specified items.
     ///
+    /// A customizable toolbar autosaves its configuration only when it and
+    /// every item have an identifier of their own. Automatic identifiers are
+    /// numbered in creation order across the process, so they can differ from
+    /// one launch to the next — another window opened first, a release that
+    /// adds an item — and a configuration saved under them would come back on
+    /// the wrong toolbar or the wrong items.
+    ///
     /// - Parameters:
-    ///   - identifier: A string identifying the toolbar (used for autosaving). Pass
-    ///     `nil` for an automatically generated identifier.
+    ///   - identifier: A string identifying the toolbar, which its autosaved
+    ///     configuration is stored under. Pass `nil` for an automatically
+    ///     generated identifier and no autosaving.
     ///   - allowsUserCustomization: Whether the user can modify the contents.
     ///   - items: The toolbar items.
     public convenience init(_ identifier: NSToolbar.Identifier? = nil, allowsUserCustomization: Bool = true, items: [ToolbarItem]) {
         self.init(identifier: identifier ?? NSToolbar.box.makeAutomaticIdentifier(for: "Toolbar"))
         _installManagedItems(items, allowsUserCustomization: allowsUserCustomization)
+        autosavesConfiguration = allowsUserCustomization
+            && identifier != nil
+            && !items.contains(where: \.hasAutomaticIdentifier)
     }
 
     /// Creates a toolbar configured with the items produced by the builder.
@@ -31,7 +42,6 @@ extension NSToolbar {
         managedDelegate = manager
         delegate = manager
         self.allowsUserCustomization = allowsUserCustomization
-        autosavesConfiguration = allowsUserCustomization
         if #available(macOS 13.0, *) {
             centeredItemIdentifiers = Set(items.filter(\.isCentered).map(\.identifier))
         }
