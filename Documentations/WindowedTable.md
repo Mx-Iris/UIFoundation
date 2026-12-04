@@ -54,6 +54,8 @@ func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, ro
 5. **显示的字符串变了，要调 `invalidateFindIndex()`**：比如换了地址格式。`handle(.reloadAllRows)` 已经替你调过了。
    查找栏开着时会立即重新扫描；关着时等下次查找再扫。要等索引建好（比如测试里），等 `findIndexScanner.runningScan`
    的 `value`；被取消或被新扫描顶掉的扫描结束时不交付索引，读之前先看 `textFinderClient.stringLength()`。
+   换了数据源、行数还在后台解析时，查找栏拿到的是空索引（`makeDisplayedRows()` 此时返回 `nil`），缓存装上后的
+   `reloadAllRows` 才会扫真正的行。2026-12 之前这里会在主线程上把行数算一遍，大文件能卡几秒。
 6. **把 `controller` 设成 `nil` 就是关掉**：表格不再有行，也不再汇报滚动。同一张表要轮流显示别的内容时用它，
    不要靠换数据源。
 7. **只给行不能展开的表用**：它把行当成一层的表格。行能展开的表要用 `NSOutlineView`，不过 `NSOutlineView`

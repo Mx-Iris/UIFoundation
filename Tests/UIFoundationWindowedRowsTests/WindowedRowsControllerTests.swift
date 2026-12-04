@@ -224,4 +224,86 @@ struct WindowedRowsControllerTests {
         #expect(controller.isSearchActive == false)
         #expect(log.names == ["searchDidChange", "reloadAllRows"])
     }
+
+    // MARK: - Before the row count is resolved
+
+    /// Rows 500 ..< 600 match "match"; every other row does not.
+    private static func matchingText(_ index: Int) -> String {
+        (500 ..< 600).contains(index) ? "match \(index)" : "row \(index)"
+    }
+
+    @Test("a keyword typed before the row count is resolved waits for the cache instead of reading the count on the main thread")
+    func keywordBeforeInstallWaitsForTheCache() async throws {
+        let (controller, _) = makeController()
+        controller.setSource(makeNumberedSource(rowCount: 1_000, text: Self.matchingText))
+        controller.setSearchKeyword("match")
+
+        // Starting a search reads the source's row count, which the contract
+        // keeps off the main thread; until the background resolve installs the
+        // cache, the keyword can only wait.
+        #expect(controller.activeSearch == nil, "the search started on the main thread before the count was resolved")
+
+        try #require(await waitUntil { controller.installedCache != nil })
+        #expect(await waitUntil { controller.searchProgress?.isComplete == true }, "the waiting keyword was never applied")
+        #expect(controller.filteredRowCount == 100)
+        #expect(controller.numberOfDisplayedRows == 100)
+    }
+
+    @Test("displayed rows are not handed out before the row count is resolved")
+    func displayedRowsWaitForTheCache() async throws {
+        let (controller, _) = makeController()
+        controller.setSource(makeNumberedSource(rowCount: 1_000))
+
+        // Counting them would resolve the source's row count on the calling
+        // thread — the main thread, for a find bar rebuilding its index.
+        #expect(controller.makeDisplayedRows() == nil)
+
+        try #require(await waitUntil { controller.installedCache != nil })
+        #expect(controller.makeDisplayedRows()?.count == 1_000)
+    }
+
+    // MARK: - Scrolling while a search is active
+
+    private func searchedController() async throws -> (WindowedRowsController<NumberedRow>, EventLog) {
+        let (controller, log) = try await installedController(rowCount: 1_000, text: Self.matchingText)
+        controller.setSearchKeyword("match")
+        try #require(await waitUntil { controller.searchProgress?.isComplete == true })
+        try #require(controller.numberOfDisplayedRows == 100)
+        log.names.removeAll()
+        return (controller, log)
+    }
+
+    @Test("while searching, a drag forwards and settles the source rows of the displayed ones")
+    func dragWhileSearchingUsesSourceRows() async throws {
+        let (controller, log) = try await searchedController()
+
+        controller.userDidBeginDragging()
+        controller.reportVisibleRange(0 ..< 5)
+        controller.userDidEndDragging()
+
+        // Displayed rows 0 ..< 5 show source rows 500 ..< 505; the cache the
+        // events are forwarded to is indexed by source row.
+        #expect(log.names.contains("forwardVisibleRange(500..<505)"), "\(log.names)")
+        #expect(log.names.contains("settle(502, 1)"), "\(log.names)")
+    }
+
+    @Test("while searching, scrolling to a displayed row prewarms its source row")
+    func scrollToRowWhileSearchingPrewarmsTheSourceRow() async throws {
+        let (controller, log) = try await searchedController()
+
+        controller.scrollToRow(3)
+
+        #expect(log.names == ["prewarm(503, 1)", "scrollToRow(3)"])
+    }
+
+    @Test("while searching, a scroll report fetches the windows of the visible matches")
+    func scrollReportWhileSearchingFetchesTheMatches() async throws {
+        let (controller, _) = try await searchedController()
+        #expect(!controller.isRowLoaded(atDisplayedRow: 0))
+
+        controller.reportVisibleRange(0 ..< 5)
+
+        #expect(await waitUntil(timeoutMilliseconds: 2_000) { controller.isRowLoaded(atDisplayedRow: 0) },
+                "the cache fetched the windows of displayed rows 0 ..< 5 instead of source rows 500 ..< 505")
+    }
 }

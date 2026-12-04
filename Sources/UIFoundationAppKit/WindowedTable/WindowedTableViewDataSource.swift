@@ -93,7 +93,10 @@ public final class WindowedTableViewDataSource<Row: Sendable>: NSObject, NSTable
             controller?.installedCache?.prewarmSynchronous(centerRow: centerRow, radius: radius)
         case .scrollToRow(let rowIndex):
             tableView.scrollRowToVisible(rowIndex)
-            controller?.installedCache?.requestPrefetch(around: rowIndex)
+            // The row is a displayed one; the cache is indexed by source row.
+            if let controller, let sourceRow = controller.sourceRowIndex(forDisplayedRow: rowIndex) {
+                controller.installedCache?.requestPrefetch(around: sourceRow)
+            }
         case .cacheDidClear, .cacheDidInstall, .windowDidLoad, .searchDidChange, .searchProgressDidUpdate,
              .loadingIndicatorVisibilityDidChange, .dragDidBegin, .dragDidEnd:
             break

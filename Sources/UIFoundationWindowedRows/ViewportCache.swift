@@ -132,14 +132,20 @@ public final class ViewportCache<Row: Sendable> {
 
         if let preComputed = source.preComputedFirstWindow, !preComputed.isEmpty {
             let resolvedTotalCount = source.totalCount
-            let upperBound = min(policy.windowSize, preComputed.count, resolvedTotalCount)
-            if upperBound > 0 {
-                let injected = upperBound == preComputed.count
+            // Window 0 must hold every row it covers: `row(at:)` indexes into a
+            // resident window without checking its length. A host may have
+            // fetched the first rows for a different window size, so a shorter
+            // window is dropped and fetched as usual; a longer one is cut.
+            let firstWindowRowCount = min(policy.windowSize, resolvedTotalCount)
+            if firstWindowRowCount > 0, preComputed.count >= firstWindowRowCount {
+                let injected = firstWindowRowCount == preComputed.count
                     ? preComputed
-                    : Array(preComputed.prefix(upperBound))
+                    : Array(preComputed.prefix(firstWindowRowCount))
                 windows[0] = injected
                 leastRecentlyUsedOrder.append(0)
                 #log(.debug, "preComputed_first_window injected count=\(injected.count) totalCount=\(resolvedTotalCount)")
+            } else {
+                #log(.debug, "preComputed_first_window dropped count=\(preComputed.count) needed=\(firstWindowRowCount)")
             }
         }
     }

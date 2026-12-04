@@ -46,16 +46,18 @@ controller.setSource(source)
 ## 契约（签名上看不出来的）
 
 1. **`fetch` 必须是纯函数**：它会在后台线程上被并发调用，调用方有三个——缓存取窗口、搜索扫描、⌘F 建索引。闭包只能读捕获进来的不可变数据，必须恰好返回 `range.count` 行。
-2. **别在主线程上读 `totalCount`**：行数是第一次读时才算的，可能要扫描整个文件，控制器会在后台把它算好。为了不在建表时就把元素数组建出来，可以把数组放进 `WindowedLazyBox`，让行数和取行两个闭包共用这一个盒子。
+2. **别在主线程上读 `totalCount`**：行数是第一次读时才算的，可能要扫描整个文件，控制器会在后台把它算好。为了不在建表时就把元素数组建出来，可以把数组放进 `WindowedLazyBox`，让行数和取行两个闭包共用这一个盒子。控制器自己也守这一条：行数算好、缓存装上之前，`makeDisplayedRows()` 返回 `nil`（装上后的 `reloadAllRows` 是再取一次的时机），这期间应用的搜索词先存着，装上后才开始搜索——开始搜索要读行数。
 3. **事件要按顺序执行，有两个要转交给缓存**：
    - `forwardVisibleRange` 交给缓存的 `reportVisibleRange(_:)`；
    - `settle` 和 `prewarm` 交给缓存的 `prewarmSynchronous(centerRow:radius:)`。
 
    不执行它们，松手后看到的就一直是占位行。本库的 [WindowedTable](WindowedTable.md) 会替你执行。
+   这三个事件带的都是**来源行号**：搜索时控制器已经按 `filteredRowIndices` 换算好，原样交给缓存即可；可见的匹配行分散在几处时，每一段各发一个 `forwardVisibleRange`。2026-12 之前它们带的是显示行号，搜索时缓存取回的是不相干的窗口。
 4. **行数只在 `reloadAllRows` 时变**：`numberOfDisplayedRows` 与表格上一次全量重载时的行数保持一致；搜索进度到达时，只有伴随着 `reloadAllRows` 的那一次才会改它。
 5. **搜索结果只增不减**：`filteredRowIndices` 按升序排列、只往后追加，所以已显示的行位置不会变。显示的第 n 行对应来源的第 `filteredRowIndices[n]` 行；要拿来源行号，用 `sourceRowIndex(forDisplayedRow:)`，不要直接把显示行号当成来源行号。
 6. **扫描全部行时绕开缓存**：导出、建 ⌘F 索引这类需要遍历所有行的任务，用 `makeDisplayedRows()` 拿到 `WindowedDisplayedRows`，在后台直接从来源分批取。经过缓存逐行取的话，每行都会未命中，把可见区域附近的窗口挤掉。
 7. **昂贵的来源不要标成预热候选**：`isPrewarmCandidate` 为 `true` 的来源，松手后会在主线程上同步取行，只给建行便宜的来源标。
+   预热候选可以提前把首窗口取好、存进 `preComputedFirstWindowStorage`，要按缓存策略的 `windowSize` 取满（来源不足一个窗口就取全部行）：短了缓存不用它、照常再取一遍，长了只用前一个窗口。2026-12 之前短的首窗口也会装上，读到它缺的那几行时越界崩溃。
 
 ## 表格那边的约定
 

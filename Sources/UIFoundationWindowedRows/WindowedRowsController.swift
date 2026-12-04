@@ -85,13 +85,16 @@ public final class WindowedRowsController<Row: Sendable> {
         /// Reload these displayed rows: their window has arrived.
         case reloadRows(IndexSet)
         /// Pass this range to the cache's
-        /// ``ViewportCache/reportVisibleRange(_:)``: a drag has ended.
+        /// ``ViewportCache/reportVisibleRange(_:)``: a drag has ended. It holds
+        /// source rows, as the cache does; while a search is active, one event
+        /// follows for each run of matches in view.
         case forwardVisibleRange(Range<Int>)
         /// Call the cache's ``ViewportCache/prewarmSynchronous(centerRow:radius:)``
         /// now, before the next frame, so the rows in view after a drag are real.
+        /// The centre is a source row.
         case settle(centerRow: Int, radius: Int)
         /// Call the cache's ``ViewportCache/prewarmSynchronous(centerRow:radius:)``
-        /// for a row the table is about to scroll to.
+        /// for a row the table is about to scroll to. The centre is a source row.
         case prewarm(centerRow: Int, radius: Int)
         /// Scroll this displayed row into view.
         case scrollToRow(Int)
@@ -141,6 +144,11 @@ public final class WindowedRowsController<Row: Sendable> {
 
     /// The applied keyword, trimmed; empty when no search is active.
     public private(set) var searchKeyword: String = ""
+
+    /// A keyword applied before the source's row count was resolved. Starting
+    /// its search would read that count on the main thread, so it waits here
+    /// until ``install(_:countResolveDuration:)`` applies it.
+    private var keywordAwaitingCache: String?
 
     /// The source's row count; `0` until the cache is installed.
     public private(set) var totalRowCount: Int = 0
@@ -219,6 +227,7 @@ public final class WindowedRowsController<Row: Sendable> {
         sourceGeneration &+= 1
         emit(.cacheDidClear)
         cancelSearch()
+        keywordAwaitingCache = nil
 
         source = newSource
         totalRowCount = 0
@@ -268,7 +277,12 @@ public final class WindowedRowsController<Row: Sendable> {
         scrollCoordinator = ViewportScrollCoordinator(
             scrollCoalesceMillis: policy.scrollCoalesceMillis,
             scheduler: scheduler,
-            forwardToCache: { [weak cache] range in cache?.reportVisibleRange(range) }
+            forwardToCache: { [weak self, weak cache] displayedRange in
+                guard let self, let cache else { return }
+                for sourceRange in self.sourceRanges(forDisplayedRange: displayedRange) {
+                    cache.reportVisibleRange(sourceRange)
+                }
+            }
         )
         totalRowCount = cache.totalCount
         numberOfDisplayedRows = cache.totalCount
@@ -276,6 +290,45 @@ public final class WindowedRowsController<Row: Sendable> {
         emit(.cacheDidInstall(cache, countResolveDuration: countResolveDuration))
         emit(.reloadAllRows)
         cache.requestPrefetch(around: 0)
+
+        if let keyword = keywordAwaitingCache {
+            keywordAwaitingCache = nil
+            applySearchKeyword(keyword)
+        }
+    }
+
+    /// The source rows a run of displayed rows shows, as ranges a cache can
+    /// fetch.
+    ///
+    /// Without a search the two are the same rows. With one, the matches in
+    /// view can sit anywhere in the source, so a single covering range could
+    /// span the whole source; instead each run of matches whose windows touch
+    /// becomes one range.
+    private func sourceRanges(forDisplayedRange displayedRange: Range<Int>) -> [Range<Int>] {
+        guard isSearchActive, let activeSearch else { return [displayedRange] }
+        let indices = activeSearch.filteredRowIndices
+        let lowerBound = max(0, displayedRange.lowerBound)
+        let upperBound = min(indices.count, displayedRange.upperBound)
+        guard lowerBound < upperBound else { return [] }
+
+        // Only decides which matches share a range; a policy changed since the
+        // cache was built merges a little differently, nothing more.
+        let windowSize = max(1, policy.windowSize)
+        var ranges: [Range<Int>] = []
+        var runStart = indices[lowerBound]
+        var runEnd = runStart + 1
+        for displayedRow in (lowerBound + 1) ..< upperBound {
+            let sourceRow = indices[displayedRow]
+            if sourceRow / windowSize <= (runEnd - 1) / windowSize + 1 {
+                runEnd = sourceRow + 1
+            } else {
+                ranges.append(runStart ..< runEnd)
+                runStart = sourceRow
+                runEnd = sourceRow + 1
+            }
+        }
+        ranges.append(runStart ..< runEnd)
+        return ranges
     }
 
     private func reloadDisplayedRows(coveringSourceRows loadedRange: Range<Int>, in cache: ViewportCache<Row>) {
@@ -353,9 +406,12 @@ public final class WindowedRowsController<Row: Sendable> {
     }
 
     /// The displayed rows, for a background task that walks every one of them;
-    /// `nil` without a source.
+    /// `nil` without a source, and until its row count is resolved — counting
+    /// the rows before that would resolve it on the calling thread. A
+    /// ``Event/reloadAllRows`` follows the install, so a caller that got `nil`
+    /// asks again then.
     public func makeDisplayedRows() -> WindowedDisplayedRows<Row>? {
-        guard let source else { return nil }
+        guard let source, installedCache != nil else { return nil }
         return WindowedDisplayedRows(
             source: source,
             filteredSourceRowIndices: isSearchActive ? activeSearch?.filteredRowIndices : nil
@@ -391,14 +447,30 @@ public final class WindowedRowsController<Row: Sendable> {
 
     private func flushDraggedRange() {
         guard let scrollCoordinator, let pending = scrollCoordinator.userDidEndDragging() else { return }
-        emit(.forwardVisibleRange(pending))
-        emit(.settle(centerRow: ViewportScrollCoordinator.centerRow(of: pending), radius: 1))
+        // The cache these go to is indexed by source row, not displayed row.
+        for sourceRange in sourceRanges(forDisplayedRange: pending) {
+            emit(.forwardVisibleRange(sourceRange))
+        }
+        if let centerSourceRow = cacheRow(forDisplayedRow: ViewportScrollCoordinator.centerRow(of: pending)) {
+            emit(.settle(centerRow: centerSourceRow, radius: 1))
+        }
     }
 
     /// Fetches the rows around a displayed row and scrolls to it.
     public func scrollToRow(_ displayedRow: Int) {
-        emit(.prewarm(centerRow: displayedRow, radius: 1))
+        if let sourceRow = cacheRow(forDisplayedRow: displayedRow) {
+            emit(.prewarm(centerRow: sourceRow, radius: 1))
+        }
         emit(.scrollToRow(displayedRow))
+    }
+
+
+    /// The row to hand the cache for a displayed row: the same row without a
+    /// search, the matching source row with one, `nil` past the matches.
+    /// Unlike ``sourceRowIndex(forDisplayedRow:)`` it needs no installed cache,
+    /// so an event sent before the install still carries its row.
+    private func cacheRow(forDisplayedRow displayedRow: Int) -> Int? {
+        isSearchActive ? filteredSourceRowIndex(forDisplayedRow: displayedRow) : displayedRow
     }
 
     // MARK: - Search
@@ -431,7 +503,15 @@ public final class WindowedRowsController<Row: Sendable> {
         lastSearchProgressReloadUptime = nil
         let trimmedKeyword = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmedKeyword.isEmpty {
+            keywordAwaitingCache = nil
             cancelSearch()
+        } else if source != nil, installedCache == nil {
+            // A search reads the source's row count as it starts, and that
+            // count is still being resolved in the background (contract 2 of
+            // WindowedRows.md): wait for the install instead of resolving it
+            // here, on the main thread.
+            cancelSearch()
+            keywordAwaitingCache = keyword
         } else if let source {
             activeSearch?.cancel()
             searchKeyword = trimmedKeyword

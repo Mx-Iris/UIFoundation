@@ -123,4 +123,39 @@ struct ViewportCacheTests {
         #expect(cache.row(at: 9) == NumberedRow(index: 9))
         #expect(cache.diagnosticInfo.missCount == 0)
     }
+
+    @Test("a first window computed ahead of time but shorter than a window is not installed")
+    func shortPreComputedFirstWindowIsNotInstalled() {
+        // A host that fetched the first rows for a smaller window size than the
+        // policy's. Installed as window 0, its missing tail read past the end of
+        // the array: `row(at: 7)` trapped.
+        let source = makeNumberedSource(rowCount: 100, isPrewarmCandidate: true)
+        source.preComputedFirstWindowStorage?.store((0 ..< 5).map { NumberedRow(index: $0) })
+        let cache = ViewportCache(source: source, policy: ViewportWindowingPolicy(windowSize: 10), placeholder: NumberedRow.placeholder)
+
+        #expect(!cache.isRowResident(at: 7), "rows 5 ..< 10 are reported resident but are not in the window")
+        guard !cache.isRowResident(at: 7) else { return }
+        #expect(cache.row(at: 7) == NumberedRow.placeholder)
+    }
+
+    @Test("a first window computed ahead of time and longer than a window is cut to one")
+    func longPreComputedFirstWindowIsCut() {
+        let source = makeNumberedSource(rowCount: 100, isPrewarmCandidate: true)
+        source.preComputedFirstWindowStorage?.store((0 ..< 25).map { NumberedRow(index: $0) })
+        let cache = ViewportCache(source: source, policy: ViewportWindowingPolicy(windowSize: 10), placeholder: NumberedRow.placeholder)
+
+        #expect(cache.isRowResident(at: 9))
+        #expect(cache.row(at: 9) == NumberedRow(index: 9))
+        #expect(!cache.isRowResident(at: 10))
+    }
+
+    @Test("a first window computed ahead of time for a source shorter than a window is installed")
+    func preComputedFirstWindowOfShortSourceIsResident() {
+        let source = makeNumberedSource(rowCount: 4, isPrewarmCandidate: true)
+        source.preComputedFirstWindowStorage?.store((0 ..< 4).map { NumberedRow(index: $0) })
+        let cache = ViewportCache(source: source, policy: ViewportWindowingPolicy(windowSize: 10), placeholder: NumberedRow.placeholder)
+
+        #expect(cache.isRowResident(at: 3))
+        #expect(cache.row(at: 3) == NumberedRow(index: 3))
+    }
 }
