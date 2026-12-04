@@ -34,7 +34,12 @@ the synchronous pair is enough, because a synchronous method witnesses its async
 counterpart. The in-memory storage has one rule of its own: with nothing stored, `load()`
 throws `FileSystemSettingsStorage.LoadError.noStoredData`. The store reads exactly that
 error as "nothing written yet" and keeps the defaults; anything else comes back from
-`store.load()` as `.failed`.
+`store.load()` as `.failed`. After `.failed` the store suspends saving
+(`store.isSavingSuspended`) so the data it could not read survives for a build that can:
+edits stay in memory, and `save()` throws `SettingsStore.SaveError.storedDataNotLoaded`
+without writing — `try? store.save()` in a termination flush swallows that, which is
+what you want. To give the data up instead, call `store.resumeSaving()`; the next save
+replaces it.
 
 The store calls its storage from more than one thread, so the data sits in a `Mutex`:
 FrameworkToolbox's, from its `OSToolbox` module. UIFoundation already depends on
@@ -103,7 +108,8 @@ settings change at human speed, and the price is that nothing persists at all.
 
 **Symptom to recognise:** settings appear to work all session and reset on the next
 launch, and the stored file's modification time only ever advances when the app is
-quit normally. The termination flush writes unconditionally, so it masks the bug for
+quit normally. The termination flush writes unconditionally (unless the launch load
+failed — see above), so it masks the bug for
 anyone who always quits with ⌘Q — and never for anyone who stops the app from Xcode,
 which sends `SIGKILL` and skips `applicationShouldTerminate(_:)` entirely.
 

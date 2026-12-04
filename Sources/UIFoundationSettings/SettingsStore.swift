@@ -40,8 +40,28 @@ public final class SettingsStore<Value: SettingsModel> {
         case noStoredData
         /// Something was stored but could not be read or decoded; the default
         /// value is still in effect and the stored data is left untouched.
+        /// Saving stays suspended until ``resumeSaving()`` or a later
+        /// successful ``load()``, so nothing is written over that data.
         case failed(any Error)
     }
+
+    /// Why ``save()`` wrote nothing.
+    public enum SaveError: Error {
+        /// The last ``load()`` failed, so the stored data is something this
+        /// build could not read. Writing would replace it — and with it a
+        /// later build's chance to recover the settings. Call
+        /// ``resumeSaving()`` to replace it anyway.
+        case storedDataNotLoaded
+    }
+
+    /// Whether writes are held back because the last ``load()`` failed.
+    ///
+    /// While this is `true`, edits stay in memory: no auto-save runs and
+    /// ``save()`` throws ``SaveError/storedDataNotLoaded``. A later ``load()``
+    /// that succeeds, or that finds nothing stored, clears it; so does
+    /// ``resumeSaving()``.
+    @ObservationIgnored
+    public private(set) var isSavingSuspended = false
 
     /// The current settings object.
     ///
@@ -93,9 +113,9 @@ public final class SettingsStore<Value: SettingsModel> {
         do {
             data = try await storage.load()
         } catch {
-            return Self.outcome(ofFailedLoad: error)
+            return recordOutcome(Self.outcome(ofFailedLoad: error))
         }
-        return adopt(data)
+        return recordOutcome(adopt(data))
     }
 
     /// Synchronous counterpart of ``load()`` — the same read, finished before
@@ -113,9 +133,33 @@ public final class SettingsStore<Value: SettingsModel> {
         do {
             data = try storage.load()
         } catch {
-            return Self.outcome(ofFailedLoad: error)
+            return recordOutcome(Self.outcome(ofFailedLoad: error))
         }
-        return adopt(data)
+        return recordOutcome(adopt(data))
+    }
+
+    /// Lets saving replace stored data that the last ``load()`` could not
+    /// read.
+    ///
+    /// For a host that has decided to give that data up — after telling the
+    /// user, or after copying it aside. The next auto-save or ``save()``
+    /// writes the current value over it. Does nothing when saving is not
+    /// suspended.
+    public func resumeSaving() {
+        isSavingSuspended = false
+    }
+
+    /// Suspends saving after a failed load, so the defaults never land on
+    /// top of data this build could not read; any other outcome resumes it.
+    private func recordOutcome(_ outcome: LoadOutcome) -> LoadOutcome {
+        if case .failed = outcome {
+            autoSaveTask?.cancel()
+            autoSaveTask = nil
+            isSavingSuspended = true
+        } else {
+            isSavingSuspended = false
+        }
+        return outcome
     }
 
     /// Nothing stored is not a failure: the default value simply stays.
@@ -142,8 +186,12 @@ public final class SettingsStore<Value: SettingsModel> {
 
     /// Writes immediately instead of waiting out the auto-save delay, and
     /// cancels the pending write. Use when the app is about to terminate.
+    ///
+    /// Throws ``SaveError/storedDataNotLoaded`` and writes nothing while
+    /// ``isSavingSuspended`` is `true`.
     public func save() async throws {
         prepareForExplicitSave()
+        guard !isSavingSuspended else { throw SaveError.storedDataNotLoaded }
         try await storage.save(JSONEncoder().encode(value))
     }
 
@@ -154,8 +202,12 @@ public final class SettingsStore<Value: SettingsModel> {
     /// The motivating call site is `applicationShouldTerminate(_:)`: flush
     /// here and reply `.terminateNow`. See ``SettingsStorage`` for why
     /// deferring the write behind `.terminateLater` deadlocks instead.
+    ///
+    /// Throws ``SaveError/storedDataNotLoaded`` and writes nothing while
+    /// ``isSavingSuspended`` is `true`.
     public func save() throws {
         prepareForExplicitSave()
+        guard !isSavingSuspended else { throw SaveError.storedDataNotLoaded }
         try storage.save(JSONEncoder().encode(value))
     }
 

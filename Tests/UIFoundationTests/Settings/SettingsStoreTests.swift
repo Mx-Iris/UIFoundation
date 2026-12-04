@@ -253,6 +253,56 @@ struct SettingsStoreTests {
         #expect(store.value === defaultSettings)
     }
 
+    @Test("an edit after a failed load does not overwrite the unreadable data")
+    func editAfterFailedLoadLeavesStoredDataAlone() async throws {
+        guard #available(macOS 14.0, iOS 17.0, macCatalyst 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *) else { return }
+        let undecodableData = Data("not json".utf8)
+        let storage = RecordingStorage(initialData: undecodableData)
+        let store = SettingsStore(defaultValue: DemoSettings(), storage: storage, autoSaveDelay: autoSaveDelay)
+
+        _ = await store.load()
+        store.value.title = "edited over the defaults"
+        await waitPastAutoSave()
+
+        // The guide promises a later build can still recover the stored bytes,
+        // so the defaults plus this edit must not be written over them.
+        #expect(storage.saveCount == 0)
+        #expect(try storage.load() == undecodableData)
+    }
+
+    @Test("a termination flush after a failed load leaves the unreadable data alone")
+    func explicitSaveAfterFailedLoadLeavesStoredDataAlone() async throws {
+        guard #available(macOS 14.0, iOS 17.0, macCatalyst 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *) else { return }
+        let undecodableData = Data("not json".utf8)
+        let storage = RecordingStorage(initialData: undecodableData)
+        let store = SettingsStore(defaultValue: DemoSettings(), storage: storage, autoSaveDelay: autoSaveDelay)
+
+        _ = await store.load()
+        // The flush hosts are told to run unconditionally at termination.
+        let saveWithoutSuspending: () throws -> Void = store.save
+        #expect(throws: (any Error).self) { try saveWithoutSuspending() }
+
+        #expect(storage.saveCount == 0)
+        #expect(try storage.load() == undecodableData)
+    }
+
+    @Test("resuming saving after a failed load lets the next save replace the unreadable data")
+    func resumeSavingAfterFailedLoadWrites() async throws {
+        guard #available(macOS 14.0, iOS 17.0, macCatalyst 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *) else { return }
+        let storage = RecordingStorage(initialData: Data("not json".utf8))
+        let store = SettingsStore(defaultValue: DemoSettings(), storage: storage, autoSaveDelay: autoSaveDelay)
+
+        _ = await store.load()
+        #expect(store.isSavingSuspended)
+        store.resumeSaving()
+        store.value.title = "starting over"
+
+        #expect(!store.isSavingSuspended)
+        #expect(await waitUntil { storage.saveCount == 1 }, "the edit after resuming was never persisted")
+        let persisted = try storage.decodedValue(as: DemoSettings.self)
+        #expect(persisted?.title == "starting over")
+    }
+
     @Test("an explicit save writes immediately and cancels deferred work")
     func explicitSaveSupersedesDebounce() async throws {
         guard #available(macOS 14.0, iOS 17.0, macCatalyst 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *) else { return }
