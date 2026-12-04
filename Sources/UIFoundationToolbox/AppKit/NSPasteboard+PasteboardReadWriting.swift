@@ -42,11 +42,13 @@ extension PasteboardReadWriting {
 }
 
 extension FrameworkToolbox where Base: NSPasteboard {
-    /// Writes the specified `PasteboardReadWriting` objects to the pasteboard.
+    /// Writes the specified `PasteboardReadWriting` objects to the pasteboard,
+    /// replacing its contents. Writing none leaves the contents alone, like
+    /// the `NSPasteboardWriting` overload.
     ///
     /// - Parameter objects: An array of `PasteboardReadWriting` objects.
     public func write(_ objects: some Collection<PasteboardReadWriting>) {
-        guard objects.isEmpty != false else { return }
+        guard !objects.isEmpty else { return }
         base.clearContents()
         let writings = objects.compactMap(\.nsPasteboardWriting)
         base.writeObjects(writings)

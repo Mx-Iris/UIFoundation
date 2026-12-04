@@ -180,7 +180,10 @@ extension QuickActionBar.ResultsView: NSTableViewDelegate, NSTableViewDataSource
     func tableViewSelectionDidChange(_ notification: Notification) {
         assert(selectedRow < identifiers.count)
 
-        guard selectedRow > 0 else {
+        // -1 is no selection; row 0, the first result, is a selection like any
+        // other. Skipping it meant the content source never heard about the
+        // row the bar selects for every search.
+        guard selectedRow >= 0 else {
             return
         }
 

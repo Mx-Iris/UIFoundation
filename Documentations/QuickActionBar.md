@@ -73,7 +73,7 @@ ported, and only the AppKit controller is provided.
 | `QuickActionBar.resumePresentation()` | Reverses a dismissal that is still animating. See [§4](#4-interrupting-a-dismissal). |
 | `QuickActionBar.browseItems` | Round buttons beside the search field; none by default. See [§5](#5-browse-buttons). |
 | `QuickActionBar.BrowseItem` | One browse button: `title`, `image` and an `action` called with the bar. |
-| `QuickActionBarContentSource` | The delegate protocol (upstream's `DSFQuickActionBarContentSource`). `canSelectItem`, `didSelectItem` and `quickActionBarDidCancel` have default no-op implementations. |
+| `QuickActionBarContentSource` | The delegate protocol (upstream's `DSFQuickActionBarContentSource`). `canSelectItem`, `didSelectItem` and `quickActionBarDidCancel` have default no-op implementations. `didSelectItem` fires for every row that becomes selected, the first result included — the row the bar selects whenever results arrive. Until 2026-12 the results view skipped row 0, so that one was never reported. |
 | `QuickActionBar.SearchTask` | An async-capable search task, finished with `complete(with:)` or abandoned with `cancel()`. |
 | `QuickActionBar.RequiredClickCount` | `.single` / `.double`. |
 | `QuickActionBar.createARGB32Image(width:height:drawBlock:)` | Static helper; was upstream's free function `CreateARGB32`. |

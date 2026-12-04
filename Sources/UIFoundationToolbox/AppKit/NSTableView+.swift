@@ -124,7 +124,7 @@ extension FrameworkToolbox where Base: NSTableView {
     /// - Parameter extend: A Boolean value indicating whether the selection should be extended.
     public func selectPreviousRow(byExtendingSelection extend: Bool = false) {
         let row = (base.selectedRowIndexes.first ?? base.numberOfRows) - 1
-        guard base.numberOfRows > 0, row > 0, row < base.numberOfRows else { return }
+        guard base.numberOfRows > 0, row >= 0, row < base.numberOfRows else { return }
         base.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: extend)
     }
 

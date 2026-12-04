@@ -444,9 +444,9 @@ with `AText`, `ATextGroup` (`@AttrTextGroupBuilder`), `Link`, `ImageAttachment` 
 `setAssociatedObject`, no pasted expansion — declare a property and put the attribute on it.
 
 - A value with a natural default (a helper object, a collection) is non-optional with an initial
-  value, `var property: Type = .init()` (`LayerBackgroundProviding.backgroundRenderer`,
-  `NSView.actionHandlers`); the first read creates and stores it. Keep it optional only when `nil`
-  means something (`pinnedGroupName = nil` unpins; a `nil` trampoline means no action block).
+  value, `var property: Type = .init()` (`LayerBackgroundProviding.backgroundRenderer`); the first
+  read creates and stores it. Keep it optional only when `nil` means something (`pinnedGroupName =
+  nil` unpins; a `nil` trampoline means no action block).
 - The macro associates with `self`, so data kept on *someone else's* object goes in a
   `private extension` of that object's class (`FilteringMenu` → `NSMenuItem`, `FilterTokenFieldCell`
   → `NSTextAttachment`, `CustomToolTipManager` → `NSWindow`, `TargetActionProvider` → `NSObject`).

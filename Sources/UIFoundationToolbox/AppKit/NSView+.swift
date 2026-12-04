@@ -35,13 +35,27 @@ extension FrameworkToolbox where Base: NSView {
     }
 
 
-    public mutating func addGestureRecognizer<Configuration: GestureRecognizerConfiguration>(for configuration: Configuration, action: @escaping (Configuration.GestureRecognizer) -> Void) {
+    /// Adds a gesture recognizer that calls `action` when it fires, and
+    /// returns it.
+    ///
+    /// The recognizer owns the action: remove it with
+    /// `removeGestureRecognizer(_:)` and the action is released along with
+    /// what it captured. While it is attached the view keeps it alive, so an
+    /// action that captures the view strongly — or an object that owns the
+    /// view — keeps the view alive too; reach the view through the
+    /// recognizer's `view` instead.
+    @discardableResult
+    public mutating func addGestureRecognizer<Configuration: GestureRecognizerConfiguration>(for configuration: Configuration, action: @escaping (Configuration.GestureRecognizer) -> Void) -> Configuration.GestureRecognizer {
         let gestureRecognizer = configuration.makeGestureRecognizer()
         let actionHandler = GestureRecognizerHandler<Configuration.GestureRecognizer>(action: action)
         gestureRecognizer.target = actionHandler
         gestureRecognizer.action = #selector(GestureRecognizerHandler.handleGestureRecognizerAction(_:))
+        // The target is weak, so something has to own the handler. The view
+        // used to, in a list nothing ever emptied; the recognizer does now, so
+        // removing it releases the handler.
+        gestureRecognizer.boxActionHandler = actionHandler
         base.addGestureRecognizer(gestureRecognizer)
-        base.actionHandlers.append(actionHandler)
+        return gestureRecognizer
     }
     
     public func addSubview(_ subview: NSUIView, fill: Bool) {
@@ -58,10 +72,14 @@ extension FrameworkToolbox where Base: NSView {
     }
 }
 
-extension NSView {
-
+private extension NSGestureRecognizer {
+    /// The handler `box.addGestureRecognizer(for:action:)` made this
+    /// recognizer's target; `nil` for any other recognizer.
     @AssociatedObject(.retain(.nonatomic))
-    fileprivate var actionHandlers: [NSObject] = []
+    var boxActionHandler: NSObject? = nil
+}
+
+extension NSView {
 
     /// Backing store for the cross-platform `box.maskingView`, which AppKit has no
     /// native equivalent of. See `NSUIView+Geometry.swift`.
