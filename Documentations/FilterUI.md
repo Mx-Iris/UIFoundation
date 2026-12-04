@@ -84,6 +84,22 @@ the AppKitPlus dependency), so these checks are now always true on macOS but har
 The private menu reuses `FilterSearchField` from the public side, which is why
 `UIFoundationAppleInternal` depends on `UIFoundationAppKit`.
 
+**Both menus are their own delegate.** `delegate`'s getter reports the menu itself — that is how
+AppKit's delegate calls reach the filtering — and the setter stores what you assign as
+`wrappedDelegate`, to which every call is forwarded. Two consequences, both since 2026-12:
+
+- Assigning the menu to itself (a save-and-restore, `menu.delegate = menu.delegate`) is ignored and
+  keeps the wrapped delegate. It used to make the menu wrap itself, and the next delegate call
+  recursed until the stack overflowed. Restoring a delegate you replaced therefore needs the value
+  of `wrappedDelegate`, not of `delegate`.
+- A delegate that forwards back to the menu — a proxy that captured `delegate` before replacing it,
+  as RxCocoa's does — is called once per call; the re-entered call is not forwarded again.
+
+**Typing goes to the deepest open submenu.** The private menu finds it in
+`FilteringMenu.deepestOpenMenu(startingAt:highlightedSubmenu:isOpen:)`, which stops at the first
+highlighted submenu that is not being tracked. Until 2026-12 it kept looping there, and typing in a
+nested submenu whose highlighted item had a closed submenu froze the main thread.
+
 ## 4. Resources and the `actool` caveat
 
 The Filter resources — the asset catalogs (`Colors.xcassets`, `Symbols.xcassets`,

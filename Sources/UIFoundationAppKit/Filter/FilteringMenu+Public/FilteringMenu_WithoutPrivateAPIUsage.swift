@@ -27,10 +27,22 @@ public class FilteringMenu_WithoutPrivateAPIUsage: NSMenu, NSMenuDelegate, NSSea
     private var delegateRespondsToNumberOfItemsInMenu = false
     private var delegateRespondsToMenuNeedsUpdate = false
 
+    /// Set while a call is being forwarded to ``wrappedDelegate``. A delegate
+    /// that forwards back to this menu re-enters here, and forwarding again
+    /// would recurse until the stack overflows.
+    private var isForwardingToWrappedDelegate = false
+
     // TODO: fix weird `menuNeedsUpdate` “unrecognized selector sent to instance” bug
+    //
+    // The getter reports the menu itself, which is how AppKit's delegate calls
+    // reach the filtering. So a save-and-restore of `delegate`, or a delegate
+    // proxy that captures the delegate it replaces, hands the menu itself to
+    // the setter; wrapping itself would send every call round in a circle, so
+    // that assignment keeps the delegate already wrapped.
     public override var delegate: NSMenuDelegate? {
         get { super.delegate }
         set {
+            guard newValue !== self else { return }
             wrappedDelegate = newValue
             delegateRespondsToMenuHasKeyEquivalentForEventTargetAction = newValue?.responds(to: #selector(NSMenuDelegate.menuHasKeyEquivalent(_:for:target:action:))) ?? false
             delegateRespondsToMenuUpdateItemAtIndexShouldCancel = newValue?.responds(to: #selector(NSMenuDelegate.menu(_:update:at:shouldCancel:))) ?? false
@@ -142,24 +154,33 @@ public class FilteringMenu_WithoutPrivateAPIUsage: NSMenu, NSMenuDelegate, NSSea
 
     // MARK: - NSMenuDelegate
 
+    /// Calls the wrapped delegate, unless this call is already inside one —
+    /// then the delegate has forwarded back here, and `nil` ends the circle.
+    private func forwardToWrappedDelegate<Result>(_ call: (NSMenuDelegate) -> Result?) -> Result? {
+        guard !isForwardingToWrappedDelegate, let wrappedDelegate else { return nil }
+        isForwardingToWrappedDelegate = true
+        defer { isForwardingToWrappedDelegate = false }
+        return call(wrappedDelegate)
+    }
+
     public func menuNeedsUpdate(_ menu: NSMenu) {
-        wrappedDelegate?.menuNeedsUpdate?(menu)
+        _ = forwardToWrappedDelegate { $0.menuNeedsUpdate?(menu) }
     }
 
     public func numberOfItems(in menu: NSMenu) -> Int {
-        return wrappedDelegate?.numberOfItems?(in: menu) ?? 0
+        return forwardToWrappedDelegate { $0.numberOfItems?(in: menu) } ?? 0
     }
 
     public func menu(_ menu: NSMenu, update item: NSMenuItem, at index: Int, shouldCancel: Bool) -> Bool {
-        return wrappedDelegate?.menu?(menu, update: item, at: index, shouldCancel: shouldCancel) ?? false
+        return forwardToWrappedDelegate { $0.menu?(menu, update: item, at: index, shouldCancel: shouldCancel) } ?? false
     }
 
     public func menuHasKeyEquivalent(_ menu: NSMenu, for event: NSEvent, target: AutoreleasingUnsafeMutablePointer<AnyObject?>, action: UnsafeMutablePointer<Selector?>) -> Bool {
-        return wrappedDelegate?.menuHasKeyEquivalent?(menu, for: event, target: target, action: action) ?? false
+        return forwardToWrappedDelegate { $0.menuHasKeyEquivalent?(menu, for: event, target: target, action: action) } ?? false
     }
 
     public func menuWillOpen(_ menu: NSMenu) {
-        wrappedDelegate?.menuWillOpen?(menu)
+        _ = forwardToWrappedDelegate { $0.menuWillOpen?(menu) }
         Self.activeMenu = menu as? FilteringMenu_WithoutPrivateAPIUsage
 //    guard let fiteringItemView = items.first?.view as? FilteringMenuItemView else { return }
 //    fiteringItemView.frame.size.height = 0
@@ -169,7 +190,7 @@ public class FilteringMenu_WithoutPrivateAPIUsage: NSMenu, NSMenuDelegate, NSSea
     }
 
     public func menuDidClose(_ menu: NSMenu) {
-        wrappedDelegate?.menuDidClose?(menu)
+        _ = forwardToWrappedDelegate { $0.menuDidClose?(menu) }
 
         guard let filteringItem = menu.items.first as? FilteringMenuItem else { return }
         filteringItem.isHidden = true
@@ -179,11 +200,11 @@ public class FilteringMenu_WithoutPrivateAPIUsage: NSMenu, NSMenuDelegate, NSSea
 
     public func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
         Self.activeMenu = menu as? FilteringMenu_WithoutPrivateAPIUsage
-        wrappedDelegate?.menu?(menu, willHighlight: item)
+        _ = forwardToWrappedDelegate { $0.menu?(menu, willHighlight: item) }
     }
 
     public func confinementRect(for menu: NSMenu, on screen: NSScreen?) -> NSRect {
-        return wrappedDelegate?.confinementRect?(for: menu, on: screen) ?? .zero
+        return forwardToWrappedDelegate { $0.confinementRect?(for: menu, on: screen) } ?? .zero
     }
 
     // MARK: - NSControlTextEditingDelegate

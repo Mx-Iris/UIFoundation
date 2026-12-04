@@ -30,10 +30,22 @@ private import UIFoundationCarbonInternal
     private var delegateRespondsToNumberOfItemsInMenu = false
     private var delegateRespondsToMenuNeedsUpdate = false
 
+    /// Set while a call is being forwarded to ``wrappedDelegate``. A delegate
+    /// that forwards back to this menu re-enters here, and forwarding again
+    /// would recurse until the stack overflows.
+    private var isForwardingToWrappedDelegate = false
+
     // TODO: fix weird `menuNeedsUpdate` “unrecognized selector sent to instance” bug
+    //
+    // The getter reports the menu itself, which is how AppKit's delegate calls
+    // reach the filtering. So a save-and-restore of `delegate`, or a delegate
+    // proxy that captures the delegate it replaces, hands the menu itself to
+    // the setter; wrapping itself would send every call round in a circle, so
+    // that assignment keeps the delegate already wrapped.
     public override var delegate: NSMenuDelegate? {
         get { super.delegate }
         set {
+            guard newValue !== self else { return }
             wrappedDelegate = newValue
             delegateRespondsToMenuHasKeyEquivalentForEventTargetAction = newValue?.responds(to: #selector(NSMenuDelegate.menuHasKeyEquivalent(_:for:target:action:))) ?? false
             delegateRespondsToMenuUpdateItemAtIndexShouldCancel = newValue?.responds(to: #selector(NSMenuDelegate.menu(_:update:at:shouldCancel:))) ?? false
@@ -113,18 +125,37 @@ private import UIFoundationCarbonInternal
         return item
     }
 
-    open func setUpFilterField(in menu: NSMenu, with string: String) {
+    /// The menu typing goes to: follows the highlighted item's submenu down
+    /// from `menu` for as long as that submenu is open.
+    ///
+    /// The two closures stand in for AppKit and Carbon — the highlighted
+    /// item's submenu, and whether a submenu is being tracked — so the walk
+    /// can be tested without a menu on screen.
+    static func deepestOpenMenu(
+        startingAt menu: NSMenu,
+        highlightedSubmenu: (NSMenu) -> NSMenu?,
+        isOpen: (NSMenu) -> Bool
+    ) -> NSMenu {
+        // Stop at the first submenu that is not open. The walk used to loop
+        // until the highlighted item had no submenu at all, so a closed one
+        // below an open one spun the main thread forever as the user typed.
         var targetMenu = menu
-        repeat {
-            if let submenu = targetMenu.highlightedItem?.submenu {
-                if let carbonMenu = (submenu as? Self)?.carbonMenu?.takeUnretainedValue() {
-                    var data = MenuTrackingData()
-                    if GetMenuTrackingData(carbonMenu, &data) == noErr {
-                        targetMenu = submenu
-                    }
-                }
+        while let submenu = highlightedSubmenu(targetMenu), submenu !== menu, isOpen(submenu) {
+            targetMenu = submenu
+        }
+        return targetMenu
+    }
+
+    open func setUpFilterField(in menu: NSMenu, with string: String) {
+        let targetMenu = Self.deepestOpenMenu(
+            startingAt: menu,
+            highlightedSubmenu: { $0.highlightedItem?.submenu },
+            isOpen: { submenu in
+                guard let carbonMenu = (submenu as? Self)?.carbonMenu?.takeUnretainedValue() else { return false }
+                var data = MenuTrackingData()
+                return GetMenuTrackingData(carbonMenu, &data) == noErr
             }
-        } while targetMenu.highlightedItem?.hasSubmenu == true && targetMenu != menu
+        )
 
         var filterFieldItem = targetMenu.item(withTag: Self.filterFieldItemTag)
         if filterFieldItem == nil {
@@ -160,11 +191,16 @@ private import UIFoundationCarbonInternal
     open func performFiltering(with string: String, in menu: NSMenu) {
         guard let menu = menu as? FilteringMenu else { return }
 
-        // var contentView: Unmanaged<HIView>
-        let contentView = UnsafeMutablePointer<Unmanaged<HIView>>.allocate(capacity: 1)
-        if let carbonMenu = menu.carbonMenu {
-            HIMenuGetContentView(carbonMenu.takeUnretainedValue(), ThemeMenuType(kThemeMenuItemHierarchical), contentView)
-            HIViewSetDrawingEnabled(contentView.pointee.takeUnretainedValue(), false)
+        // Only an open menu has a Carbon menu, and only a fetched content view
+        // may be used: the storage is uninitialised until the call fills it.
+        let contentView: Unmanaged<HIView>? = menu.carbonMenu.flatMap { carbonMenu in
+            let contentViewStorage = UnsafeMutablePointer<Unmanaged<HIView>>.allocate(capacity: 1)
+            defer { contentViewStorage.deallocate() }
+            let status = HIMenuGetContentView(carbonMenu.takeUnretainedValue(), ThemeMenuType(kThemeMenuItemHierarchical), contentViewStorage)
+            return status == noErr ? contentViewStorage.pointee : nil
+        }
+        if let contentView {
+            HIViewSetDrawingEnabled(contentView.takeUnretainedValue(), false)
         }
 
         let items = menu.items.filter { $0.tag != Self.filterFieldItemTag }
@@ -201,8 +237,10 @@ private import UIFoundationCarbonInternal
             item.attributedTitle = attributedTitle
         }
 
-        HIViewSetDrawingEnabled(contentView.pointee.takeUnretainedValue(), true)
-        HIViewSetNeedsDisplay(contentView.pointee.takeUnretainedValue(), true)
+        if let contentView {
+            HIViewSetDrawingEnabled(contentView.takeUnretainedValue(), true)
+            HIViewSetNeedsDisplay(contentView.takeUnretainedValue(), true)
+        }
     }
 
     open func filterFieldShouldTakeFocus(_ filterField: FilterSearchField) -> Bool {
@@ -224,24 +262,33 @@ private import UIFoundationCarbonInternal
 
     // MARK: - Menu Delegate
 
+    /// Calls the wrapped delegate, unless this call is already inside one —
+    /// then the delegate has forwarded back here, and `nil` ends the circle.
+    private func forwardToWrappedDelegate<Result>(_ call: (NSMenuDelegate) -> Result?) -> Result? {
+        guard !isForwardingToWrappedDelegate, let wrappedDelegate else { return nil }
+        isForwardingToWrappedDelegate = true
+        defer { isForwardingToWrappedDelegate = false }
+        return call(wrappedDelegate)
+    }
+
     open func menuNeedsUpdate(_ menu: NSMenu) {
-        wrappedDelegate?.menuNeedsUpdate?(menu)
+        _ = forwardToWrappedDelegate { $0.menuNeedsUpdate?(menu) }
     }
 
     open func numberOfItems(in menu: NSMenu) -> Int {
-        return wrappedDelegate?.numberOfItems?(in: menu) ?? 0
+        return forwardToWrappedDelegate { $0.numberOfItems?(in: menu) } ?? 0
     }
 
     open func menu(_ menu: NSMenu, update item: NSMenuItem, at index: Int, shouldCancel: Bool) -> Bool {
-        return wrappedDelegate?.menu?(menu, update: item, at: index, shouldCancel: shouldCancel) ?? false
+        return forwardToWrappedDelegate { $0.menu?(menu, update: item, at: index, shouldCancel: shouldCancel) } ?? false
     }
 
     open func menuHasKeyEquivalent(_ menu: NSMenu, for event: NSEvent, target: AutoreleasingUnsafeMutablePointer<AnyObject?>, action: UnsafeMutablePointer<Selector?>) -> Bool {
-        return wrappedDelegate?.menuHasKeyEquivalent?(menu, for: event, target: target, action: action) ?? false
+        return forwardToWrappedDelegate { $0.menuHasKeyEquivalent?(menu, for: event, target: target, action: action) } ?? false
     }
 
     open func menuWillOpen(_ menu: NSMenu) {
-        wrappedDelegate?.menuWillOpen?(menu)
+        _ = forwardToWrappedDelegate { $0.menuWillOpen?(menu) }
 
         let filterFieldItem = menu.item(withTag: Self.filterFieldItemTag)
         if initiallyShowsFilterField {
@@ -265,8 +312,13 @@ private import UIFoundationCarbonInternal
                     var textEvent: EventRef!
                     GetEventParameter(event, EventParamName(kEventParamEventRef), typeEventRef, nil, MemoryLayout.size(ofValue: textEvent), nil, &textEvent)
 
-                    var actualSize: size_t = -1
-                    GetEventParameter(textEvent, EventParamName(kEventParamKeyUnicodes), typeUnicodeText, nil, 0, &actualSize, nil)
+                    // A key event without text (or a failed lookup) leaves the
+                    // size unset; allocating from it would trap.
+                    var actualSize: size_t = 0
+                    guard textEvent != nil,
+                          GetEventParameter(textEvent, EventParamName(kEventParamKeyUnicodes), typeUnicodeText, nil, 0, &actualSize, nil) == noErr,
+                          actualSize > 0
+                    else { return OSStatus(eventNotHandledErr) }
                     let text = UnsafeMutablePointer<UniChar>.allocate(capacity: actualSize)
                     GetEventParameter(textEvent, EventParamName(kEventParamKeyUnicodes), typeUnicodeText, nil, actualSize, nil, text)
 
@@ -295,15 +347,15 @@ private import UIFoundationCarbonInternal
             item(withTag: Self.filterFieldItemTag)?.view = nil
         }
 
-        wrappedDelegate?.menuDidClose?(menu)
+        _ = forwardToWrappedDelegate { $0.menuDidClose?(menu) }
     }
 
     open func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
-        wrappedDelegate?.menu?(menu, willHighlight: item)
+        _ = forwardToWrappedDelegate { $0.menu?(menu, willHighlight: item) }
     }
 
     open func confinementRect(for menu: NSMenu, on screen: NSScreen?) -> NSRect {
-        return wrappedDelegate?.confinementRect?(for: menu, on: screen) ?? .zero
+        return forwardToWrappedDelegate { $0.confinementRect?(for: menu, on: screen) } ?? .zero
     }
 
     // MARK: - Control Text Editing Delegate
