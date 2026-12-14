@@ -515,11 +515,11 @@ release note 写一句：设置窗口新增工具栏标签样式，`SettingsConf
    - 行为：`shortPageReportsItsContentHeight`、`tallerPageReportsATallerHeight`、`heightStopsAtTheMaximum`、`widthIsTheConfiguredPageWidth`、`pageSeesToolbarStyleInItsEnvironment`、`maximumHeightLeavesRoomForWindowChrome`
    - 验收：`--filter SettingsToolbarPageTests` 通过，失败信息里带两页的实测高度
    - 证据：`--filter SettingsToolbarPageTests` → 退出码 0，`Test run with 6 tests in 1 suite passed`。
-3. **工具栏图标** —— 第 4、12 行
+3. **工具栏图标**（已完成） —— 第 4、12 行
    - 依赖：无
-   - 行为：`untintedPlainSymbolIsATemplate`、`tintedPlainSymbolIsNotATemplate`、`badgeShapesRenderAtTheBadgeSize`、`symbolBadgeDiffersBetweenLightAndDark`
+   - 行为：`untintedPlainSymbolIsATemplate`、`tintedPlainSymbolIsNotATemplate`、`unknownPlainSymbolFallsBackToAnEmptyImage`、`badgeShapesRenderAtTheBadgeSize`、`symbolBadgeDiffersBetweenLightAndDark`
    - 验收：`--filter SettingsToolbarIconTests` 通过
-   - 证据：
+   - 证据：`--filter SettingsToolbarIconTests` → 退出码 0，`Test run with 5 tests in 1 suite passed`（徽章三种形状为一个参数化测试）。
 4. **AppKit 那套：工具栏标签窗口** —— 第 5、6、9（`settingsContentFrame`）、13 行
    - 依赖：2、3
    - 行为：`toolbarItemsAreThePagesInOrder`、`toolbarStyleIsPreferenceAndWindowIsNotResizable`、`noSidebarToggleOrNavigationControls`、`opensOnTheNavigatorPageWithoutRecordingTheFirstPage`、`navigatorChangeSelectsTheTabAndRetitlesTheWindow`、`selectingATabRecordsAVisit`、`windowTakesEachPageHeightWithItsTopEdgeFixed`
