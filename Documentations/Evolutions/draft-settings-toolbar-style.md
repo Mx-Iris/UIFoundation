@@ -526,11 +526,11 @@ release note 写一句：设置窗口新增工具栏标签样式，`SettingsConf
    - 行为：`toolbarItemsAreThePagesInOrder`、`toolbarStyleIsPreferenceAndWindowIsNotResizable`、`noSidebarToggleOrNavigationControls`、`opensOnTheNavigatorPageWithoutRecordingTheFirstPage`、`navigatorChangeSelectsTheTabAndRetitlesTheWindow`、`selectingATabRecordsAVisit`、`windowTakesEachPageHeightWithItsTopEdgeFixed`
    - 验收：`--filter SettingsToolbarWindowTests` 通过；`SettingsWindowChromeTests`、`SettingsNavigationControlsTests` 仍然通过。选 tab 一律用 `selectedTabViewItemIndex` 发起，不模拟点击。
    - 证据：`--filter "SettingsToolbarWindowTests|SettingsWindowChromeTests|SettingsNavigationControlsTests"` → 退出码 0，`Test run with 19 tests in 3 suites passed`。
-5. **窗口位置记忆按样式分开** —— 第 6、14 行
+5. **窗口位置记忆按样式分开**（已完成） —— 第 6、14 行
    - 依赖：4
    - 行为：`toolbarStyleUsesItsOwnAutosaveName`、`toolbarStyleRestoresOnlyTheTopLeft`；现有三个侧栏测试不变
    - 验收：`--filter SettingsWindowFrameRestorationTests` 通过
-   - 证据：
+   - 证据：改实现前新测试失败（保存名仍是类型名，`minX` 为 1030 而非 150）；改后 `--filter SettingsWindowFrameRestorationTests` → 退出码 0，`Test run with 5 tests in 1 suite passed`。
 6. **SwiftUI 那套：scene 与嵌入** —— 第 7、8、9、15、16 行
    - 依赖：2、3
    - 行为：`toolbarSceneUsesThePreferenceToolbarStyle`、`toolbarSceneItemsAreThePages`、`toolbarSceneTakesEachPageHeight`、`embeddedToolbarRootViewFallsBackToASystemTabView`；现有的 `nativeSettingsSceneUsesUnifiedToolbarStyle` 仍然通过

@@ -16,6 +16,10 @@ private final class FirstLaunchProbeWindowController: SettingsWindowController {
 
 private final class VanishedScreenProbeWindowController: SettingsWindowController {}
 
+private final class ToolbarAutosaveNameProbeWindowController: SettingsWindowController {}
+
+private final class ToolbarTopLeftProbeWindowController: SettingsWindowController {}
+
 @MainActor
 @Suite("Settings window frame restoration")
 struct SettingsWindowFrameRestorationTests {
@@ -107,6 +111,53 @@ struct SettingsWindowFrameRestorationTests {
         let window = try #require(Self.loadedWindow(of: controller))
         let isOnSomeScreen = NSScreen.screens.contains { $0.frame.intersects(window.frame) }
         #expect(isOnSomeScreen)
+    }
+
+    // MARK: - Toolbar style
+
+    private static let toolbarConfiguration = SettingsConfiguration(style: .toolbar)
+
+    @Test("the toolbar style keeps its frame under a name of its own")
+    func toolbarStyleUsesItsOwnAutosaveName() throws {
+        let typeName = Self.autosaveName(for: ToolbarAutosaveNameProbeWindowController.self)
+        let sidebarDefaultsKey = Self.defaultsKey(for: typeName)
+        let toolbarDefaultsKey = Self.defaultsKey(for: "\(typeName).toolbar")
+        UserDefaults.standard.removeObject(forKey: toolbarDefaultsKey)
+        defer {
+            UserDefaults.standard.removeObject(forKey: sidebarDefaultsKey)
+            UserDefaults.standard.removeObject(forKey: toolbarDefaultsKey)
+        }
+
+        // A sidebar-style frame, wider than any toolbar page, must not reach the toolbar window.
+        let sidebarFrame = NSRect(x: 140, y: 160, width: 715, height: 640)
+        Self.storeFrame(sidebarFrame, under: typeName)
+
+        let controller = ToolbarAutosaveNameProbeWindowController(configuration: Self.toolbarConfiguration, pages: Self.probePages)
+
+        let window = try #require(Self.loadedWindow(of: controller))
+        #expect(window.frameAutosaveName == "\(typeName).toolbar")
+        #expect(window.frame.width < sidebarFrame.width)
+        #expect(window.frame.origin != sidebarFrame.origin)
+    }
+
+    @Test("the toolbar style restores where the window was, not how tall it was")
+    func toolbarStyleRestoresOnlyTheTopLeft() throws {
+        let typeName = Self.autosaveName(for: ToolbarTopLeftProbeWindowController.self)
+        let toolbarAutosaveName = "\(typeName).toolbar"
+        let toolbarDefaultsKey = Self.defaultsKey(for: toolbarAutosaveName)
+        UserDefaults.standard.removeObject(forKey: toolbarDefaultsKey)
+        defer { UserDefaults.standard.removeObject(forKey: toolbarDefaultsKey) }
+
+        // Saved while a much taller page was showing.
+        let storedFrame = NSRect(x: 150, y: 120, width: 530, height: 760)
+        Self.storeFrame(storedFrame, under: toolbarAutosaveName)
+
+        let controller = ToolbarTopLeftProbeWindowController(configuration: Self.toolbarConfiguration, pages: Self.probePages)
+
+        let window = try #require(Self.loadedWindow(of: controller))
+        #expect(window.frame.minX == storedFrame.minX)
+        #expect(window.frame.maxY == storedFrame.maxY)
+        #expect(window.frame.height < storedFrame.height, "the one-line page should set a short window, got \(window.frame.height) pt")
     }
 }
 
