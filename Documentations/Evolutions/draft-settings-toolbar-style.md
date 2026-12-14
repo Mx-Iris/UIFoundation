@@ -164,6 +164,7 @@
 | `UIFoundationExample-macOS/UIFoundationExample-macOS/Demos/SettingsSceneRepresentationDemoViewController.swift` · `SettingsSceneRepresentationExample` | 修改 | 读启动参数 `-SettingsSceneStyle toolbar` 选样式 | scene 在 App 启动时注册，只能这样提供目测入口 | 8 |
 | `Documentations/SettingsWindow.md` | 修改 | 新增「Toolbar style」一节；开头摘要、§4 配置、§5 导航、§8 契约同步 | 组件指南与行为同批更新 | 9 |
 | `Documentations/Evolutions/README.md` | 修改 | 登记本提案 | 索引 | 9 |
+| `Documentations/README.md` | 修改 | 设置窗口那一行提到工具栏样式 | 索引与指南同步 | 9 |
 
 ## 架构图
 
@@ -554,13 +555,13 @@ C1. **检查点：AppKit 那套能用** —— 依赖：4、5、7
 
 C2. **检查点：全量** —— 依赖：1 到 8
    - 验收：全 trait 构建（`swift build --traits AppKitPlus,AppleInternal,FilterUI,IDEIcons,Navigation,NSAttributedStringBuilder,QuickActionBar,Settings,SpotlightPanel,StatusItemController,SystemHUD,TabBar,WelcomePanel`）退出码 0；`--filter Settings` 的全部设置测试通过；要你看——以 `-SettingsSceneStyle toolbar` 启动示例，打开 scene 版设置窗口，与 C1 的窗口对比外观和高度
-   - 证据：
+   - 证据：全 trait 构建 → 退出码 0，`Build complete!`，设置模块无新增警告；`--filter Settings` → 退出码 0，`Test run with 92 tests in 14 suites passed`；示例 App 构建退出码 0。要你看：scene 版窗口与 C1 窗口的外观、高度对比——要打开设置窗口才能看到，不在授权范围内。
 
-9. **文档** —— 第 19、20 行
+9. **文档**（已完成） —— 第 19、20 行
    - 依赖：C2
    - 行为：`SettingsWindow.md` 新增「Toolbar style」一节，写明两套实现、页面尺寸规则、图标、标题、位置记忆、不支持页内跳转的原因与替代做法；开头摘要、§4、§5、§8 同步；索引改为落地编号
    - 验收：`rg -n "style: .toolbar|settingsStyle" Documentations/SettingsWindow.md` 有结果；文中的相对链接逐个能打开
-   - 证据：
+   - 证据：`rg` 命中第 379、385、444、468 行；新链接 `#toolbar-style`、`#8-contracts-and-limits`、`Evolutions/draft-settings-toolbar-style.md` 都有对应目标。文档索引里设置窗口那一行同步提到工具栏样式；插件 skill `uifoundation-settings-layer` 只把窗口内容指向本指南，不用改。
 
 ## 实测结果
 
