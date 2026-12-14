@@ -13,7 +13,9 @@
 //  saving and loading, and `SettingsPageIcon` used directly.
 //
 //  The panel opens in its own `SettingsWindowController` window — where a
-//  settings panel belongs. Keep it open beside the demo: the counter panels here
+//  settings panel belongs — in either style: a sidebar of pages, or the pages
+//  as toolbar tabs with the window taking each page's height. The same pages
+//  serve both; only `SettingsConfiguration.style` changes. Keep it open beside the demo: the counter panels here
 //  read the same settings, so editing anything over there moves them, which is
 //  what makes three otherwise-invisible properties of the design visible —
 //  key-path invalidation, debounced writes, and whole-model replacement.
@@ -949,6 +951,17 @@ final class SettingsDemoViewController: NSViewController {
     /// pages the history may still name.
     private let settingsNavigator = SettingsNavigator(initialPageID: "general")
 
+    /// The style the next window opens in. The configuration is fixed when a window is built,
+    /// so switching closes an open window and opens it again in the other style.
+    private var settingsStyle: SettingsConfiguration.Style = .sidebar
+
+    private let styleControl = NSSegmentedControl(
+        labels: ["Sidebar", "Toolbar"],
+        trackingMode: .selectOne,
+        target: nil,
+        action: nil
+    )
+
     private let backButton = NSButton(title: "Back", target: nil, action: nil)
     private let forwardButton = NSButton(title: "Forward", target: nil, action: nil)
     private let navigationLabel = NSTextField(labelWithString: "")
@@ -1019,6 +1032,13 @@ final class SettingsDemoViewController: NSViewController {
             action: #selector(navigateToAdvancedPage)
         )
         advancedPageButton.toolTip = "Calls navigator.navigate(to: \"advanced\") and opens the window."
+        styleControl.selectedSegment = 0
+        styleControl.target = self
+        styleControl.action = #selector(changeSettingsStyle)
+        styleControl.toolTip = "Rebuilds the window with SettingsConfiguration(style: .sidebar) or (style: .toolbar)."
+        let styleLabel = NSTextField(labelWithString: "Window style")
+        styleLabel.textColor = .secondaryLabelColor
+
         backButton.target = self
         backButton.action = #selector(goBackFromHost)
         forwardButton.target = self
@@ -1051,6 +1071,10 @@ final class SettingsDemoViewController: NSViewController {
         primaryRow.orientation = .horizontal
         primaryRow.spacing = 10
 
+        let styleRow = NSStackView(views: [styleLabel, styleControl])
+        styleRow.orientation = .horizontal
+        styleRow.spacing = 10
+
         let pageNavigationRow = NSStackView(views: [
             generalPageButton,
             updatesPageButton,
@@ -1070,6 +1094,7 @@ final class SettingsDemoViewController: NSViewController {
         let stackView = NSStackView(views: [
             introductionLabel,
             primaryRow,
+            styleRow,
             pageNavigationRow,
             historyNavigationRow,
             navigationLabel,
@@ -1144,6 +1169,21 @@ final class SettingsDemoViewController: NSViewController {
     }
 
     @objc
+    private func changeSettingsStyle() {
+        settingsStyle = styleControl.selectedSegment == 1 ? .toolbar : .sidebar
+        let windowWasVisible = settingsWindowController?.isWindowLoaded == true
+            && settingsWindowController?.window?.isVisible == true
+        settingsWindowController?.close()
+        settingsWindowController = nil
+        if windowWasVisible {
+            showSettingsWindow()
+        }
+        statusLabel.stringValue = settingsStyle == .toolbar
+            ? "SettingsConfiguration(style: .toolbar): the pages are toolbar tabs; the window takes each page's height."
+            : "SettingsConfiguration(style: .sidebar): the default, a sidebar of pages beside the selected one."
+    }
+
+    @objc
     private func navigateToGeneralPage() {
         navigate(to: "general", pageTitle: "General")
     }
@@ -1183,7 +1223,7 @@ final class SettingsDemoViewController: NSViewController {
         // settings; a real app would usually build this once. The navigator is
         // the demo's, not the window's, so the history survives the rebuild.
         settingsWindowController = SettingsWindowController(
-            configuration: SettingsConfiguration(title: "Workbench Settings"),
+            configuration: SettingsConfiguration(title: "Workbench Settings", style: settingsStyle),
             navigator: settingsNavigator
         ) {
             workbenchSettingsPages(

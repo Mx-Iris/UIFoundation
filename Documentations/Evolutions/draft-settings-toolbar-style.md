@@ -536,15 +536,15 @@ release note 写一句：设置窗口新增工具栏标签样式，`SettingsConf
    - 行为：`toolbarSceneShowsPreferenceTabsThatSizeTheWindow`（一个测试里检查 preference 风格、工具栏项即页面、按页伸缩三件事）、`embeddedToolbarRootViewFallsBackToASystemTabView`；现有的 `nativeSettingsSceneUsesUnifiedToolbarStyle` 仍然通过。两个打开 scene 的测试各在一个子进程里跑（退出测试）
    - 验收：`--filter SettingsSceneTests` 与 `--filter SettingsToolbarRootViewTests` 通过（scene 测试需要 macOS 26 及以上，本机 27.2）
    - 证据：`--filter "SettingsSceneTests|SettingsToolbarRootViewTests"` → 退出码 0，`Test run with 6 tests in 2 suites passed`。临时把工具栏样式改回 `.unified` 时该测试失败并报 `FAILURE: expected the preference toolbar style, got raw style 3`。
-7. **示例 App：窗口控制器的样式切换** —— 第 17 行
+7. **示例 App：窗口控制器的样式切换**（已完成） —— 第 17 行
    - 依赖：4
-   - 行为：Settings Window demo 的宿主控件里选「Toolbar」再打开，得到工具栏样式窗口；选「Sidebar」得到原样
+   - 行为：Settings Window demo 的宿主控件里选「Toolbar」再打开，得到工具栏样式窗口；选「Sidebar」得到原样；窗口开着时切换会关掉并按新样式重开
    - 验收：从名为 `UIFoundation` 的临时副本构建示例 App（按项目说明 rsync 出 worktree），`swift-xcode-build build … CODE_SIGNING_ALLOWED=NO` 退出码 0
-   - 证据：
+   - 证据：rsync 到 `…/Builds/SettingsToolbarStyle/UIFoundation` 后 `swift-xcode-build build --project UIFoundationExample-macOS/… --scheme UIFoundationExample-macOS` → 退出码 0，`BUILD SUCCEEDED`；4 个警告都是原有的资源目录重复。
 
 C1. **检查点：AppKit 那套能用** —— 依赖：4、5、7
    - 验收：要你看——打开 Settings Window demo，选 Toolbar：标签图标与文字、切页时高度动画与顶边、窗口标题、深浅色下的徽章图标、开了工作区页面后的溢出菜单、关掉再开时的位置
-   - 证据：
+   - 证据：自动部分已由步骤 4、5 的测试覆盖（工具栏项、风格、标题、按页伸缩、位置记忆）。要你看：上面列的外观项——要点击才能打开窗口，不在授权范围内。
 
 8. **示例 App：scene 的样式入口** —— 第 18 行
    - 依赖：6
