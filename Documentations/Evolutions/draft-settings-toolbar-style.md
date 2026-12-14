@@ -116,13 +116,14 @@
 
 **窗口标题** 是当前页的标题：SwiftUI 那套由 `Settings` scene 自己完成，AppKit 那套由 `SettingsTabViewController` 设置。`configuration.title` 只在窗口加载前、或没有页面时显示。
 
-**工具栏图标。** 工具栏项只接受图片，由内部的 `SettingsToolbarIcon` 把 `SettingsPage.Icon` 转成 `NSImage`：
+**工具栏图标只用单色字形。** 工具栏项只接受图片，由内部的 `SettingsToolbarIcon` 把 `SettingsPage.Icon` 转成模板图（template image）：系统用工具栏的颜色画它，选中时画成强调色，随深浅外观自动变化，页面自己的颜色一概不进工具栏。
 
-- `.plainSymbol` 不带 tint 时用模板符号图，选中时由系统染成强调色；带 tint 时用调色板配置上色，不是模板图。符号不存在时，和侧栏一样退回同名资源图。
-- `.symbol`、`.text`、`.image` 用 `ImageRenderer` 把 `SettingsPageIcon` 画成位图，深浅外观各画一份，外观变化时重画。这几种选中时不变色。
-- 徽章画成 32 pt：实测 `.preference` 工具栏给位图 32×32 的框（给符号 24×24），更小的位图也放进同样的框，按 32 pt 画才不会被缩放。因此徽章比裸符号略大。`sidebarIconSize` 不起作用。
-- `.plainSymbol` 的名字不是系统符号、退回同名资源图时，和侧栏的 `Image(name)` 一样：按资源自己的颜色画；资源是模板图时才套用 tint。
-- `ImageRenderer` 画不出材质：`.image` 徽章的 `.regularMaterial` 底会变成不透明的平涂（浅色下为浅灰）。图片铺满徽章，只在透明的角上看得到。
+- `.symbol`、`.plainSymbol` 用裸的 SF Symbol，底色徽章和 tint 都去掉。
+- `.text` 把文字画成字形。
+- `.image` 取图片的剪影（不透明像素）。给工具栏样式用的图片应当是透明底上的字形。
+- 名字不是系统符号时，和侧栏一样退回同名资源图，同样画成模板图；都没有时是空图。
+- `.text`、`.image` 和资源图画在 32 pt 的画布上，字形占居中的 21 pt。实测 `.preference` 工具栏给任何位图 32×32 的框，并把 16～32 pt 的位图都拉伸填满；系统符号的框是 24×24，字形约 21 pt。这样画出来和符号一样大。
+- `sidebarIconSize` 不起作用。
 
 **窗口位置记忆。**
 
@@ -149,10 +150,10 @@
 | `Sources/UIFoundationSettingsUI/SettingsConfiguration.swift` · `SettingsConfiguration` | 修改 | 加 `style` 属性与 `init` 参数、嵌套 `Style`、内部 `pageWidth` | 唯一的切换开关；两种样式共用的页宽 | 1 |
 | `Sources/UIFoundationSettingsUI/SettingsStyleEnvironment.swift` · `EnvironmentValues.settingsStyle` | 新增 | `@Entry` 环境值，默认 `.sidebar` | 页面按样式分支的入口 | 1 |
 | `Sources/UIFoundationSettingsUI/SettingsToolbarPage.swift` · `SettingsToolbarPageHeightLayout`、`SettingsToolbarPage` | 新增 | 带上限的理想高度布局；包装页面：宽度、布局、环境值、高度上限 | 两套实现共用的页面尺寸规则 | 2 |
-| `Sources/UIFoundationSettingsUI/SettingsToolbarIcon.swift` · `SettingsToolbarIcon` | 新增 | `SettingsPage.Icon` 转 `NSImage`：模板符号或按外观渲染的位图 | 工具栏项只接受图片 | 3 |
-| `Sources/UIFoundationSettingsUI/SettingsTabViewController.swift` · `SettingsTabViewController` | 新增 | `NSTabViewController` 子类：在 `viewDidLoad` 里建 tab、与 navigator 双向同步、设置窗口标题、外观变化时重画图标、关掉工具栏自定义 | AppKit 那套实现的主体 | 4 |
+| `Sources/UIFoundationSettingsUI/SettingsToolbarIcon.swift` · `SettingsToolbarIcon` | 新增 | `SettingsPage.Icon` 转单色模板图：裸符号、文字字形、图片剪影 | 工具栏项只接受图片，且只用单色字形 | 3 |
+| `Sources/UIFoundationSettingsUI/SettingsTabViewController.swift` · `SettingsTabViewController` | 新增 | `NSTabViewController` 子类：在 `viewDidLoad` 里建 tab、与 navigator 双向同步、设置窗口标题、关掉工具栏自定义 | AppKit 那套实现的主体 | 4 |
 | `Sources/UIFoundationSettingsUI/SettingsWindowController.swift` · `SettingsWindowController` | 修改 | `init` 按样式选 styleMask；`windowDidLoad` 按样式分支；`restoreFrameOrCenter()` 按样式取保存名，工具栏样式只恢复左上角 | AppKit 那套实现的入口 | 4、5 |
-| `Sources/UIFoundationSettingsUI/SettingsRootView.swift` · `SettingsRootView`，新增私有 `SettingsToolbarTabView` | 修改 | body 按样式分支；工具栏分支是 `TabView`，图标随 `colorScheme` 重画 | SwiftUI 那套实现（scene 与嵌入） | 6 |
+| `Sources/UIFoundationSettingsUI/SettingsRootView.swift` · `SettingsRootView`，新增私有 `SettingsToolbarTabView` | 修改 | body 按样式分支；工具栏分支是 `TabView`，图标为模板图 | SwiftUI 那套实现（scene 与嵌入） | 6 |
 | `Sources/UIFoundationSettingsUI/SettingsScene.swift` · `SettingsScene` | 修改 | 外层宽高约束与 chrome 按样式套用 | 工具栏样式不能套侧栏的宽度与 `.unified` | 6 |
 | `Sources/UIFoundationSettingsUI/SettingsWindowSupport.swift` · `settingsSceneWindowChrome()`、`SettingsSceneChromeConfigurator`，新增内部 `settingsContentFrame(_:)` | 修改 | 配置器接收目标工具栏风格；侧栏宽高约束收成一个按样式生效的修饰符，窗口控制器与 scene 共用 | 两种样式各自强制；去掉两处重复 | 4、6 |
 | `Tests/UIFoundationTests/Settings/SettingsConfigurationTests.swift` | 修改 | 样式默认值、页宽推导、环境值默认值 | 步骤 1 的行为 | 1 |
@@ -208,9 +209,9 @@ SettingsRootView.body
 +   .frame(width: configuration.pageWidth)
 +   .environment(\.settingsStyle, .toolbar)
 
-+ SettingsToolbarIcon                            SettingsPage.Icon -> NSImage
-+   .plainSymbol            -> template symbol (palette-coloured when tinted)
-+   .symbol / .text / .image -> ImageRenderer(SettingsPageIcon), one per colour scheme
++ SettingsToolbarIcon                            SettingsPage.Icon -> template NSImage
++   .symbol / .plainSymbol  -> bare SF Symbol (badge and tint dropped)
++   .text / .image / asset  -> glyph or silhouette in a 21 pt square on a 32 pt canvas
 ```
 
 AppKit 那套实现里，选中页的数据流：
@@ -270,7 +271,7 @@ host: navigator.navigate(to:) / goBack() -------------------+
   SettingsScene
     SwiftUI.Settings                           window toolbarStyle .preference (forced by the chrome configurator)
 ~     SettingsRootView                         navigator: SettingsNavigator
-+       SettingsToolbarTabView                 @Environment(\.colorScheme) for the icons
++       SettingsToolbarTabView                 icons as template images
 +         TabView(selection: navigator.currentPageID)   SwiftUI resolves its settings tab style here
 +           SettingsToolbarPage × pages        .tabItem { Label(page.title, icon) } · .tag(page.id)
               page.content
@@ -384,17 +385,21 @@ struct SettingsToolbarPage: View {
 @available(macOS 14.0, *)
 @MainActor
 enum SettingsToolbarIcon {
-    /// Edge length of a rendered badge: the frame a preference-style toolbar gives a bitmap.
-    static let badgeSize: CGFloat = 32
+    /// The frame a preference-style toolbar gives any bitmap, which it scales the image to fill.
+    static let canvasSize: CGFloat = 32
 
-    static func image(for icon: SettingsPage.Icon, title: String, colorScheme: ColorScheme) -> NSImage
+    /// The extent an SF Symbol's glyph is drawn at in its own 24-point frame.
+    static let glyphSize: CGFloat = 21
+
+    /// Always a template image, with `accessibilityDescription` set to `title`.
+    static func image(for icon: SettingsPage.Icon, title: String) -> NSImage
 }
 ```
 
-- `.plainSymbol(name, tint: nil)`：`NSImage(systemSymbolName: name, accessibilityDescription: title)`，`isTemplate = true`；查不到时用 `NSImage(named: name)`。
-- `.plainSymbol(name, tint: color)`：同一张符号图套上 `NSImage.SymbolConfiguration(paletteColors: [NSColor(color)])`，`isTemplate = false`。
-- `.plainSymbol(name, …)` 不是系统符号时：用 `NSImage(named: name)` 的副本，保持它自己的 `isTemplate`；带 tint 且是模板图时，画一份用 `.sourceAtop` 填上 tint 颜色的副本。都没有时返回徽章大小的空图。
-- `.symbol`、`.text`、`.image`：`ImageRenderer(content: SettingsPageIcon(icon, size: badgeSize).environment(\.colorScheme, colorScheme))`，`scale` 取 2，生成 `nsImage` 并设 `accessibilityDescription`。`.image` 的 `.regularMaterial` 底被画成平涂（实测）。
+- `.symbol(name, _)`、`.plainSymbol(name, _)`：`NSImage(systemSymbolName: name, accessibilityDescription: nil)`；查不到时把 `NSImage(named: name)` 按比例画进字形方框；都没有时是空画布。
+- `.text(text, _)`：`NSAttributedString` 用 `glyphSize × 0.8` 的 semibold 系统字体画在字形方框中央，太宽时按比例缩小。
+- `.image(picture)`：`ImageRenderer` 把 `picture.resizable().aspectRatio(contentMode: .fit).frame(width: glyphSize, height: glyphSize)` 画成位图（`scale` 2），再画进字形方框；设为模板图后只剩不透明像素的剪影。
+- 画布图片用 `NSImage(size:flipped:drawingHandler:)`，按需绘制，任何缩放下都清晰。
 
 AppKit 那套实现（内部）：
 
@@ -472,7 +477,6 @@ private struct SettingsToolbarTabView: View {
     let pages: [SettingsPage]
     let navigator: SettingsNavigator
     let pageWidth: CGFloat
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         @Bindable var boundNavigator = navigator
@@ -484,7 +488,8 @@ private struct SettingsToolbarTabView: View {
                         Label {
                             Text(page.title)
                         } icon: {
-                            Image(nsImage: SettingsToolbarIcon.image(for: page.icon, title: page.title, colorScheme: colorScheme))
+                            Image(nsImage: SettingsToolbarIcon.image(for: page.icon, title: page.title))
+                                .renderingMode(.template)
                         }
                     }
                     .tag(Optional(page.id))
@@ -527,12 +532,12 @@ release note 写一句：设置窗口新增工具栏标签样式，`SettingsConf
    - 证据：`--filter SettingsToolbarPageTests` → 退出码 0，`Test run with 6 tests in 1 suite passed`。
 3. **工具栏图标**（已完成） —— 第 4、12 行
    - 依赖：无
-   - 行为：`untintedPlainSymbolIsATemplate`、`tintedPlainSymbolIsNotATemplate`、`unknownPlainSymbolFallsBackToAnEmptyImage`、`colouredAssetFallbackIsNotMadeATemplate`、`tintedTemplateAssetTakesTheTint`、`badgeShapesRenderAtTheBadgeSize`、`symbolBadgeDiffersBetweenLightAndDark`
+   - 行为：`everyIconShapeIsATemplate`、`symbolBadgeBecomesTheBareSymbol`、`textAndPicturesUseTheBitmapCanvas`、`pictureBecomesItsSilhouette`、`colouredAssetFallbackBecomesATemplate`、`unknownPlainSymbolFallsBackToAnEmptyCanvas`
    - 验收：`--filter SettingsToolbarIconTests` 通过
-   - 证据：`--filter SettingsToolbarIconTests` → 退出码 0，`Test run with 7 tests in 1 suite passed`（徽章三种形状为一个参数化测试；两条资源图测试在自审修复前失败）。
+   - 证据：`--filter SettingsToolbarIconTests` → 退出码 0，`Test run with 6 tests in 1 suite passed`（两个参数化测试分别覆盖 5 种和 2 种图标）。临时把图标改成非模板图时，窗口测试报每个工具栏项 `is not a template image`，scene 测试报 `not a template`。
 4. **AppKit 那套：工具栏标签窗口**（已完成） —— 第 5、6、9（`settingsContentFrame`）、13 行
    - 依赖：2、3
-   - 行为：`toolbarItemsAreThePagesInOrder`、`toolbarStyleIsPreferenceAndWindowIsNotResizable`、`noSidebarToggleOrNavigationControls`、`opensOnTheNavigatorPageWithoutRecordingTheFirstPage`、`navigatorChangeSelectsTheTabAndRetitlesTheWindow`、`selectingATabRecordsAVisit`、`windowOpensAtTheSelectedPageHeight`、`badgesFollowTheAppearance`、`windowTakesEachPageHeightWithItsTopEdgeFixed`
+   - 行为：`toolbarItemsAreThePagesInOrder`、`toolbarStyleIsPreferenceAndWindowIsNotResizable`、`noSidebarToggleOrNavigationControls`、`opensOnTheNavigatorPageWithoutRecordingTheFirstPage`、`navigatorChangeSelectsTheTabAndRetitlesTheWindow`、`selectingATabRecordsAVisit`、`windowOpensAtTheSelectedPageHeight`、`toolbarIconsAreMonochromeTemplates`、`windowTakesEachPageHeightWithItsTopEdgeFixed`
    - 验收：`--filter SettingsToolbarWindowTests` 通过；`SettingsWindowChromeTests`、`SettingsNavigationControlsTests` 仍然通过。选 tab 一律用 `selectedTabViewItemIndex` 发起，不模拟点击。
    - 证据：`--filter "SettingsToolbarWindowTests|SettingsWindowChromeTests|SettingsNavigationControlsTests"` → 退出码 0，`Test run with 21 tests in 3 suites passed`。测试里把 `transitionOptions` 设为空、只用 `Task.yield()` 等待，不用真实时间。
 5. **窗口位置记忆按样式分开**（已完成） —— 第 6、14 行
@@ -542,7 +547,7 @@ release note 写一句：设置窗口新增工具栏标签样式，`SettingsConf
    - 证据：改实现前前两条新测试失败（保存名仍是类型名，`minX` 为 1030 而非 150）；改后 `--filter SettingsWindowFrameRestorationTests` → 退出码 0，`Test run with 6 tests in 1 suite passed`。
 6. **SwiftUI 那套：scene 与嵌入**（已完成） —— 第 7、8、9、15、16 行
    - 依赖：2、3
-   - 行为：`toolbarSceneShowsPreferenceTabsThatSizeTheWindow`（一个测试里检查 preference 风格、工具栏项即页面、按页伸缩三件事）、`embeddedToolbarRootViewFallsBackToASystemTabView`；现有的 `nativeSettingsSceneUsesUnifiedToolbarStyle` 仍然通过。两个打开 scene 的测试各在一个子进程里跑（退出测试），子进程结尾打印 `DONE`，父进程没收到就判失败；子进程里只用 `Task.yield()` 等待
+   - 行为：`toolbarSceneShowsPreferenceTabsThatSizeTheWindow`（一个测试里检查 preference 风格、工具栏项即页面且图标是模板图、按页伸缩三件事）、`embeddedToolbarRootViewFallsBackToASystemTabView`；现有的 `nativeSettingsSceneUsesUnifiedToolbarStyle` 仍然通过。两个打开 scene 的测试各在一个子进程里跑（退出测试），子进程结尾打印 `DONE`，父进程没收到就判失败；子进程里只用 `Task.yield()` 等待
    - 验收：`--filter SettingsSceneTests` 与 `--filter SettingsToolbarRootViewTests` 通过（scene 测试需要 macOS 26 及以上，本机 27.2）
    - 证据：`--filter SettingsSceneTests` 连跑三次 → 退出码 0，`Test run with 5 tests in 1 suite passed`。临时改坏时两个方向都失败：工具栏样式改成 `.unified` 报 `FAILURE: expected the preference toolbar style, got raw style 3`，侧栏样式改成 `.preference` 报 `got raw style 2`；子进程不打印 `DONE` 时报 `the child process ended before finishing its checks`。
 7. **示例 App：窗口控制器的样式切换**（已完成） —— 第 17 行
@@ -552,7 +557,7 @@ release note 写一句：设置窗口新增工具栏标签样式，`SettingsConf
    - 证据：rsync 到 `…/Builds/SettingsToolbarStyle/UIFoundation` 后 `swift-xcode-build build --project UIFoundationExample-macOS/… --scheme UIFoundationExample-macOS` → 退出码 0，`BUILD SUCCEEDED`；4 个警告都是原有的资源目录重复。
 
 C1. **检查点：AppKit 那套能用** —— 依赖：4、5、7
-   - 验收：要你看——打开 Settings Window demo，选 Toolbar：标签图标与文字、切页时高度动画与顶边、窗口标题、深浅色下的徽章图标、开了工作区页面后的溢出菜单、关掉再开时的位置
+   - 验收：要你看——打开 Settings Window demo，选 Toolbar：标签图标与文字、切页时高度动画与顶边、窗口标题、深浅色下的图标、开了工作区页面后的溢出菜单、关掉再开时的位置
    - 证据：自动部分已由步骤 4、5 的测试覆盖（工具栏项、风格、标题、按页伸缩、位置记忆）。要你看：上面列的外观项——要点击才能打开窗口，不在授权范围内。
 
 8. **示例 App：scene 的样式入口**（已完成） —— 第 18 行
@@ -578,7 +583,7 @@ C2. **检查点：全量** —— 依赖：1 到 8
 | 验证 | 命令 | 结果 |
 |---|---|---|
 | 全 trait 整套测试（分四段，见项目记忆） | `swift test --traits <全部 13 个>` 依次 `--filter QuickActionBarPresentationTests`、`--filter PlaybackSlider`、`--filter SettingsNavigationControlsTests`、`--skip` 前三者 | 每段都有汇总行：23、41、7、610 个测试；WindowedRows 55 个。唯一的失败是 `QuickActionBarPresentationTests.swift:35`，在 `main` 的导出副本上同样失败，属原有问题 |
-| 设置相关测试 | `swift test --traits Settings --filter Settings` | 97 个测试、14 个套件全部通过 |
+| 设置相关测试 | `swift test --traits Settings --filter Settings` | 96 个测试、14 个套件全部通过（改为单色图标后） |
 | 全 trait 构建 | `swift build --traits <全部 13 个>` | 退出码 0，设置模块无新增警告 |
 | 示例 App | rsync 到名为 `UIFoundation` 的目录后 `swift-xcode-build build` | `BUILD SUCCEEDED`，4 个警告均为原有的资源目录重复 |
 
@@ -589,8 +594,8 @@ C2. **检查点：全量** —— 依赖：1 到 8
 | 2 行分组 `Form` 的理想高度（宽 530） | 231 pt |
 | 10 行分组 `Form` 的理想高度 | AppKit 那套 527 pt，`Settings` scene 里 562 pt |
 | 标题栏加 `.preference` 工具栏的高度 | 80 pt |
-| `.preference` 工具栏给图片的框 | 位图 32 × 32，系统符号 24 × 24 |
-| `ImageRenderer` 画 `.regularMaterial` | 不透明平涂，浅色下 0.937 灰 |
+| `.preference` 工具栏给图片的框 | 位图 32 × 32（16～32 pt 的位图都被拉伸填满），系统符号 24 × 24 |
+| `gearshape` 符号字形的实际绘制范围 | 约 21 × 20.5 pt |
 
 没做的验证：
 
@@ -603,7 +608,6 @@ C2. **检查点：全量** —— 依赖：1 到 8
 - **工具栏样式下支持页内跳转。** 需要 SwiftUI 修好选中高亮错位，或者让 AppKit 那套实现把子控制器的工具栏桥接出来；先看用户有没有需要。
 - **在 macOS 14、15 上复测页面高度与窗口调整。** 本机只有 27.2，那两个版本的行为这次是推测。
 - **页面高度上限跟随窗口所在的屏幕。** 现在取主屏；要跟随窗口，换屏时得重建各页的宿主视图。只在长页面遇到更矮的副屏时才有影响。
-- **系统强调色变化时重画徽章。** 不带 tint 的徽章按强调色画成位图，现在只在外观变化或重开窗口时重画。
 
 ## 决策日志
 
@@ -630,3 +634,4 @@ C2. **检查点：全量** —— 依赖：1 到 8
 | 2026-12-14 | 子进程测试加完成标记、不用真实时间等待 | 自审指出子进程被系统以退出码 0 提前结束时测试会静默通过；改为结尾打印 `DONE`、父进程缺它即失败，等待改为 `Task.yield()`，找到窗口后先让主队列排着的配置器跑完再检查。 |
 | 2026-12-14 | 外观测试改看工具栏项的图片 | 自审指出只看 tab 的图片证明不了工具栏上显示的是什么；改后照样通过，说明 `NSTabViewController` 会把图片转给工具栏项。同时补上关闭显示模式自定义的断言。 |
 | 2026-12-14 | 实现完成，待用户看过后收尾 | 九个步骤与两个检查点的自动部分都已验证；三轮独立审查结束。文档判断：使用指南已更新，文档索引已同步，插件 skill 不涉及窗口 API，无新术语。 |
+| 2026-12-14 | 工具栏图标改为只用单色字形 | 用户看过示例后要求工具栏样式不用彩色图标。推翻「带底色的图标原样画进工具栏」「徽章画成 32 pt」「资源图按侧栏规则保留颜色」三条：所有形状都画成模板图，徽章与 tint 去掉，`.image` 取剪影；按外观重画的逻辑随之删除。 |

@@ -119,15 +119,13 @@ public struct SettingsRootView: View {
 /// The pages as a `TabView`, each tab sized by ``SettingsToolbarPage``.
 ///
 /// The selection binds to the navigator the same way the sidebar's `List` does, so a tab click
-/// records a visit and `navigate(to:)` switches the tab. The icons are bitmaps for one colour
-/// scheme, so this view reads the scheme and draws them again when it changes.
+/// records a visit and `navigate(to:)` switches the tab. The icons are monochrome template
+/// images (``SettingsToolbarIcon``), which follow the appearance on their own.
 @available(macOS 14.0, *)
 private struct SettingsToolbarTabView: View {
     let pages: [SettingsPage]
     let navigator: SettingsNavigator
     let pageWidth: CGFloat
-
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         @Bindable var boundNavigator = navigator
@@ -140,7 +138,8 @@ private struct SettingsToolbarTabView: View {
                         Label {
                             Text(page.title)
                         } icon: {
-                            Image(nsImage: SettingsToolbarIcon.image(for: page.icon, title: page.title, colorScheme: colorScheme))
+                            Image(nsImage: SettingsToolbarIcon.image(for: page.icon, title: page.title))
+                                .renderingMode(.template)
                         }
                     }
                     // The selection is optional, so the tags must be too.
