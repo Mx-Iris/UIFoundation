@@ -7,7 +7,7 @@
 - **所属愿景**: 无
 - **关联提案**: [0002](0002-reusable-settings-window.md)（可复用设置窗口）、[0003](0003-settings-navigation-history.md)（`SettingsNavigator`）、[0007](0007-settings-scene.md)（`SettingsScene`）、[0008](0008-top-level-settings-configuration.md)（`SettingsConfiguration`）
 - **实现分支 / PR**: `feature/settings-toolbar-style`
-- **配套文档**: 落地时更新使用指南 [`SettingsWindow.md`](../SettingsWindow.md)
+- **配套文档**: 使用指南 [`SettingsWindow.md`](../SettingsWindow.md) 的「Toolbar style」一节
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -573,7 +573,30 @@ C2. **检查点：全量** —— 依赖：1 到 8
 
 ## 实测结果
 
-实现后填写。
+均在 macOS 27.2.1（26B131）、Xcode 27.2 SDK 上实测。
+
+| 验证 | 命令 | 结果 |
+|---|---|---|
+| 全 trait 整套测试（分四段，见项目记忆） | `swift test --traits <全部 13 个>` 依次 `--filter QuickActionBarPresentationTests`、`--filter PlaybackSlider`、`--filter SettingsNavigationControlsTests`、`--skip` 前三者 | 每段都有汇总行：23、41、7、610 个测试；WindowedRows 55 个。唯一的失败是 `QuickActionBarPresentationTests.swift:35`，在 `main` 的导出副本上同样失败，属原有问题 |
+| 设置相关测试 | `swift test --traits Settings --filter Settings` | 97 个测试、14 个套件全部通过 |
+| 全 trait 构建 | `swift build --traits <全部 13 个>` | 退出码 0，设置模块无新增警告 |
+| 示例 App | rsync 到名为 `UIFoundation` 的目录后 `swift-xcode-build build` | `BUILD SUCCEEDED`，4 个警告均为原有的资源目录重复 |
+
+实测数字：
+
+| 量 | 值 |
+|---|---|
+| 2 行分组 `Form` 的理想高度（宽 530） | 231 pt |
+| 10 行分组 `Form` 的理想高度 | AppKit 那套 527 pt，`Settings` scene 里 562 pt |
+| 标题栏加 `.preference` 工具栏的高度 | 80 pt |
+| `.preference` 工具栏给图片的框 | 位图 32 × 32，系统符号 24 × 24 |
+| `ImageRenderer` 画 `.regularMaterial` | 不透明平涂，浅色下 0.937 灰 |
+
+没做的验证：
+
+- **外观目测**（C1、C2 的「要你看」）：要点击才能打开设置窗口，交互操作不在授权范围内。
+- **macOS 14、15 上的行为**：本机只有 27.2，见后续项。
+- **scene 里同一页第二次显示高 7 pt 的偏差**：原因没查，留给目测判断是否可见。
 
 ## 后续项
 
@@ -605,3 +628,5 @@ C2. **检查点：全量** —— 依赖：1 到 8
 | 2026-12-14 | 窗口测试不再用真实时间等待 | 按项目测试规则改为 `Task.yield()`，并在测试里把 `transitionOptions` 设为空，让切页时窗口同步调整；打开 scene 的测试在子进程里跑，不受影响。 |
 | 2026-12-14 | 打开 scene 的测试各在子进程里跑 | scene 注册后无法注销，同一进程注册两个 Settings scene 时 `openSettings()` 打开先注册的那个，后注册的测试必然失败；用退出测试隔离，原有的侧栏 scene 测试一并改写。 |
 | 2026-12-14 | 子进程测试加完成标记、不用真实时间等待 | 自审指出子进程被系统以退出码 0 提前结束时测试会静默通过；改为结尾打印 `DONE`、父进程缺它即失败，等待改为 `Task.yield()`，找到窗口后先让主队列排着的配置器跑完再检查。 |
+| 2026-12-14 | 外观测试改看工具栏项的图片 | 自审指出只看 tab 的图片证明不了工具栏上显示的是什么；改后照样通过，说明 `NSTabViewController` 会把图片转给工具栏项。同时补上关闭显示模式自定义的断言。 |
+| 2026-12-14 | 实现完成，待用户看过后收尾 | 九个步骤与两个检查点的自动部分都已验证；三轮独立审查结束。文档判断：使用指南已更新，文档索引已同步，插件 skill 不涉及窗口 API，无新术语。 |

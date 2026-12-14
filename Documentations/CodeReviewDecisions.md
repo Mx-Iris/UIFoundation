@@ -19,3 +19,4 @@
 | 2026-12-14 | AppKit 那套里 navigator 指向一个没有 tab 的页时，窗口停在旧页（同上，第 2 轮） | 不修 | 窗口控制器的页面在构造时就定了，导航到不存在的页是宿主的错误；侧栏样式此时显示第一页，同样不改 navigator，两种样式都只是兜底显示。用户点别的 tab 即恢复 | 宿主需要在窗口开着时增删页面时 |
 | 2026-12-14 | 不带 tint 的 `.symbol` / `.text` 徽章按强调色画成位图，用户改系统强调色后工具栏徽章不跟着变（同上，第 2 轮） | 不修 | 只在设置窗口开着时改强调色才看得到，下次外观变化或重开窗口就恢复；两套实现都要加一条按通知重画的路径，收益很小。已记为提案后续项 | 有宿主报告时 |
 | 2026-12-14 | `pageWidth = contentWidth - sidebarWidth` 没有下限，`sidebarWidth` 大于 `contentWidth` 时工具栏页面宽度为负（同上，第 2 轮） | 不修 | 这样的配置在侧栏样式下同样是坏的（侧栏比整个窗口还宽）；按文档两者本来就是窗口宽与侧栏宽，不另加校验 | 有宿主需要独立设置工具栏页宽时 |
+| 2026-12-14 | `badgesFollowTheAppearance` 只看 `NSTabViewItem.image`，没看工具栏上已建好的 `NSToolbarItem.image`，AppKit 未必把新图片转给工具栏项（分支 `feature/settings-toolbar-style` 自审第 3 轮） | 误报 | 测试改为断言 `window.toolbar.items.first.image` 换外观后改变，并与 tab 的图片一致，通过：`NSTabViewController` 会把 tab 的图片转给工具栏项 | 该测试失败时 |

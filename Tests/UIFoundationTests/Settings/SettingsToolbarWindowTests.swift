@@ -97,6 +97,10 @@ struct SettingsToolbarWindowTests {
         #expect(toolbarItems.map(\.label) == ["General", "Appearance", "Updates"])
         #expect(toolbarItems.allSatisfy { $0.image != nil })
         #expect(window.toolbar?.allowsUserCustomization == false)
+        if #available(macOS 15.0, *) {
+            // On by default; the tabs are the toolbar, so its display mode is not the user's to change.
+            #expect(window.toolbar?.allowsDisplayModeCustomization == false)
+        }
     }
 
     @Test("the toolbar is in the preference style and the window cannot be resized")
@@ -203,13 +207,18 @@ struct SettingsToolbarWindowTests {
         controller.showWindow(nil)
         let tabViewController = try #require(controller.contentViewController as? SettingsTabViewController)
         await Self.waitUntil { window.toolbar?.items.count == 2 }
-        let lightImageData = try #require(tabViewController.tabViewItems.first?.image?.tiffRepresentation)
+        // What the user sees is the toolbar item's image, not the tab view item's: check that.
+        func toolbarImageData() -> Data? {
+            window.toolbar?.items.first?.image?.tiffRepresentation
+        }
+        let lightImageData = try #require(toolbarImageData())
 
         window.appearance = NSAppearance(named: .darkAqua)
-        await Self.waitUntil { tabViewController.tabViewItems.first?.image?.tiffRepresentation != lightImageData }
+        await Self.waitUntil { toolbarImageData() != lightImageData }
 
-        let darkImageData = try #require(tabViewController.tabViewItems.first?.image?.tiffRepresentation)
+        let darkImageData = try #require(toolbarImageData())
         #expect(darkImageData != lightImageData)
+        #expect(tabViewController.tabViewItems.first?.image?.tiffRepresentation == darkImageData)
     }
 
     @Test("the window takes each page's height and keeps its top edge")
