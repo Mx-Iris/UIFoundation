@@ -8,7 +8,9 @@ import UIFoundationAppKit
 @available(macOS 14.0, *)
 public final class SettingsWindow: NSWindow {}
 
-/// A ready-made settings window: sidebar of pages, grouped forms, fixed width.
+/// A ready-made settings window: sidebar of pages, grouped forms, fixed width — or, with
+/// ``SettingsConfiguration/Style/toolbar``, the pages as toolbar tabs and a window that takes
+/// each page's height.
 ///
 /// ```swift
 /// let controller = SettingsWindowController {
@@ -66,14 +68,26 @@ open class SettingsWindowController: XiblessWindowController<SettingsWindow> {
                 contentRect: NSRect(
                     x: 0,
                     y: 0,
-                    width: configuration.contentWidth,
+                    width: configuration.style == .toolbar ? configuration.pageWidth : configuration.contentWidth,
                     height: configuration.minimumContentHeight
                 ),
-                styleMask: [.titled, .miniaturizable, .closable, .resizable, .fullSizeContentView],
+                styleMask: Self.styleMask(for: configuration.style),
                 backing: .buffered,
                 defer: false
             )
         )
+    }
+
+    /// The sidebar style is resizable and runs the sidebar under the title bar. The toolbar
+    /// style is neither: each page sets the window's height, and the content starts below the
+    /// toolbar, as a preference window's does.
+    static func styleMask(for style: SettingsConfiguration.Style) -> NSWindow.StyleMask {
+        switch style.kind {
+        case .sidebar:
+            [.titled, .miniaturizable, .closable, .resizable, .fullSizeContentView]
+        case .toolbar:
+            [.titled, .miniaturizable, .closable]
+        }
     }
 
     override open func windowDidLoad() {
@@ -83,19 +97,38 @@ open class SettingsWindowController: XiblessWindowController<SettingsWindow> {
         // A settings window has no business going full screen.
         contentWindow.collectionBehavior.insert(.fullScreenNone)
 
+        switch configuration.style.kind {
+        case .sidebar:
+            installSidebarContent()
+        case .toolbar:
+            installToolbarContent()
+        }
+
+        restoreFrameOrCenter()
+    }
+
+    private func installSidebarContent() {
         let rootView = SettingsRootView(
             configuration: configuration,
             navigator: navigator,
             pages: { pages }
         )
-            .frame(minWidth: configuration.contentWidth, maxWidth: configuration.contentWidth)
-            .frame(minHeight: configuration.minimumContentHeight)
+            .settingsContentFrame(configuration)
 
         let hostingController = NSHostingController(rootView: rootView)
         hostingController.view.frame = NSRect(origin: .zero, size: contentWindow.frame.size)
         contentViewController = hostingController
+    }
 
-        restoreFrameOrCenter()
+    /// SwiftUI's own toolbar tabs exist only inside a `Settings` scene — a `TabView` in this
+    /// window comes out as an `NSTabView` — so this window gets AppKit's.
+    private func installToolbarContent() {
+        contentWindow.toolbarStyle = .preference
+        contentViewController = SettingsTabViewController(
+            pages: pages,
+            navigator: navigator,
+            configuration: configuration
+        )
     }
 
     /// Places the window where the user last left it, falling back to the

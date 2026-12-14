@@ -1,0 +1,189 @@
+#if Settings && os(macOS)
+
+import AppKit
+import SwiftUI
+import Testing
+
+@testable import UIFoundationSettingsUI
+
+/// Its own type so its frame autosave entry stays apart from every other test's.
+private final class ToolbarWindowProbeController: SettingsWindowController {}
+
+/// The toolbar style of `SettingsWindowController`: AppKit's `NSTabViewController` tabs, kept in
+/// step with the navigator. Tabs are selected through `selectedTabViewItemIndex`, never by
+/// clicking — a posted click ends a `swift test` runner on macOS 27.2.
+@MainActor
+@Suite("Settings toolbar window")
+struct SettingsToolbarWindowTests {
+    private static let pageIdentifiers = ["general", "appearance", "updates"]
+
+    private static func formPage(_ title: String, id: String, rows: Int) -> SettingsPage {
+        SettingsPage(title, id: id, plainSymbol: "gearshape") {
+            SettingsForm {
+                Section {
+                    ForEach(0 ..< rows, id: \.self) { index in
+                        Toggle("\(title) \(index)", isOn: .constant(index.isMultiple(of: 2)))
+                    }
+                }
+            }
+        }
+    }
+
+    private static func probePages() -> [SettingsPage] {
+        [
+            formPage("General", id: "general", rows: 2),
+            formPage("Appearance", id: "appearance", rows: 10),
+            formPage("Updates", id: "updates", rows: 1),
+        ]
+    }
+
+    private static func removeStoredFrames() {
+        let typeName = String(describing: ToolbarWindowProbeController.self)
+        for autosaveName in [typeName, "\(typeName).toolbar"] {
+            UserDefaults.standard.removeObject(forKey: "NSWindow Frame \(autosaveName)")
+        }
+    }
+
+    /// Opens a toolbar-style window and waits for its toolbar to fill in.
+    private static func showToolbarWindow(
+        navigator: SettingsNavigator? = nil
+    ) async throws -> (controller: SettingsWindowController, window: NSWindow, tabViewController: SettingsTabViewController) {
+        removeStoredFrames()
+        let controller = ToolbarWindowProbeController(
+            configuration: SettingsConfiguration(style: .toolbar),
+            navigator: navigator,
+            pages: { probePages() }
+        )
+        controller.showWindow(nil)
+        let window = try #require(controller.window)
+        await waitUntil { window.toolbar?.items.count == pageIdentifiers.count }
+        let tabViewController = try #require(controller.contentViewController as? SettingsTabViewController)
+        return (controller, window, tabViewController)
+    }
+
+    private static func closeWindow(of controller: SettingsWindowController) {
+        controller.close()
+        removeStoredFrames()
+    }
+
+    /// Lets the main queue run until `condition` holds, for at most a second.
+    private static func waitUntil(_ condition: () -> Bool) async {
+        for _ in 0 ..< 50 {
+            if condition() { return }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    /// Waits for the window's height to stop moving after a page change, which
+    /// NSTabViewController may animate.
+    private static func settledFrame(of window: NSWindow, awayFrom previousFrame: NSRect) async -> NSRect {
+        await waitUntil { window.frame.height != previousFrame.height }
+        var lastFrame = window.frame
+        for _ in 0 ..< 25 {
+            try? await Task.sleep(for: .milliseconds(20))
+            if window.frame == lastFrame { break }
+            lastFrame = window.frame
+        }
+        return window.frame
+    }
+
+    @Test("the toolbar items are the pages, in order")
+    func toolbarItemsAreThePagesInOrder() async throws {
+        let (controller, window, _) = try await Self.showToolbarWindow()
+        defer { Self.closeWindow(of: controller) }
+
+        let toolbarItems = try #require(window.toolbar?.items)
+        #expect(toolbarItems.map(\.itemIdentifier.rawValue) == Self.pageIdentifiers)
+        #expect(toolbarItems.map(\.label) == ["General", "Appearance", "Updates"])
+        #expect(toolbarItems.allSatisfy { $0.image != nil })
+        #expect(window.toolbar?.allowsUserCustomization == false)
+    }
+
+    @Test("the toolbar is in the preference style and the window cannot be resized")
+    func toolbarStyleIsPreferenceAndWindowIsNotResizable() async throws {
+        let (controller, window, _) = try await Self.showToolbarWindow()
+        defer { Self.closeWindow(of: controller) }
+
+        #expect(window.toolbarStyle == .preference)
+        #expect(!window.styleMask.contains(.resizable))
+        #expect(!window.styleMask.contains(.fullSizeContentView))
+        #expect(window.contentLayoutRect.width == SettingsConfiguration().pageWidth)
+    }
+
+    @Test("neither a sidebar toggle nor back and forward controls reach the toolbar")
+    func noSidebarToggleOrNavigationControls() async throws {
+        let (controller, window, _) = try await Self.showToolbarWindow()
+        defer { Self.closeWindow(of: controller) }
+
+        let identifiers = (window.toolbar?.items ?? []).map(\.itemIdentifier.rawValue)
+        #expect(Set(identifiers) == Set(Self.pageIdentifiers), "unexpected toolbar items: \(identifiers)")
+    }
+
+    @Test("the window opens on the navigator's page without recording a visit to the first one")
+    func opensOnTheNavigatorPageWithoutRecordingTheFirstPage() async throws {
+        let navigator = SettingsNavigator(initialPageID: "updates")
+        let (controller, window, tabViewController) = try await Self.showToolbarWindow(navigator: navigator)
+        defer { Self.closeWindow(of: controller) }
+
+        #expect(tabViewController.selectedTabViewItemIndex == 2)
+        #expect(window.toolbar?.selectedItemIdentifier?.rawValue == "updates")
+        #expect(window.title == "Updates")
+        #expect(navigator.visitedPageIDs == ["updates"])
+        #expect(!navigator.canGoBack)
+    }
+
+    @Test("a navigator change selects the tab and retitles the window")
+    func navigatorChangeSelectsTheTabAndRetitlesTheWindow() async throws {
+        let navigator = SettingsNavigator()
+        let (controller, window, tabViewController) = try await Self.showToolbarWindow(navigator: navigator)
+        defer { Self.closeWindow(of: controller) }
+        #expect(navigator.currentPageID == "general")
+
+        navigator.navigate(to: "appearance")
+        await Self.waitUntil { tabViewController.selectedTabViewItemIndex == 1 }
+
+        #expect(tabViewController.selectedTabViewItemIndex == 1)
+        #expect(window.toolbar?.selectedItemIdentifier?.rawValue == "appearance")
+        #expect(window.title == "Appearance")
+
+        navigator.goBack()
+        await Self.waitUntil { tabViewController.selectedTabViewItemIndex == 0 }
+        #expect(window.toolbar?.selectedItemIdentifier?.rawValue == "general")
+        #expect(navigator.visitedPageIDs == ["general", "appearance"])
+    }
+
+    @Test("selecting a tab records a visit")
+    func selectingATabRecordsAVisit() async throws {
+        let navigator = SettingsNavigator()
+        let (controller, _, tabViewController) = try await Self.showToolbarWindow(navigator: navigator)
+        defer { Self.closeWindow(of: controller) }
+
+        tabViewController.selectedTabViewItemIndex = 2
+
+        #expect(navigator.currentPageID == "updates")
+        #expect(navigator.visitedPageIDs == ["general", "updates"])
+        #expect(navigator.canGoBack)
+    }
+
+    @Test("the window takes each page's height and keeps its top edge")
+    func windowTakesEachPageHeightWithItsTopEdgeFixed() async throws {
+        let navigator = SettingsNavigator()
+        let (controller, window, _) = try await Self.showToolbarWindow(navigator: navigator)
+        defer { Self.closeWindow(of: controller) }
+
+        let generalFrame = window.frame
+
+        navigator.navigate(to: "appearance")
+        let appearanceFrame = await Self.settledFrame(of: window, awayFrom: generalFrame)
+        #expect(appearanceFrame.height > generalFrame.height, "general \(generalFrame.height) pt, appearance \(appearanceFrame.height) pt")
+        #expect(appearanceFrame.maxY == generalFrame.maxY)
+        #expect(appearanceFrame.width == generalFrame.width)
+
+        navigator.navigate(to: "updates")
+        let updatesFrame = await Self.settledFrame(of: window, awayFrom: appearanceFrame)
+        #expect(updatesFrame.height < generalFrame.height, "general \(generalFrame.height) pt, updates \(updatesFrame.height) pt")
+        #expect(updatesFrame.maxY == generalFrame.maxY)
+    }
+}
+
+#endif

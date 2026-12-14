@@ -22,6 +22,21 @@ extension View {
         )
     }
 
+    /// The sidebar style's fixed content width and minimum height.
+    ///
+    /// The toolbar style gets neither: there each page sets its own width and height through
+    /// ``SettingsToolbarPage``, and a frame outside would override them.
+    @ViewBuilder
+    func settingsContentFrame(_ configuration: SettingsConfiguration) -> some View {
+        switch configuration.style.kind {
+        case .sidebar:
+            frame(minWidth: configuration.contentWidth, maxWidth: configuration.contentWidth)
+                .frame(minHeight: configuration.minimumContentHeight)
+        case .toolbar:
+            self
+        }
+    }
+
     /// Keeps the native `Settings` scene on the same inline title-and-toolbar
     /// row as ``SettingsWindowController``.
     ///

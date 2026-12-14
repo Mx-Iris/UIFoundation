@@ -56,7 +56,7 @@
   - 证据：`form-height` → `rows=2 variant=plain … preferred=(530.0, 231.0)`，`rows=10 variant=plain … preferred=(530.0, 527.0)`。
 - **小实验：`NSTabViewController(.toolbar)` 会不会按页调整窗口**
   - 做法：子控制器换两种，一种是固定尺寸的纯 AppKit 视图，一种是 `sizingOptions = .preferredContentSize` 的 `NSHostingController`。
-  - 结论：纯 AppKit 视图时窗口不动。`NSHostingController` 时，窗口按子控制器的 `preferredContentSize` 调整，顶边不动，标题随页变化。`toolbarStyle` 停在 `.automatic`。`NSTabViewItem.identifier` 不设时，工具栏 identifier 是一串指针。
+  - 结论：纯 AppKit 视图时窗口不动。`NSHostingController` 时，窗口按子控制器的 `preferredContentSize` 调整，顶边不动，标题随页变化——这一点是因为实验用 `NSWindow(contentViewController:)` 建窗口，它会把窗口标题绑到控制器标题上；窗口控制器后设 `contentViewController` 时没有这层绑定（实现时实测标题停在 "Settings"）。`toolbarStyle` 停在 `.automatic`。`NSTabViewItem.identifier` 不设时，工具栏 identifier 是一串指针。
   - 证据：`tabvc appkit` → 三步的高度都是 `280.0`。`tabvc plain` → `initial … 530.0, 311.0) title=Short`、`select1 frame=(200.0, 293.0, 530.0, 607.0) title=Tall`、`select2 … 530.0, 380.0) title=Stack`，每一步的 `minY + height` 都是 900。
 - **小实验：自建窗口里 SwiftUI `TabView` 是什么样**
   - 做法：`NSHostingController(rootView: TabView { … })` 设为窗口的 `contentViewController`。
@@ -97,7 +97,8 @@
   - 每页一个 `NSHostingController`，`sizingOptions = .preferredContentSize`，`title` 为页面标题。
   - `NSTabViewItem` 的 `identifier` 设为 `page.id`，`label` 为页面标题，`image` 用工具栏图标。
   - 窗口 styleMask 去掉 `.resizable` 与 `.fullSizeContentView`，`toolbarStyle = .preference`。
-  - 窗口随页调整高度、窗口标题随页变化，都由 `NSTabViewController` 完成，实验已证实。
+  - 窗口随页调整高度由 `NSTabViewController` 完成，实验已证实。窗口标题由 `SettingsTabViewController` 在选中页变化时写给窗口：窗口控制器后设 `contentViewController`，不会像 `NSWindow(contentViewController:)` 那样绑定标题。
+  - tab 在 `viewDidLoad` 里建，而不是在初始化时：初始化时加进去的 tab，会在视图加载时再被自动选中一次第 0 项，绕过下面说的抑制。
 - **`SettingsScene` 与 `SettingsRootView`：** `SettingsRootView.body` 按样式分支。工具栏样式下是 `SettingsToolbarTabView`，即 `TabView(selection:)`，每页写 `.tabItem { Label(标题, 图标) }` 和 `.tag(page.id)`。
   - 在 `Settings` scene 里，SwiftUI 会自己选出经典样式。
   - scene 的 chrome 配置器按样式强制设定工具栏风格：工具栏样式用 `.preference`，侧栏样式用 `.unified`，不依赖 SwiftUI 在各系统版本上的默认值。
@@ -113,7 +114,7 @@
 - 页面列表变化时修剪历史（`pruneHistory`）的逻辑，两种样式一样。
 - 工具栏样式没有后退/前进按钮，也没有 ⌘[ ⌘] 快捷键，`showsNavigationControls` 不起作用。宿主照常可以调用 `navigate(to:)`、`goBack()`。
 
-**窗口标题** 是当前页的标题，两套实现都由框架自己完成。`configuration.title` 只在窗口加载前、或没有页面时显示。
+**窗口标题** 是当前页的标题：SwiftUI 那套由 `Settings` scene 自己完成，AppKit 那套由 `SettingsTabViewController` 设置。`configuration.title` 只在窗口加载前、或没有页面时显示。
 
 **工具栏图标。** 工具栏项只接受图片，由内部的 `SettingsToolbarIcon` 把 `SettingsPage.Icon` 转成 `NSImage`：
 
@@ -147,7 +148,7 @@
 | `Sources/UIFoundationSettingsUI/SettingsStyleEnvironment.swift` · `EnvironmentValues.settingsStyle` | 新增 | `@Entry` 环境值，默认 `.sidebar` | 页面按样式分支的入口 | 1 |
 | `Sources/UIFoundationSettingsUI/SettingsToolbarPage.swift` · `SettingsToolbarPageHeightLayout`、`SettingsToolbarPage` | 新增 | 带上限的理想高度布局；包装页面：宽度、布局、环境值、高度上限 | 两套实现共用的页面尺寸规则 | 2 |
 | `Sources/UIFoundationSettingsUI/SettingsToolbarIcon.swift` · `SettingsToolbarIcon` | 新增 | `SettingsPage.Icon` 转 `NSImage`：模板符号或按外观渲染的位图 | 工具栏项只接受图片 | 3 |
-| `Sources/UIFoundationSettingsUI/SettingsTabViewController.swift` · `SettingsTabViewController` | 新增 | `NSTabViewController` 子类：建 tab、与 navigator 双向同步、外观变化时重画图标、关掉工具栏自定义 | AppKit 那套实现的主体 | 4 |
+| `Sources/UIFoundationSettingsUI/SettingsTabViewController.swift` · `SettingsTabViewController` | 新增 | `NSTabViewController` 子类：在 `viewDidLoad` 里建 tab、与 navigator 双向同步、设置窗口标题、外观变化时重画图标、关掉工具栏自定义 | AppKit 那套实现的主体 | 4 |
 | `Sources/UIFoundationSettingsUI/SettingsWindowController.swift` · `SettingsWindowController` | 修改 | `init` 按样式选 styleMask；`windowDidLoad` 按样式分支；`restoreFrameOrCenter()` 按样式取保存名，工具栏样式只恢复左上角 | AppKit 那套实现的入口 | 4、5 |
 | `Sources/UIFoundationSettingsUI/SettingsRootView.swift` · `SettingsRootView`，新增私有 `SettingsToolbarTabView` | 修改 | body 按样式分支；工具栏分支是 `TabView`，图标随 `colorScheme` 重画 | SwiftUI 那套实现（scene 与嵌入） | 6 |
 | `Sources/UIFoundationSettingsUI/SettingsScene.swift` · `SettingsScene` | 修改 | 外层宽高约束与 chrome 按样式套用 | 工具栏样式不能套侧栏的宽度与 `.unified` | 6 |
@@ -520,11 +521,11 @@ release note 写一句：设置窗口新增工具栏标签样式，`SettingsConf
    - 行为：`untintedPlainSymbolIsATemplate`、`tintedPlainSymbolIsNotATemplate`、`unknownPlainSymbolFallsBackToAnEmptyImage`、`badgeShapesRenderAtTheBadgeSize`、`symbolBadgeDiffersBetweenLightAndDark`
    - 验收：`--filter SettingsToolbarIconTests` 通过
    - 证据：`--filter SettingsToolbarIconTests` → 退出码 0，`Test run with 5 tests in 1 suite passed`（徽章三种形状为一个参数化测试）。
-4. **AppKit 那套：工具栏标签窗口** —— 第 5、6、9（`settingsContentFrame`）、13 行
+4. **AppKit 那套：工具栏标签窗口**（已完成） —— 第 5、6、9（`settingsContentFrame`）、13 行
    - 依赖：2、3
    - 行为：`toolbarItemsAreThePagesInOrder`、`toolbarStyleIsPreferenceAndWindowIsNotResizable`、`noSidebarToggleOrNavigationControls`、`opensOnTheNavigatorPageWithoutRecordingTheFirstPage`、`navigatorChangeSelectsTheTabAndRetitlesTheWindow`、`selectingATabRecordsAVisit`、`windowTakesEachPageHeightWithItsTopEdgeFixed`
    - 验收：`--filter SettingsToolbarWindowTests` 通过；`SettingsWindowChromeTests`、`SettingsNavigationControlsTests` 仍然通过。选 tab 一律用 `selectedTabViewItemIndex` 发起，不模拟点击。
-   - 证据：
+   - 证据：`--filter "SettingsToolbarWindowTests|SettingsWindowChromeTests|SettingsNavigationControlsTests"` → 退出码 0，`Test run with 19 tests in 3 suites passed`。
 5. **窗口位置记忆按样式分开** —— 第 6、14 行
    - 依赖：4
    - 行为：`toolbarStyleUsesItsOwnAutosaveName`、`toolbarStyleRestoresOnlyTheTopLeft`；现有三个侧栏测试不变
@@ -586,3 +587,5 @@ C2. **检查点：全量** —— 依赖：1 到 8
 | 2026-12-14 | `Style` 用 struct 加静态成员 | 以后加样式不破坏外部代码。 |
 | 2026-12-14 | 页内跳转列为非目标 | 实测 AppKit 那套没有返回按钮，SwiftUI 那套选中高亮会错位，这次只写进文档。 |
 | 2026-12-14 | 用户批准，开始实现 | 状态改为 Accepted；实现照提案跑验收、在当前会话里做（没用每步 subagent）。 |
+| 2026-12-14 | AppKit 那套的 tab 改在 `viewDidLoad` 里建 | 初始化时加入的 tab 会在视图加载时被再选中一次第 0 项，从别的页打开时历史多出一条（实测 `["updates", "general", "updates"]`）。 |
+| 2026-12-14 | AppKit 那套的窗口标题由 `SettingsTabViewController` 设置 | 只有 `NSWindow(contentViewController:)` 绑定标题，窗口控制器后设内容控制器时标题停在 "Settings"。 |
