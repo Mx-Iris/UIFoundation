@@ -546,11 +546,11 @@ C1. **检查点：AppKit 那套能用** —— 依赖：4、5、7
    - 验收：要你看——打开 Settings Window demo，选 Toolbar：标签图标与文字、切页时高度动画与顶边、窗口标题、深浅色下的徽章图标、开了工作区页面后的溢出菜单、关掉再开时的位置
    - 证据：自动部分已由步骤 4、5 的测试覆盖（工具栏项、风格、标题、按页伸缩、位置记忆）。要你看：上面列的外观项——要点击才能打开窗口，不在授权范围内。
 
-8. **示例 App：scene 的样式入口** —— 第 18 行
+8. **示例 App：scene 的样式入口**（已完成） —— 第 18 行
    - 依赖：6
    - 行为：以 `-SettingsSceneStyle toolbar` 启动时，注册的 `SettingsScene` 用工具栏样式；不带参数时不变
    - 验收：示例 App 构建退出码 0
-   - 证据：
+   - 证据：重新 rsync 后构建示例 App → 退出码 0，`BUILD SUCCEEDED`，警告仍是原有的 4 个。
 
 C2. **检查点：全量** —— 依赖：1 到 8
    - 验收：全 trait 构建（`swift build --traits AppKitPlus,AppleInternal,FilterUI,IDEIcons,Navigation,NSAttributedStringBuilder,QuickActionBar,Settings,SpotlightPanel,StatusItemController,SystemHUD,TabBar,WelcomePanel`）退出码 0；`--filter Settings` 的全部设置测试通过；要你看——以 `-SettingsSceneStyle toolbar` 启动示例，打开 scene 版设置窗口，与 C1 的窗口对比外观和高度
