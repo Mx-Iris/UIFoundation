@@ -37,17 +37,23 @@ extension View {
         }
     }
 
-    /// Keeps the native `Settings` scene on the same inline title-and-toolbar
-    /// row as ``SettingsWindowController``.
+    /// Puts the native `Settings` scene's window in the toolbar style its
+    /// settings style calls for.
     ///
+    /// The sidebar style asks for `.unified`, which keeps the scene on the same
+    /// inline title-and-toolbar row as ``SettingsWindowController``:
     /// `SwiftUI.Settings` applies AppKit's `.preference` toolbar style after
-    /// evaluating `Scene.windowToolbarStyle(_:)`. Reconcile the backing window
-    /// after attachment so the scene's `.unified` request actually sticks.
+    /// evaluating `Scene.windowToolbarStyle(_:)`, so the backing window is
+    /// reconciled after attachment for the `.unified` request to stick. The
+    /// toolbar style asks for `.preference`, the classic settings toolbar;
+    /// setting it here rather than trusting SwiftUI's own choice keeps the
+    /// result the same on every system version.
+    ///
     /// This modifier is intentionally used only by ``SettingsScene``; an
     /// independently embedded ``SettingsRootView`` must not restyle its host.
-    func settingsSceneWindowChrome() -> some View {
+    func settingsSceneWindowChrome(toolbarStyle: NSWindow.ToolbarStyle) -> some View {
         background(
-            SettingsSceneChromeConfigurator()
+            SettingsSceneChromeConfigurator(toolbarStyle: toolbarStyle)
                 .accessibilityHidden(true),
         )
     }
@@ -55,8 +61,10 @@ extension View {
 
 @available(macOS 14.0, *)
 private struct SettingsSceneChromeConfigurator: NSViewRepresentable {
+    let toolbarStyle: NSWindow.ToolbarStyle
+
     func makeNSView(context: Context) -> NSView {
-        ConfiguratorView()
+        ConfiguratorView(toolbarStyle: toolbarStyle)
     }
 
     func updateNSView(_ nativeView: NSView, context: Context) {
@@ -64,6 +72,18 @@ private struct SettingsSceneChromeConfigurator: NSViewRepresentable {
     }
 
     private final class ConfiguratorView: NSView {
+        private let toolbarStyle: NSWindow.ToolbarStyle
+
+        init(toolbarStyle: NSWindow.ToolbarStyle) {
+            self.toolbarStyle = toolbarStyle
+            super.init(frame: .zero)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             scheduleConfiguration()
@@ -72,7 +92,8 @@ private struct SettingsSceneChromeConfigurator: NSViewRepresentable {
         func scheduleConfiguration() {
             guard window != nil else { return }
             DispatchQueue.main.async { [weak self] in
-                self?.window?.toolbarStyle = .unified
+                guard let self else { return }
+                window?.toolbarStyle = toolbarStyle
             }
         }
     }

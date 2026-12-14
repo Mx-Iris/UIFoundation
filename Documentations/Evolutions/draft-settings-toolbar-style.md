@@ -158,7 +158,7 @@
 | `Tests/UIFoundationTests/Settings/SettingsToolbarIconTests.swift` | 新增 | 各种图标的图片属性 | 步骤 3 的行为 | 3 |
 | `Tests/UIFoundationTests/Settings/SettingsToolbarWindowTests.swift` | 新增 | AppKit 那套：工具栏项、同步、标题、高度 | 步骤 4 的行为 | 4 |
 | `Tests/UIFoundationTests/Settings/SettingsWindowFrameRestorationTests.swift` | 修改 | 工具栏样式的保存名，以及只恢复左上角 | 步骤 5 的行为 | 5 |
-| `Tests/UIFoundationTests/Settings/SettingsSceneTests.swift` | 修改 | 工具栏样式的 scene：`.preference`、工具栏项、按页伸缩 | 步骤 6 的行为 | 6 |
+| `Tests/UIFoundationTests/Settings/SettingsSceneTests.swift` | 修改 | 工具栏样式的 scene：`.preference`、工具栏项、按页伸缩；两个打开 scene 的测试改为各在子进程里跑 | 步骤 6 的行为 | 6 |
 | `Tests/UIFoundationTests/Settings/SettingsToolbarRootViewTests.swift` | 新增 | 嵌入的 `SettingsRootView` 在工具栏样式下落到 `NSTabView` | 步骤 6 的行为 | 6 |
 | `UIFoundationExample-macOS/UIFoundationExample-macOS/Demos/SettingsDemoViewController.swift` | 修改 | 宿主控件区加「侧栏 / 工具栏」切换，打开窗口时传入 | 演示与目测 AppKit 那套 | 7 |
 | `UIFoundationExample-macOS/UIFoundationExample-macOS/Demos/SettingsSceneRepresentationDemoViewController.swift` · `SettingsSceneRepresentationExample` | 修改 | 读启动参数 `-SettingsSceneStyle toolbar` 选样式 | scene 在 App 启动时注册，只能这样提供目测入口 | 8 |
@@ -531,11 +531,11 @@ release note 写一句：设置窗口新增工具栏标签样式，`SettingsConf
    - 行为：`toolbarStyleUsesItsOwnAutosaveName`、`toolbarStyleRestoresOnlyTheTopLeft`；现有三个侧栏测试不变
    - 验收：`--filter SettingsWindowFrameRestorationTests` 通过
    - 证据：改实现前新测试失败（保存名仍是类型名，`minX` 为 1030 而非 150）；改后 `--filter SettingsWindowFrameRestorationTests` → 退出码 0，`Test run with 5 tests in 1 suite passed`。
-6. **SwiftUI 那套：scene 与嵌入** —— 第 7、8、9、15、16 行
+6. **SwiftUI 那套：scene 与嵌入**（已完成） —— 第 7、8、9、15、16 行
    - 依赖：2、3
-   - 行为：`toolbarSceneUsesThePreferenceToolbarStyle`、`toolbarSceneItemsAreThePages`、`toolbarSceneTakesEachPageHeight`、`embeddedToolbarRootViewFallsBackToASystemTabView`；现有的 `nativeSettingsSceneUsesUnifiedToolbarStyle` 仍然通过
+   - 行为：`toolbarSceneShowsPreferenceTabsThatSizeTheWindow`（一个测试里检查 preference 风格、工具栏项即页面、按页伸缩三件事）、`embeddedToolbarRootViewFallsBackToASystemTabView`；现有的 `nativeSettingsSceneUsesUnifiedToolbarStyle` 仍然通过。两个打开 scene 的测试各在一个子进程里跑（退出测试）
    - 验收：`--filter SettingsSceneTests` 与 `--filter SettingsToolbarRootViewTests` 通过（scene 测试需要 macOS 26 及以上，本机 27.2）
-   - 证据：
+   - 证据：`--filter "SettingsSceneTests|SettingsToolbarRootViewTests"` → 退出码 0，`Test run with 6 tests in 2 suites passed`。临时把工具栏样式改回 `.unified` 时该测试失败并报 `FAILURE: expected the preference toolbar style, got raw style 3`。
 7. **示例 App：窗口控制器的样式切换** —— 第 17 行
    - 依赖：4
    - 行为：Settings Window demo 的宿主控件里选「Toolbar」再打开，得到工具栏样式窗口；选「Sidebar」得到原样
@@ -589,3 +589,4 @@ C2. **检查点：全量** —— 依赖：1 到 8
 | 2026-12-14 | 用户批准，开始实现 | 状态改为 Accepted；实现照提案跑验收、在当前会话里做（没用每步 subagent）。 |
 | 2026-12-14 | AppKit 那套的 tab 改在 `viewDidLoad` 里建 | 初始化时加入的 tab 会在视图加载时被再选中一次第 0 项，从别的页打开时历史多出一条（实测 `["updates", "general", "updates"]`）。 |
 | 2026-12-14 | AppKit 那套的窗口标题由 `SettingsTabViewController` 设置 | 只有 `NSWindow(contentViewController:)` 绑定标题，窗口控制器后设内容控制器时标题停在 "Settings"。 |
+| 2026-12-14 | 打开 scene 的测试各在子进程里跑 | scene 注册后无法注销，同一进程注册两个 Settings scene 时 `openSettings()` 打开先注册的那个，后注册的测试必然失败；用退出测试隔离，原有的侧栏 scene 测试一并改写。 |

@@ -2,7 +2,11 @@
 
 import SwiftUI
 
-/// The settings window's content: a sidebar of pages beside the selected page.
+/// The settings window's content: a sidebar of pages beside the selected page, or — with
+/// ``SettingsConfiguration/Style/toolbar`` — the pages as tabs.
+///
+/// The toolbar style is a `TabView`. Inside a ``SettingsScene`` SwiftUI turns it into the
+/// classic toolbar tabs; embedded anywhere else it is the system's `NSTabView`, tabs on top.
 ///
 /// Usually reached through ``SettingsWindowController`` or ``SettingsScene``;
 /// use this directly only when embedding the settings UI somewhere other than
@@ -35,6 +39,8 @@ public struct SettingsRootView: View {
     /// when the view is rebuilt with different pages.
     private let pageIdentifiers: [SettingsPage.ID]
 
+    private let style: SettingsConfiguration.Style
+    private let pageWidth: CGFloat
     private let sidebarWidth: CGFloat
     private let sidebarIconSize: CGFloat
     private let showsNavigationControls: Bool
@@ -61,6 +67,8 @@ public struct SettingsRootView: View {
         let resolvedPages = pages()
         self.pages = resolvedPages
         self.pageIdentifiers = resolvedPages.map(\.id)
+        self.style = configuration.style
+        self.pageWidth = configuration.pageWidth
         self.sidebarWidth = configuration.sidebarWidth
         self.sidebarIconSize = configuration.sidebarIconSize
         self.showsNavigationControls = configuration.showsNavigationControls
@@ -71,25 +79,70 @@ public struct SettingsRootView: View {
     private var navigator: SettingsNavigator { providedNavigator ?? ownNavigator }
 
     public var body: some View {
-        NavigationSplitView {
-            SettingsSidebar(
-                pages: pages,
-                navigator: navigator,
-                width: sidebarWidth,
-                iconSize: sidebarIconSize
-            )
-        } detail: {
-            SettingsDetailPane(
-                pages: pages,
-                navigator: navigator,
-                showsNavigationControls: showsNavigationControls
-            )
+        Group {
+            switch style.kind {
+            case .sidebar:
+                NavigationSplitView {
+                    SettingsSidebar(
+                        pages: pages,
+                        navigator: navigator,
+                        width: sidebarWidth,
+                        iconSize: sidebarIconSize
+                    )
+                } detail: {
+                    SettingsDetailPane(
+                        pages: pages,
+                        navigator: navigator,
+                        showsNavigationControls: showsNavigationControls
+                    )
+                }
+                .settingsWindowChrome()
+            case .toolbar:
+                SettingsToolbarTabView(
+                    pages: pages,
+                    navigator: navigator,
+                    pageWidth: pageWidth
+                )
+            }
         }
-        .settingsWindowChrome()
         .onChange(of: pageIdentifiers, initial: true) { _, availablePageIDs in
             navigator.pruneHistory(keeping: Set(availablePageIDs))
             if navigator.currentPageID == nil, let firstPageID = availablePageIDs.first {
                 navigator.navigate(to: firstPageID)
+            }
+        }
+    }
+}
+
+/// The pages as a `TabView`, each tab sized by ``SettingsToolbarPage``.
+///
+/// The selection binds to the navigator the same way the sidebar's `List` does, so a tab click
+/// records a visit and `navigate(to:)` switches the tab. The icons are bitmaps for one colour
+/// scheme, so this view reads the scheme and draws them again when it changes.
+@available(macOS 14.0, *)
+private struct SettingsToolbarTabView: View {
+    let pages: [SettingsPage]
+    let navigator: SettingsNavigator
+    let pageWidth: CGFloat
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        @Bindable var boundNavigator = navigator
+        let maximumHeight = SettingsToolbarPage.maximumHeight(on: nil)
+
+        TabView(selection: $boundNavigator.currentPageID) {
+            ForEach(pages) { page in
+                SettingsToolbarPage(page: page, width: pageWidth, maximumHeight: maximumHeight)
+                    .tabItem {
+                        Label {
+                            Text(page.title)
+                        } icon: {
+                            Image(nsImage: SettingsToolbarIcon.image(for: page.icon, title: page.title, colorScheme: colorScheme))
+                        }
+                    }
+                    // The selection is optional, so the tags must be too.
+                    .tag(Optional(page.id))
             }
         }
     }

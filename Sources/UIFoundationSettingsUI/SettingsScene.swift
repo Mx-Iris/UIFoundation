@@ -4,6 +4,9 @@ import SwiftUI
 
 /// A native SwiftUI settings scene backed by UIFoundation settings pages.
 ///
+/// With ``SettingsConfiguration/Style/toolbar`` the pages become the scene's toolbar tabs —
+/// SwiftUI's own settings tab style, which only a `Settings` scene gets.
+///
 /// Use this directly from a SwiftUI app:
 ///
 /// ```swift
@@ -58,10 +61,10 @@ public struct SettingsScene: Scene {
                 navigator: navigator,
                 pages: { pages }
             )
-            .settingsSceneWindowChrome()
-            .frame(minWidth: configuration.contentWidth, maxWidth: configuration.contentWidth)
-            .frame(minHeight: configuration.minimumContentHeight)
+            .settingsSceneWindowChrome(toolbarStyle: configuration.style == .toolbar ? .preference : .unified)
+            .settingsContentFrame(configuration)
         }
+        // Only the sidebar style's request; the chrome modifier above decides what sticks.
         .windowToolbarStyle(.unified)
     }
 }
