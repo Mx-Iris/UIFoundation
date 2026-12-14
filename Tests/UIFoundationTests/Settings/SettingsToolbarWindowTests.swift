@@ -54,10 +54,13 @@ struct SettingsToolbarWindowTests {
             navigator: navigator,
             pages: { probePages() }
         )
-        controller.showWindow(nil)
         let window = try #require(controller.window)
-        await waitUntil { window.toolbar?.items.count == pageIdentifiers.count }
         let tabViewController = try #require(controller.contentViewController as? SettingsTabViewController)
+        // The test hook for time: with no transition, a tab switch resizes the window at once
+        // instead of animating it, so nothing has to be waited out.
+        tabViewController.transitionOptions = []
+        controller.showWindow(nil)
+        await waitUntil { window.toolbar?.items.count == pageIdentifiers.count }
         return (controller, window, tabViewController)
     }
 
@@ -66,24 +69,21 @@ struct SettingsToolbarWindowTests {
         removeStoredFrames()
     }
 
-    /// Lets the main queue run until `condition` holds, for at most a second.
+    /// Lets queued main-actor work run until `condition` holds. Yields rather than sleeps: what
+    /// a test waits for here is the navigator observation's hop back to the main actor, and
+    /// real-time waits in window tests make the system end the runner more often.
     private static func waitUntil(_ condition: () -> Bool) async {
-        for _ in 0 ..< 50 {
+        for _ in 0 ..< 100 {
             if condition() { return }
-            try? await Task.sleep(for: .milliseconds(20))
+            await Task.yield()
         }
     }
 
-    /// Waits for the window's height to stop moving after a page change, which
-    /// NSTabViewController may animate.
+    /// The window's frame once a page change has been applied. With transitions off (see
+    /// `showToolbarWindow`), the resize happens as the tab switches — right after the
+    /// navigator's observation hops to the main actor.
     private static func settledFrame(of window: NSWindow, awayFrom previousFrame: NSRect) async -> NSRect {
         await waitUntil { window.frame.height != previousFrame.height }
-        var lastFrame = window.frame
-        for _ in 0 ..< 25 {
-            try? await Task.sleep(for: .milliseconds(20))
-            if window.frame == lastFrame { break }
-            lastFrame = window.frame
-        }
         return window.frame
     }
 
@@ -163,6 +163,53 @@ struct SettingsToolbarWindowTests {
         #expect(navigator.currentPageID == "updates")
         #expect(navigator.visitedPageIDs == ["general", "updates"])
         #expect(navigator.canGoBack)
+    }
+
+    @Test("the window opens at the selected page's height")
+    func windowOpensAtTheSelectedPageHeight() async throws {
+        let (controller, window, _) = try await Self.showToolbarWindow()
+        defer { Self.closeWindow(of: controller) }
+
+        let generalPage = try #require(Self.probePages().first)
+        let measuringController = NSHostingController(
+            rootView: SettingsToolbarPage(
+                page: generalPage,
+                width: SettingsConfiguration().pageWidth,
+                maximumHeight: SettingsToolbarPage.maximumHeight(on: nil)
+            )
+        )
+        measuringController.view.layoutSubtreeIfNeeded()
+        let expectedHeight = measuringController.view.fittingSize.height
+
+        let contentHeight = window.contentRect(forFrameRect: window.frame).height
+        #expect(contentHeight == expectedHeight, "window content \(contentHeight) pt, page \(expectedHeight) pt")
+    }
+
+    @Test("rendered badges are drawn again when the appearance changes")
+    func badgesFollowTheAppearance() async throws {
+        Self.removeStoredFrames()
+        let controller = ToolbarWindowProbeController(
+            configuration: SettingsConfiguration(style: .toolbar),
+            pages: {
+                [
+                    SettingsPage("General", id: "general", symbol: "gearshape", tint: .gray) { Text("general") },
+                    SettingsPage("Updates", id: "updates", symbol: "arrow.down.circle", tint: .gray) { Text("updates") },
+                ]
+            }
+        )
+        defer { Self.closeWindow(of: controller) }
+        let window = try #require(controller.window)
+        window.appearance = NSAppearance(named: .aqua)
+        controller.showWindow(nil)
+        let tabViewController = try #require(controller.contentViewController as? SettingsTabViewController)
+        await Self.waitUntil { window.toolbar?.items.count == 2 }
+        let lightImageData = try #require(tabViewController.tabViewItems.first?.image?.tiffRepresentation)
+
+        window.appearance = NSAppearance(named: .darkAqua)
+        await Self.waitUntil { tabViewController.tabViewItems.first?.image?.tiffRepresentation != lightImageData }
+
+        let darkImageData = try #require(tabViewController.tabViewItems.first?.image?.tiffRepresentation)
+        #expect(darkImageData != lightImageData)
     }
 
     @Test("the window takes each page's height and keeps its top edge")

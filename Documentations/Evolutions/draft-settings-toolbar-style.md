@@ -120,7 +120,9 @@
 
 - `.plainSymbol` 不带 tint 时用模板符号图，选中时由系统染成强调色；带 tint 时用调色板配置上色，不是模板图。符号不存在时，和侧栏一样退回同名资源图。
 - `.symbol`、`.text`、`.image` 用 `ImageRenderer` 把 `SettingsPageIcon` 画成位图，深浅外观各画一份，外观变化时重画。这几种选中时不变色。
-- 图标尺寸是内部常量，起始值 24 pt，实现时对照系统符号项的实测尺寸再定。`sidebarIconSize` 不起作用。
+- 徽章画成 32 pt：实测 `.preference` 工具栏给位图 32×32 的框（给符号 24×24），更小的位图也放进同样的框，按 32 pt 画才不会被缩放。因此徽章比裸符号略大。`sidebarIconSize` 不起作用。
+- `.plainSymbol` 的名字不是系统符号、退回同名资源图时，和侧栏的 `Image(name)` 一样：按资源自己的颜色画；资源是模板图时才套用 tint。
+- `ImageRenderer` 画不出材质：`.image` 徽章的 `.regularMaterial` 底会变成不透明的平涂（浅色下为浅灰）。图片铺满徽章，只在透明的角上看得到。
 
 **窗口位置记忆。**
 
@@ -382,8 +384,8 @@ struct SettingsToolbarPage: View {
 @available(macOS 14.0, *)
 @MainActor
 enum SettingsToolbarIcon {
-    /// Edge length of a rendered badge. Settled against a system symbol item's measured size.
-    static let badgeSize: CGFloat = 24
+    /// Edge length of a rendered badge: the frame a preference-style toolbar gives a bitmap.
+    static let badgeSize: CGFloat = 32
 
     static func image(for icon: SettingsPage.Icon, title: String, colorScheme: ColorScheme) -> NSImage
 }
@@ -391,7 +393,8 @@ enum SettingsToolbarIcon {
 
 - `.plainSymbol(name, tint: nil)`：`NSImage(systemSymbolName: name, accessibilityDescription: title)`，`isTemplate = true`；查不到时用 `NSImage(named: name)`。
 - `.plainSymbol(name, tint: color)`：同一张符号图套上 `NSImage.SymbolConfiguration(paletteColors: [NSColor(color)])`，`isTemplate = false`。
-- `.symbol`、`.text`、`.image`：`ImageRenderer(content: SettingsPageIcon(icon, size: badgeSize).environment(\.colorScheme, colorScheme))`，`scale` 取 2，生成 `nsImage` 并设 `accessibilityDescription`。`.image` 的 `.regularMaterial` 底可能画不出来；它的图片本来就铺满整个徽章，影响很小，实现时确认。
+- `.plainSymbol(name, …)` 不是系统符号时：用 `NSImage(named: name)` 的副本，保持它自己的 `isTemplate`；带 tint 且是模板图时，画一份用 `.sourceAtop` 填上 tint 颜色的副本。都没有时返回徽章大小的空图。
+- `.symbol`、`.text`、`.image`：`ImageRenderer(content: SettingsPageIcon(icon, size: badgeSize).environment(\.colorScheme, colorScheme))`，`scale` 取 2，生成 `nsImage` 并设 `accessibilityDescription`。`.image` 的 `.regularMaterial` 底被画成平涂（实测）。
 
 AppKit 那套实现（内部）：
 
@@ -571,6 +574,7 @@ C2. **检查点：全量** —— 依赖：1 到 8
 
 - **工具栏样式下支持页内跳转。** 需要 SwiftUI 修好选中高亮错位，或者让 AppKit 那套实现把子控制器的工具栏桥接出来；先看用户有没有需要。
 - **在 macOS 14、15 上复测页面高度与窗口调整。** 本机只有 27.2，那两个版本的行为这次是推测。
+- **页面高度上限跟随窗口所在的屏幕。** 现在取主屏；要跟随窗口，换屏时得重建各页的宿主视图。只在长页面遇到更矮的副屏时才有影响。
 
 ## 决策日志
 
@@ -590,4 +594,7 @@ C2. **检查点：全量** —— 依赖：1 到 8
 | 2026-12-14 | 用户批准，开始实现 | 状态改为 Accepted；实现照提案跑验收、在当前会话里做（没用每步 subagent）。 |
 | 2026-12-14 | AppKit 那套的 tab 改在 `viewDidLoad` 里建 | 初始化时加入的 tab 会在视图加载时被再选中一次第 0 项，从别的页打开时历史多出一条（实测 `["updates", "general", "updates"]`）。 |
 | 2026-12-14 | AppKit 那套的窗口标题由 `SettingsTabViewController` 设置 | 只有 `NSWindow(contentViewController:)` 绑定标题，窗口控制器后设内容控制器时标题停在 "Settings"。 |
+| 2026-12-14 | 徽章尺寸定为 32 pt | 实测 `.preference` 工具栏给位图 32×32 的框、给符号 24×24；按 32 pt 画才不会被缩放。 |
+| 2026-12-14 | 资源图回退按侧栏规则画 | 自审发现原实现把资源图一律设成模板、tint 又对位图不起作用，和侧栏的 `Image(name)` 不一致；补了两个复现测试后修正。 |
+| 2026-12-14 | 窗口测试不再用真实时间等待 | 按项目测试规则改为 `Task.yield()`，并在测试里把 `transitionOptions` 设为空，让切页时窗口同步调整；打开 scene 的测试在子进程里跑，不受影响。 |
 | 2026-12-14 | 打开 scene 的测试各在子进程里跑 | scene 注册后无法注销，同一进程注册两个 Settings scene 时 `openSettings()` 打开先注册的那个，后注册的测试必然失败；用退出测试隔离，原有的侧栏 scene 测试一并改写。 |

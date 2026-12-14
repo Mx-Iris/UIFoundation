@@ -40,8 +40,10 @@ struct SettingsToolbarRootViewTests {
         window.orderBack(nil)
         defer { window.close() }
         hostingController.view.layoutSubtreeIfNeeded()
-        for _ in 0 ..< 10 {
-            try? await Task.sleep(for: .milliseconds(20))
+        // Yield rather than sleep: real-time waits in window tests make the system end the runner
+        // more often, and SwiftUI only needs the main actor's queued work to run.
+        for _ in 0 ..< 100 where Self.views(of: NSTabView.self, in: hostingController.view).isEmpty {
+            await Task.yield()
         }
 
         let tabViews = Self.views(of: NSTabView.self, in: hostingController.view)

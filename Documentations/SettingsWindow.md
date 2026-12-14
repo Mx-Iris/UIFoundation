@@ -421,9 +421,13 @@ Things that differ from the sidebar style:
   `contentViewController` later, and the title would stay "Settings" (measured).
 - **Icons are images.** A toolbar item takes nothing else. An untinted `.plainSymbol` is a template
   image the system tints when its tab is selected; a tinted one is coloured through a symbol palette.
-  The badge shapes — `.symbol`, `.text`, `.image` — are rendered into 24 pt bitmaps, one per colour
-  scheme and redrawn when the appearance changes, and do not change colour when selected.
-  `sidebarIconSize` does nothing.
+  The badge shapes — `.symbol`, `.text`, `.image` — are rendered into bitmaps, one per colour
+  scheme and redrawn when the appearance changes, and do not change colour when selected. They are
+  32 pt, the frame a preference-style toolbar gives any bitmap (a symbol gets 24 pt), so they are
+  never scaled — and so they stand a little larger than bare symbols. `ImageRenderer` draws the
+  `.image` badge's material backing as a flat fill. An asset standing in for a missing symbol keeps
+  its own colours, and takes the tint only when it is a template, as `Image(name)` does in the
+  sidebar. `sidebarIconSize` does nothing.
 - **Pages stay alive between tab switches** (`NSTabViewController` keeps its children, `TabView`
   its tabs), where the sidebar style rebuilds the detail pane on every switch.
 - **The window's position is stored under `<type name>.toolbar`**, apart from the sidebar style's,

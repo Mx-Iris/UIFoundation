@@ -53,8 +53,10 @@ public struct SettingsRootView: View {
     @State private var ownNavigator: SettingsNavigator
 
     /// - Parameters:
-    ///   - configuration: Window and sidebar customization. Only the sidebar
-    ///     and navigation-control values are used when this view is embedded.
+    ///   - configuration: Window and sidebar customization. Embedded, this view
+    ///     uses the style, the sidebar and navigation-control values, and — in the
+    ///     toolbar style — `contentWidth` and `sidebarWidth` for the page width;
+    ///     the title and the window size belong to the window.
     ///   - navigator: Drives the selection and history. Defaults to one of the
     ///     view's own, starting on the first page.
     ///   - pages: Sidebar entries, in order.

@@ -38,6 +38,61 @@ struct SettingsToolbarIconTests {
         #expect(image.size == Self.badgeSize)
     }
 
+    /// Registers an image under `name`, which is how an asset catalog image is found too.
+    private static func registerAsset(named name: String, isTemplate: Bool) {
+        guard NSImage(named: name) == nil else { return }
+        let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+            (isTemplate ? NSColor.black : NSColor.systemGreen).setFill()
+            rect.fill()
+            return true
+        }
+        image.isTemplate = isTemplate
+        image.setName(name)
+    }
+
+    /// The colour at the middle of `image`, drawn into a bitmap.
+    private static func centreColour(of image: NSImage) throws -> NSColor {
+        let bitmap = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: 16,
+            pixelsHigh: 16,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        image.draw(in: NSRect(x: 0, y: 0, width: 16, height: 16))
+        NSGraphicsContext.restoreGraphicsState()
+        return try #require(bitmap.colorAt(x: 8, y: 8)?.usingColorSpace(.deviceRGB))
+    }
+
+    @Test("an asset standing in for a symbol keeps its own colours, as in the sidebar")
+    func colouredAssetFallbackIsNotMadeATemplate() {
+        Self.registerAsset(named: "uifoundation.test.colouredAsset", isTemplate: false)
+
+        let image = SettingsToolbarIcon.image(for: .plainSymbol("uifoundation.test.colouredAsset"), title: "Asset", colorScheme: .light)
+
+        #expect(!image.isTemplate)
+    }
+
+    @Test("a template asset standing in for a symbol takes the page's tint")
+    func tintedTemplateAssetTakesTheTint() throws {
+        Self.registerAsset(named: "uifoundation.test.templateAsset", isTemplate: true)
+
+        let untintedImage = SettingsToolbarIcon.image(for: .plainSymbol("uifoundation.test.templateAsset"), title: "Asset", colorScheme: .light)
+        let tintedImage = SettingsToolbarIcon.image(for: .plainSymbol("uifoundation.test.templateAsset", tint: .red), title: "Asset", colorScheme: .light)
+
+        #expect(untintedImage.isTemplate)
+        #expect(!tintedImage.isTemplate)
+        let centre = try Self.centreColour(of: tintedImage)
+        #expect(centre.redComponent > 0.8 && centre.greenComponent < 0.3, "centre colour \(centre)")
+    }
+
     @Test(
         "every badge shape renders at the badge size",
         arguments: [
