@@ -1,6 +1,7 @@
 # Settings Window and Scene
 
-> A System Settings-shaped presentation for SwiftUI and AppKit apps: a sidebar of pages, grouped
+> A System Settings-shaped presentation for SwiftUI and AppKit apps: a sidebar of pages — or, with
+> one configuration value, the classic toolbar tabs of a Safari-style settings window — grouped
 > forms, and a settings model that persists itself. The host writes an `@Observable` reference model
 > and a list of pages; saving, debouncing, loading and change notification come with the box.
 >
@@ -24,6 +25,7 @@
 - [2. The settings model](#2-the-settings-model)
 - [3. Reading and writing settings](#3-reading-and-writing-settings)
 - [4. Choosing a presentation](#4-choosing-a-presentation)
+  - [Toolbar style](#toolbar-style)
 - [5. Page navigation](#5-page-navigation)
 - [6. Persistence](#6-persistence)
 - [7. What redraws, and when](#7-what-redraws-and-when)
@@ -121,7 +123,7 @@ window. A module that only reads settings depends on `UIFoundationSettings` and 
 | Module | Contains |
 |---|---|
 | `UIFoundationSettings` | `SettingsStorage` / `FileSystemSettingsStorage`, `SettingsModel`, `SettingsStore`, `PersistentSettings`. Imports neither AppKit nor SwiftUI. |
-| `UIFoundationSettingsUI` | `SettingsWindowController` / `SettingsWindow`, `SettingsScene`, `SettingsRootView`, `SettingsPage` + `@SettingsPageBuilder`, `SettingsForm`, `SettingsPageIcon`, `SettingsNavigator`, and the `AppSettings` property wrapper. |
+| `UIFoundationSettingsUI` | `SettingsWindowController` / `SettingsWindow`, `SettingsScene`, `SettingsRootView`, `SettingsConfiguration` (with its `Style`), `SettingsPage` + `@SettingsPageBuilder`, `SettingsForm`, `SettingsPageIcon`, `SettingsNavigator`, the `AppSettings` property wrapper, and the `settingsStyle` environment value. |
 
 Neither module joins the `UIFoundation` umbrella. That kept their macOS 14 floor off every consumer
 while the package deployed lower; the package floor is macOS 14 too now, and whether to fold them in
@@ -237,13 +239,14 @@ Both full presentations come from [Evolution 0007](Evolutions/0007-settings-scen
 share one initializer shape, one public configuration and one public navigator.
 
 `SettingsConfiguration` is the single place for window and sidebar customization
-([Evolution 0008](Evolutions/0008-top-level-settings-configuration.md)): window title and size,
-sidebar width and icon size, and navigation-control visibility.
+([Evolution 0008](Evolutions/0008-top-level-settings-configuration.md)): window title, style and
+size, sidebar width and icon size, and navigation-control visibility.
 The same value can be passed to all three entry points:
 
 ```swift
 let configuration = SettingsConfiguration(
     title: "Settings",
+    style: .sidebar,                 // or .toolbar — see "Toolbar style" below
     contentWidth: 715,
     minimumContentHeight: 400,
     sidebarWidth: 185,
@@ -259,7 +262,8 @@ SettingsWindowController(configuration: configuration) {
 }
 ```
 
-Those are all of the host-customizable window values. `navigator` remains a separate initializer
+Those are all of the host-customizable window values; `minimumContentHeight`, `sidebarIconSize`
+and `showsNavigationControls` apply to the sidebar style only. `navigator` remains a separate initializer
 argument because it is live selection and history state, not appearance, and the page builder stays
 separate because pages are content. `sidebarIconSize` applies uniformly to every page icon; the
 default is 20 pt. RuntimeViewer passes `sidebarIconSize: 15` to keep its pre-migration glyph size;
@@ -370,6 +374,87 @@ name, so a host can ship a glyph for a symbol introduced in a newer OS.
 
 The library ships **no singleton**. Hold the controller yourself if the app should reuse one window.
 
+### Toolbar style
+
+`SettingsConfiguration(style: .toolbar)` turns the window into the classic macOS settings window:
+the pages are tabs in the window's toolbar, the window takes each page's height, and the user
+cannot resize it. All three entry points honour it, and the pages need no change
+([Evolution draft: settings toolbar style](Evolutions/draft-settings-toolbar-style.md)):
+
+```swift
+SettingsWindowController(configuration: SettingsConfiguration(title: "Settings", style: .toolbar)) {
+    SettingsPage("General", id: "general", plainSymbol: "gearshape") { GeneralPage() }
+    SettingsPage("Updates", id: "updates", plainSymbol: "arrow.down.circle") { UpdatesPage() }
+}
+```
+
+**A page is sized by rules both styles share.** Its width is `contentWidth - sidebarWidth` (530 pt
+by default) — exactly the width the sidebar style's detail column gives it, so a page laid out for
+one style fits the other. Its height is its own ideal height, capped at the screen's visible height
+minus room for the title bar and toolbar; past the cap the page scrolls inside the window, which a
+`Form` does on its own. `minimumContentHeight` takes no part.
+
+That height comes from an internal `Layout` that answers every size proposal with the page's capped
+ideal height. **It is load-bearing.** A grouped `Form` is flexible — offered more height it takes
+it — so without the layout a `Settings` scene never resizes for it (measured on macOS 27.2: the
+window stayed 450 pt tall for a 231 pt and a 527 pt page alike). With the layout the height becomes
+the content's minimum, ideal and maximum at once.
+
+**Two implementations, because SwiftUI keeps its toolbar tabs to itself.** SwiftUI resolves a
+`TabView` to its private settings tab style only inside a `Settings` scene; in a window of your own
+the same `TabView` comes out as an `NSTabView` with tabs on top, and no public API changes that. So:
+
+| Entry point | Toolbar style built from |
+|---|---|
+| `SettingsScene` | SwiftUI's `TabView`, which the `Settings` scene renders as toolbar tabs. The scene's chrome configurator sets the window's toolbar style to `.preference` (`.unified` for the sidebar style) rather than trusting SwiftUI's default per system version. |
+| `SettingsWindowController` | AppKit's `NSTabViewController` with `tabStyle = .toolbar`, one `NSHostingController` per page with `sizingOptions = .preferredContentSize`. `NSTabViewController` resizes the window to the selected page's preferred size and holds the top edge. |
+| `SettingsRootView`, embedded | The same `TabView`, which outside a `Settings` scene is the system's `NSTabView`. Nothing is done about that: an embedded panel has no window toolbar to put tabs in. |
+
+Things that differ from the sidebar style:
+
+- **No back / forward controls**, and no ⌘[ / ⌘]. `showsNavigationControls` does nothing. The
+  navigator is still the single source of the selected page: `navigate(to:)` switches tabs, a tab
+  click records a visit, and `goBack()` / `goForward()` still work from the host's own controls.
+- **The window's title is the selected page's title.** In the scene SwiftUI sets it; in the window
+  controller `SettingsTabViewController` does, because only `NSWindow(contentViewController:)` binds a
+  window's title to its content view controller — the window controller assigns
+  `contentViewController` later, and the title would stay "Settings" (measured).
+- **Icons are images.** A toolbar item takes nothing else. An untinted `.plainSymbol` is a template
+  image the system tints when its tab is selected; a tinted one is coloured through a symbol palette.
+  The badge shapes — `.symbol`, `.text`, `.image` — are rendered into bitmaps, one per colour
+  scheme and redrawn when the appearance changes, and do not change colour when selected. They are
+  32 pt, the frame a preference-style toolbar gives any bitmap (a symbol gets 24 pt), so they are
+  never scaled — and so they stand a little larger than bare symbols. `ImageRenderer` draws the
+  `.image` badge's material backing as a flat fill. An asset standing in for a missing symbol keeps
+  its own colours, and takes the tint only when it is a template, as `Image(name)` does in the
+  sidebar. `sidebarIconSize` does nothing.
+- **Pages stay alive between tab switches** (`NSTabViewController` keeps its children, `TabView`
+  its tabs), where the sidebar style rebuilds the detail pane on every switch.
+- **The window's position is stored under `<type name>.toolbar`**, apart from the sidebar style's,
+  and only its top-left corner is restored: the stored height belonged to whichever page was showing
+  then. See [§8](#8-contracts-and-limits).
+- **Many pages overflow.** A toolbar holds as many tabs as fit its width; the rest go to the
+  toolbar's overflow menu, where the sidebar would simply scroll.
+
+**Not supported in the toolbar style: drilling down inside a page.** Measured on macOS 27.2: in the
+window controller a page's `NavigationStack` gets no back button at all — the page's hosting
+controller is not the window's content view controller, so SwiftUI has no toolbar to put it in; in
+the scene the back button appears beside the tabs, but pushing makes the toolbar highlight the *next*
+tab while the title still names the current one. For the same reason, toolbar items a page adds
+itself go nowhere. A page that needs either reads the style and presents differently — a sheet
+instead of a push:
+
+```swift
+@Environment(\.settingsStyle) private var settingsStyle    // .toolbar inside a toolbar-style page
+```
+
+**`NSTabViewController` traps, both measured.** Tabs added before its view loads are handed to the
+tab view as it loads, which selects the first one again and reports it — a window opened on
+"updates" recorded the history `updates → general → updates`. The tabs are therefore added in
+`viewDidLoad`, and that first selection is kept from the navigator inside the same synchronous call.
+And the tab style is set in the initializer, before anything loads the view, because it decides
+which view gets built.
+
 ### On iOS, Mac Catalyst and visionOS
 
 There is no settings window there: the pages are a list, each row pushing its page, as in the system
@@ -384,8 +469,9 @@ Settings app ([Evolution 0043](Evolutions/0043-settings-ui-on-ios.md)).
   needs a UIKit branch of its own.
 - Rows draw `SettingsPageIcon` at 29 points. A `plainSymbol` icon is a monochrome glyph there; use
   `.symbol(_, tint:)` for the system Settings app's tinted squares.
-- `SettingsConfiguration`, `SettingsNavigator`, `SettingsScene` and `SettingsRootView` describe the
-  window and stay macOS-only; `NavigationStack` keeps the history on iOS.
+- `SettingsConfiguration` (with its toolbar style and the `settingsStyle` environment value),
+  `SettingsNavigator`, `SettingsScene` and `SettingsRootView` describe the window and stay
+  macOS-only; `NavigationStack` keeps the history on iOS.
 - Nothing saves for you when the app leaves the foreground: see *Leaving the foreground* in
   [§ 6](#6-persistence).
 
@@ -393,8 +479,10 @@ Settings app ([Evolution 0043](Evolutions/0043-settings-ui-on-ios.md)).
 
 ## 5. Page navigation
 
-The window carries a back / forward control at the leading edge of the detail pane, in the same place
-Xcode and System Settings put theirs, bound to ⌘[ and ⌘]. It walks the history of visited pages.
+In the sidebar style the window carries a back / forward control at the leading edge of the detail
+pane, in the same place Xcode and System Settings put theirs, bound to ⌘[ and ⌘]. It walks the history
+of visited pages. The toolbar style has no such control; the navigator works the same either way
+([§ Toolbar style](#toolbar-style)).
 
 It is the same control Xcode's settings window uses, produced the same way — one toolbar item holding
 a `ControlGroup` in the `.navigation` style:
@@ -507,7 +595,7 @@ visit goes unrecorded, reset it late and the user's next click is taken for a pr
 
 ### Sub-pages
 
-Drill-down needs nothing from this library: put a `NavigationStack` in a page's own content and
+In the sidebar style, drill-down needs nothing from this library: put a `NavigationStack` in a page's own content and
 SwiftUI installs its own back button in the toolbar (measured: the `navigationStack.back` toolbar
 item).
 
@@ -622,6 +710,11 @@ autosave name is `String(describing: Self.self)`, taken from the *dynamic* type,
 subclasses the controller gets its own slot. Renaming that subclass silently abandons the stored
 frame and the window centres once more; rename deliberately.
 
+The toolbar style stores its frame under `String(describing: Self.self) + ".toolbar"`, so switching
+a host between the styles never restores a 715 pt sidebar window's size into a toolbar window, and
+restores only the stored frame's top-left corner: the selected page has already sized the window,
+and the stored height belonged to whatever page was showing when it was saved.
+
 Note the ordering this depends on: registering the autosave name is itself what applies a stored
 frame, and only `setFrameUsingName(_:)` reports whether there was one. Centring after registering
 the name would discard the restored position on every launch.
@@ -678,7 +771,24 @@ the toolbar rather than emptied out, that no item is being suppressed through it
 configured sidebar width survives. `SettingsNavigationControlsTests` guards that the navigation
 control reaches the toolbar at all, and that it is still the control Xcode uses.
 
-Both suites assert on `NSToolbarItem` state rather than on rendering, because a command-line run
+The toolbar style has suites of its own: `SettingsToolbarPageTests` (page width, capped height,
+environment), `SettingsToolbarIconTests`, `SettingsToolbarWindowTests` (the window controller's tabs,
+navigator sync, title, height), `SettingsToolbarRootViewTests` (the embedded fallback), and one test
+in `SettingsSceneTests` for the scene. **A test that presents a `Settings` scene runs in a process of
+its own**, through an exit test: a scene representation, once added, cannot be removed, and with two
+Settings scenes registered `openSettings()` opens the first one's window — the second test to
+register would always fail. The child prints `FAILURE:` lines, then `DONE`, and exits successfully;
+the parent turns those lines into issues — `#expect(processExitsWith:)` returns no output when the
+exit condition fails — and records one more when `DONE` is missing, so a child the system ends early
+with status 0 fails instead of passing silently. The child waits by yielding, not sleeping, and lets
+the main queue drain once the window is found: the chrome configurator restyles the window from a
+queued block, and a check made before it runs would pass whatever the configurator does.
+
+`SettingsToolbarWindowTests` keeps real time out of its waits with a test hook: it sets the tab view
+controller's `transitionOptions` to `[]`, so a tab switch resizes the window at once instead of
+animating it, and only yields for the navigator observation's hop to the main actor.
+
+All these suites assert on `NSToolbarItem` state rather than on rendering, because a command-line run
 cannot render the macOS 26 look: a `swift build` / `swift test` binary carries the *deployment
 target* as its `LC_BUILD_VERSION` `sdk` field (measured: `sdk 15.0` against the example app's
 `27.0`), AppKit gates the Liquid Glass look on that field, and so toolbar platters do not exist in

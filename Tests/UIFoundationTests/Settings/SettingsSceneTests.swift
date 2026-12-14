@@ -50,38 +50,183 @@ struct SettingsSceneTests {
         _ = representation.environment.openSettings
     }
 
-    @Test("the native settings scene keeps the title and toolbar inline")
-    func nativeSettingsSceneUsesUnifiedToolbarStyle() async {
-        guard #available(macOS 26.0, *) else { return }
+    // MARK: - Presenting the scene
 
-        let existingWindowIdentifiers = Set(NSApplication.shared.windows.map(ObjectIdentifier.init))
-        let settingsScene = SettingsScene {
-            SettingsPage("General", id: "general", symbol: "gearshape") { Text("general") }
-            SettingsPage("Updates", id: "updates", symbol: "arrow.down.circle") { Text("updates") }
+    // A scene representation added to the application cannot be removed, and with two Settings
+    // scenes registered `openSettings()` opens the first one's window — so a test that presents
+    // a scene runs in a process of its own, through an exit test. The child reports what went
+    // wrong on standard output, one `FAILURE:` line each, then a `DONE` line, and exits
+    // successfully either way: `#expect(processExitsWith:)` returns no result, and so no output,
+    // for a child whose exit condition did not match. A crash fails the test through its exit
+    // status; a child ended early with status 0 — as the system ends a test process handling
+    // window events on macOS 27.2 — fails it through the missing `DONE`.
+
+    /// Turns a child process's `FAILURE:` lines into issues here, and a missing `DONE` into one.
+    private static func expectInOwnProcess(
+        _ result: ExitTest.Result?,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        guard let result else { return }
+        let output = String(decoding: result.standardOutputContent, as: UTF8.self)
+        let lines = output.split(separator: "\n")
+        for line in lines where line.hasPrefix("FAILURE:") {
+            Issue.record(Comment(rawValue: String(line)), sourceLocation: sourceLocation)
         }
+        if !lines.contains("DONE") {
+            Issue.record("the child process ended before finishing its checks", sourceLocation: sourceLocation)
+        }
+    }
+
+    /// Lets queued main-actor work run until `condition` holds. Yields rather than sleeps, per
+    /// the project's rule against real-time waits in window tests.
+    private static func waitUntil(_ condition: () -> Bool) async {
+        for _ in 0 ..< 10_000 {
+            if condition() { return }
+            await Task.yield()
+        }
+    }
+
+    /// Ends the child process after reporting `failures`, which the parent records.
+    private nonisolated static func finishChildProcess(failures: [String]) -> Never {
+        for failure in failures {
+            print("FAILURE: \(failure)")
+        }
+        print("DONE")
+        fflush(stdout)
+        exit(EXIT_SUCCESS)
+    }
+
+    /// Registers `settingsScene`, opens it and waits for a window that satisfies `isPresented`.
+    @available(macOS 26.0, *)
+    private static func presentSettingsScene(
+        _ settingsScene: SettingsScene,
+        until isPresented: (NSWindow) -> Bool
+    ) async -> NSWindow? {
+        let existingWindowIdentifiers = Set(NSApplication.shared.windows.map(ObjectIdentifier.init))
         let representation = NSHostingSceneRepresentation {
             settingsScene
         }
-
         NSApplication.shared.addSceneRepresentation(representation)
         representation.environment.openSettings()
 
         var presentedWindow: NSWindow?
-        for _ in 0 ..< 50 {
+        await waitUntil {
             presentedWindow = NSApplication.shared.windows.first {
                 !existingWindowIdentifiers.contains(ObjectIdentifier($0))
             }
-            if presentedWindow?.toolbarStyle == .unified { break }
-            try? await Task.sleep(for: .milliseconds(20))
+            return presentedWindow.map(isPresented) ?? false
         }
-        try? await Task.sleep(for: .milliseconds(200))
-        defer { presentedWindow?.close() }
+        // The chrome configurator restyles the window from a main-queue block queued when the
+        // window attaches; let that queued work run before anything is checked, or a check could
+        // see SwiftUI's own toolbar style and pass whatever the configurator then does.
+        for _ in 0 ..< 200 {
+            await Task.yield()
+        }
+        return presentedWindow
+    }
 
-        #expect(presentedWindow != nil, "the Settings scene did not present a window")
-        #expect(
-            presentedWindow?.toolbarStyle == .unified,
-            "expected an inline title and toolbar, got raw style \(String(describing: presentedWindow?.toolbarStyle.rawValue))"
-        )
+    @available(macOS 26.0, *)
+    private static func sidebarSceneFailures() async -> [String] {
+        let settingsScene = SettingsScene {
+            SettingsPage("General", id: "general", symbol: "gearshape") { Text("general") }
+            SettingsPage("Updates", id: "updates", symbol: "arrow.down.circle") { Text("updates") }
+        }
+        guard let window = await presentSettingsScene(settingsScene, until: { $0.toolbarStyle == .unified }) else {
+            return ["the Settings scene did not present a window"]
+        }
+        defer { window.close() }
+
+        var failures: [String] = []
+        if window.toolbarStyle != .unified {
+            failures.append("expected an inline title and toolbar, got raw style \(window.toolbarStyle.rawValue)")
+        }
+        return failures
+    }
+
+    @Test("the native settings scene keeps the title and toolbar inline")
+    func nativeSettingsSceneUsesUnifiedToolbarStyle() async {
+        guard #available(macOS 26.0, *) else { return }
+
+        let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
+            await MainActor.run {} // Hop once so the child's main actor is running.
+            let failures = await Self.sidebarSceneFailures()
+            Self.finishChildProcess(failures: failures)
+        }
+        Self.expectInOwnProcess(result)
+    }
+
+    private static func formPage(_ title: String, id: String, rows: Int) -> SettingsPage {
+        SettingsPage(title, id: id, plainSymbol: "gearshape") {
+            SettingsForm {
+                Section {
+                    ForEach(0 ..< rows, id: \.self) { index in
+                        Toggle("\(title) \(index)", isOn: .constant(index.isMultiple(of: 2)))
+                    }
+                }
+            }
+        }
+    }
+
+    @available(macOS 26.0, *)
+    private static func toolbarSceneFailures() async -> [String] {
+        let navigator = SettingsNavigator()
+        let settingsScene = SettingsScene(configuration: SettingsConfiguration(style: .toolbar), navigator: navigator) {
+            formPage("General", id: "general", rows: 2)
+            formPage("Appearance", id: "appearance", rows: 10)
+        }
+        guard let window = await presentSettingsScene(settingsScene, until: {
+            $0.toolbarStyle == .preference && $0.toolbar?.items.count == 2
+        }) else {
+            return ["the Settings scene did not present a window"]
+        }
+        defer { window.close() }
+
+        var failures: [String] = []
+
+        // The preference toolbar style, and a window the user cannot resize.
+        if window.toolbarStyle != .preference {
+            failures.append("expected the preference toolbar style, got raw style \(window.toolbarStyle.rawValue)")
+        }
+        if window.styleMask.contains(.resizable) {
+            failures.append("the window is resizable")
+        }
+
+        // One toolbar tab per page, and the selected page's title on the window.
+        let labels = (window.toolbar?.items ?? []).map(\.label)
+        if labels != ["General", "Appearance"] {
+            failures.append("toolbar items are \(labels)")
+        }
+        if window.title != "General" {
+            failures.append("window title is \(window.title)")
+        }
+
+        // Each page sizes the window, which keeps its top edge. Checked as soon as the height
+        // moves: a taller page only ever grows the window, so no need to wait out an animation.
+        let generalFrame = window.frame
+        navigator.navigate(to: "appearance")
+        await waitUntil { window.frame.height != generalFrame.height && window.title == "Appearance" }
+        if !(window.frame.height > generalFrame.height) {
+            failures.append("general \(generalFrame.height) pt, appearance \(window.frame.height) pt")
+        }
+        if window.frame.maxY != generalFrame.maxY {
+            failures.append("top edge moved from \(generalFrame.maxY) to \(window.frame.maxY)")
+        }
+        if window.title != "Appearance" {
+            failures.append("window title after navigating is \(window.title)")
+        }
+        return failures
+    }
+
+    @Test("the toolbar-style scene shows its pages as preference toolbar tabs that size the window")
+    func toolbarSceneShowsPreferenceTabsThatSizeTheWindow() async {
+        guard #available(macOS 26.0, *) else { return }
+
+        let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
+            await MainActor.run {} // Hop once so the child's main actor is running.
+            let failures = await Self.toolbarSceneFailures()
+            Self.finishChildProcess(failures: failures)
+        }
+        Self.expectInOwnProcess(result)
     }
 }
 

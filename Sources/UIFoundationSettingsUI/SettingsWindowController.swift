@@ -8,7 +8,9 @@ import UIFoundationAppKit
 @available(macOS 14.0, *)
 public final class SettingsWindow: NSWindow {}
 
-/// A ready-made settings window: sidebar of pages, grouped forms, fixed width.
+/// A ready-made settings window: sidebar of pages, grouped forms, fixed width — or, with
+/// ``SettingsConfiguration/Style/toolbar``, the pages as toolbar tabs and a window that takes
+/// each page's height.
 ///
 /// ```swift
 /// let controller = SettingsWindowController {
@@ -66,14 +68,26 @@ open class SettingsWindowController: XiblessWindowController<SettingsWindow> {
                 contentRect: NSRect(
                     x: 0,
                     y: 0,
-                    width: configuration.contentWidth,
+                    width: configuration.style == .toolbar ? configuration.pageWidth : configuration.contentWidth,
                     height: configuration.minimumContentHeight
                 ),
-                styleMask: [.titled, .miniaturizable, .closable, .resizable, .fullSizeContentView],
+                styleMask: Self.styleMask(for: configuration.style),
                 backing: .buffered,
                 defer: false
             )
         )
+    }
+
+    /// The sidebar style is resizable and runs the sidebar under the title bar. The toolbar
+    /// style is neither: each page sets the window's height, and the content starts below the
+    /// toolbar, as a preference window's does.
+    static func styleMask(for style: SettingsConfiguration.Style) -> NSWindow.StyleMask {
+        switch style.kind {
+        case .sidebar:
+            [.titled, .miniaturizable, .closable, .resizable, .fullSizeContentView]
+        case .toolbar:
+            [.titled, .miniaturizable, .closable]
+        }
     }
 
     override open func windowDidLoad() {
@@ -83,19 +97,38 @@ open class SettingsWindowController: XiblessWindowController<SettingsWindow> {
         // A settings window has no business going full screen.
         contentWindow.collectionBehavior.insert(.fullScreenNone)
 
+        switch configuration.style.kind {
+        case .sidebar:
+            installSidebarContent()
+        case .toolbar:
+            installToolbarContent()
+        }
+
+        restoreFrameOrCenter()
+    }
+
+    private func installSidebarContent() {
         let rootView = SettingsRootView(
             configuration: configuration,
             navigator: navigator,
             pages: { pages }
         )
-            .frame(minWidth: configuration.contentWidth, maxWidth: configuration.contentWidth)
-            .frame(minHeight: configuration.minimumContentHeight)
+            .settingsContentFrame(configuration)
 
         let hostingController = NSHostingController(rootView: rootView)
         hostingController.view.frame = NSRect(origin: .zero, size: contentWindow.frame.size)
         contentViewController = hostingController
+    }
 
-        restoreFrameOrCenter()
+    /// SwiftUI's own toolbar tabs exist only inside a `Settings` scene — a `TabView` in this
+    /// window comes out as an `NSTabView` — so this window gets AppKit's.
+    private func installToolbarContent() {
+        contentWindow.toolbarStyle = .preference
+        contentViewController = SettingsTabViewController(
+            pages: pages,
+            navigator: navigator,
+            configuration: configuration
+        )
     }
 
     /// Places the window where the user last left it, falling back to the
@@ -107,12 +140,41 @@ open class SettingsWindowController: XiblessWindowController<SettingsWindow> {
     /// there was anything to restore, so it decides whether to centre: it
     /// returns `false` on a first launch, and also when AppKit rejects a stored
     /// frame because the screen it was saved on is gone.
+    ///
+    /// The toolbar style takes only the top-left corner from a stored frame. Its height belongs
+    /// to whichever page was showing when the frame was saved; the page on screen now has
+    /// already sized the window and keeps that size.
     private func restoreFrameOrCenter() {
-        let frameAutosaveName = String(describing: Self.self)
-        if !contentWindow.setFrameUsingName(frameAutosaveName) {
-            contentWindow.center()
+        let frameAutosaveName = self.frameAutosaveName
+        switch configuration.style.kind {
+        case .sidebar:
+            if !contentWindow.setFrameUsingName(frameAutosaveName) {
+                contentWindow.center()
+            }
+        case .toolbar:
+            let pageContentSize = contentWindow.contentRect(forFrameRect: contentWindow.frame).size
+            if contentWindow.setFrameUsingName(frameAutosaveName) {
+                let restoredTopLeft = NSPoint(x: contentWindow.frame.minX, y: contentWindow.frame.maxY)
+                contentWindow.setContentSize(pageContentSize)
+                contentWindow.setFrameTopLeftPoint(restoredTopLeft)
+            } else {
+                contentWindow.center()
+            }
         }
         contentWindow.setFrameAutosaveName(frameAutosaveName)
+    }
+
+    /// Where the window's frame is stored: under the controller's dynamic type name, so a
+    /// subclass gets a slot of its own. The toolbar style appends `.toolbar`, so switching a
+    /// host between the styles never restores one style's size into the other's window.
+    private var frameAutosaveName: String {
+        let typeName = String(describing: Self.self)
+        switch configuration.style.kind {
+        case .sidebar:
+            return typeName
+        case .toolbar:
+            return "\(typeName).toolbar"
+        }
     }
 }
 

@@ -24,6 +24,10 @@ protocol SettingsSceneRepresentationPresenting: AnyObject {
 /// Apple requires registration during `applicationWillFinishLaunching(_:)`.
 /// `AppDelegate` owns this object for the lifetime of the process and the demo
 /// controller only asks it to present a page.
+///
+/// Because the scene is registered at launch, its style is picked at launch too:
+/// pass `-SettingsSceneStyle toolbar` to see the pages as toolbar tabs.
+/// `UserDefaults` reads launch arguments of that shape as defaults.
 @available(macOS 26.0, *)
 @MainActor
 final class SettingsSceneRepresentationExample: SettingsSceneRepresentationPresenting {
@@ -31,10 +35,16 @@ final class SettingsSceneRepresentationExample: SettingsSceneRepresentationPrese
     private let settingsScene: SettingsScene
     private let sceneRepresentation: NSHostingSceneRepresentation<SettingsScene>
 
+    /// The launch argument that switches the scene to the toolbar style.
+    static let styleDefaultsKey = "SettingsSceneStyle"
+
     init() {
         let navigator = SettingsNavigator(initialPageID: SettingsSceneRepresentationExamplePage.registration.rawValue)
+        let style: SettingsConfiguration.Style = UserDefaults.standard.string(forKey: Self.styleDefaultsKey) == "toolbar"
+            ? .toolbar
+            : .sidebar
         let settingsScene = SettingsScene(
-            configuration: SettingsConfiguration(sidebarIconSize: 15),
+            configuration: SettingsConfiguration(style: style, sidebarIconSize: 15),
             navigator: navigator
         ) {
             SettingsPage(
