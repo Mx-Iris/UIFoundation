@@ -510,11 +510,11 @@ release note 写一句：设置窗口新增工具栏标签样式，`SettingsConf
    - 行为：`defaultStyleIsSidebar`、`styleRoundTripsThroughInitializer`、`pageWidthIsTheSidebarDetailWidth`、`settingsStyleEnvironmentDefaultsToSidebar`
    - 验收：`--filter SettingsConfigurationTests` 通过
    - 证据：`--filter SettingsConfigurationTests` → 退出码 0，`Test run with 6 tests in 1 suite passed`。
-2. **页面尺寸包装** —— 第 3、11 行
+2. **页面尺寸包装**（已完成） —— 第 3、11 行
    - 依赖：1
-   - 行为：`shortPageReportsItsContentHeight`、`tallerPageReportsATallerHeight`、`heightStopsAtTheMaximum`、`widthIsTheConfiguredPageWidth`、`pageSeesToolbarStyleInItsEnvironment`
+   - 行为：`shortPageReportsItsContentHeight`、`tallerPageReportsATallerHeight`、`heightStopsAtTheMaximum`、`widthIsTheConfiguredPageWidth`、`pageSeesToolbarStyleInItsEnvironment`、`maximumHeightLeavesRoomForWindowChrome`
    - 验收：`--filter SettingsToolbarPageTests` 通过，失败信息里带两页的实测高度
-   - 证据：
+   - 证据：`--filter SettingsToolbarPageTests` → 退出码 0，`Test run with 6 tests in 1 suite passed`。
 3. **工具栏图标** —— 第 4、12 行
    - 依赖：无
    - 行为：`untintedPlainSymbolIsATemplate`、`tintedPlainSymbolIsNotATemplate`、`badgeShapesRenderAtTheBadgeSize`、`symbolBadgeDiffersBetweenLightAndDark`
