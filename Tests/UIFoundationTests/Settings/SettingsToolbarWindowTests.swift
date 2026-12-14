@@ -189,36 +189,31 @@ struct SettingsToolbarWindowTests {
         #expect(contentHeight == expectedHeight, "window content \(contentHeight) pt, page \(expectedHeight) pt")
     }
 
-    @Test("rendered badges are drawn again when the appearance changes")
-    func badgesFollowTheAppearance() async throws {
+    @Test("every toolbar icon is a monochrome template, badges and tints included")
+    func toolbarIconsAreMonochromeTemplates() async throws {
         Self.removeStoredFrames()
         let controller = ToolbarWindowProbeController(
             configuration: SettingsConfiguration(style: .toolbar),
             pages: {
                 [
-                    SettingsPage("General", id: "general", symbol: "gearshape", tint: .gray) { Text("general") },
-                    SettingsPage("Updates", id: "updates", symbol: "arrow.down.circle", tint: .gray) { Text("updates") },
+                    SettingsPage("General", id: "general", symbol: "gearshape", tint: .blue) { Text("general") },
+                    SettingsPage("Theme", id: "theme", plainSymbol: "paintpalette", tint: .purple) { Text("theme") },
+                    SettingsPage("Beta", id: "beta", icon: .text("β", tint: .orange)) { Text("beta") },
+                    SettingsPage("About", id: "about", icon: .image(Image(systemName: "info.circle.fill"))) { Text("about") },
                 ]
             }
         )
         defer { Self.closeWindow(of: controller) }
         let window = try #require(controller.window)
-        window.appearance = NSAppearance(named: .aqua)
         controller.showWindow(nil)
-        let tabViewController = try #require(controller.contentViewController as? SettingsTabViewController)
-        await Self.waitUntil { window.toolbar?.items.count == 2 }
+        await Self.waitUntil { window.toolbar?.items.count == 4 }
+
         // What the user sees is the toolbar item's image, not the tab view item's: check that.
-        func toolbarImageData() -> Data? {
-            window.toolbar?.items.first?.image?.tiffRepresentation
+        let toolbarItems = try #require(window.toolbar?.items)
+        #expect(toolbarItems.count == 4)
+        for toolbarItem in toolbarItems {
+            #expect(toolbarItem.image?.isTemplate == true, "\(toolbarItem.itemIdentifier.rawValue) is not a template image")
         }
-        let lightImageData = try #require(toolbarImageData())
-
-        window.appearance = NSAppearance(named: .darkAqua)
-        await Self.waitUntil { toolbarImageData() != lightImageData }
-
-        let darkImageData = try #require(toolbarImageData())
-        #expect(darkImageData != lightImageData)
-        #expect(tabViewController.tabViewItems.first?.image?.tiffRepresentation == darkImageData)
     }
 
     @Test("the window takes each page's height and keeps its top edge")

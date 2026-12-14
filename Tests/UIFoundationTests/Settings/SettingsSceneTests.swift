@@ -196,6 +196,10 @@ struct SettingsSceneTests {
         if labels != ["General", "Appearance"] {
             failures.append("toolbar items are \(labels)")
         }
+        // Monochrome glyphs, as in the window controller's toolbar.
+        for toolbarItem in window.toolbar?.items ?? [] where toolbarItem.image?.isTemplate != true {
+            failures.append("toolbar item \(toolbarItem.label) image is \(String(describing: toolbarItem.image)), not a template")
+        }
         if window.title != "General" {
             failures.append("window title is \(window.title)")
         }

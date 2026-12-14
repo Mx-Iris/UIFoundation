@@ -13,7 +13,7 @@ import SwiftUI
 /// page's hosting controller to publish its preferred content size, and a page to report a
 /// definite height — ``SettingsToolbarPage``.
 ///
-/// What this subclass adds is the pages, their icons, the window title, and keeping the
+/// What this subclass adds is the pages, their monochrome icons, the window title, and keeping the
 /// selection in step with ``SettingsNavigator``, which stays the single source of truth for the
 /// page on screen. The title is set here because only `NSWindow(contentViewController:)` binds a
 /// window's title to its content view controller; assigning `contentViewController` afterwards,
@@ -36,8 +36,6 @@ final class SettingsTabViewController: NSTabViewController {
     /// again outside any such guard (measured: a window opened on "updates" recorded
     /// `["updates", "general", "updates"]`).
     private var isBuildingTabs = false
-
-    private var appearanceObservation: NSKeyValueObservation?
 
     init(pages: [SettingsPage], navigator: SettingsNavigator, configuration: SettingsConfiguration) {
         self.pages = pages
@@ -65,7 +63,6 @@ final class SettingsTabViewController: NSTabViewController {
         super.viewDidLoad()
 
         let maximumHeight = SettingsToolbarPage.maximumHeight(on: nil)
-        let colorScheme = currentColorScheme
         isBuildingTabs = true
         for page in pages {
             let hostingController = NSHostingController(
@@ -78,20 +75,15 @@ final class SettingsTabViewController: NSTabViewController {
             // Becomes the toolbar item's identifier too, so the toolbar names its items by page.
             tabViewItem.identifier = page.id
             tabViewItem.label = page.title
-            tabViewItem.image = SettingsToolbarIcon.image(for: page.icon, title: page.title, colorScheme: colorScheme)
+            // A template image: the system draws it in the toolbar's colour and follows the
+            // appearance, so it never has to be drawn again.
+            tabViewItem.image = SettingsToolbarIcon.image(for: page.icon, title: page.title)
             addTabViewItem(tabViewItem)
         }
         applyNavigatorSelection()
         isBuildingTabs = false
 
         observeNavigator()
-
-        // Rendered badges are bitmaps drawn for one appearance; draw them again for the next.
-        appearanceObservation = view.observe(\.effectiveAppearance) { [weak self] _, _ in
-            MainActor.assumeIsolated {
-                self?.refreshToolbarIcons()
-            }
-        }
     }
 
     override func viewWillAppear() {
@@ -141,20 +133,6 @@ final class SettingsTabViewController: NSTabViewController {
     private func applySelectedPageTitle() {
         guard let window = view.window, tabViewItems.indices.contains(selectedTabViewItemIndex) else { return }
         window.title = tabViewItems[selectedTabViewItemIndex].label
-    }
-
-    // MARK: - Icons
-
-    private var currentColorScheme: ColorScheme {
-        let appearance = isViewLoaded ? view.effectiveAppearance : NSApplication.shared.effectiveAppearance
-        return appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
-    }
-
-    private func refreshToolbarIcons() {
-        let colorScheme = currentColorScheme
-        for (tabViewItem, page) in zip(tabViewItems, pages) {
-            tabViewItem.image = SettingsToolbarIcon.image(for: page.icon, title: page.title, colorScheme: colorScheme)
-        }
     }
 }
 

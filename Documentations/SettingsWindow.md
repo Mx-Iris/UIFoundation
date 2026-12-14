@@ -419,15 +419,16 @@ Things that differ from the sidebar style:
   controller `SettingsTabViewController` does, because only `NSWindow(contentViewController:)` binds a
   window's title to its content view controller — the window controller assigns
   `contentViewController` later, and the title would stay "Settings" (measured).
-- **Icons are images.** A toolbar item takes nothing else. An untinted `.plainSymbol` is a template
-  image the system tints when its tab is selected; a tinted one is coloured through a symbol palette.
-  The badge shapes — `.symbol`, `.text`, `.image` — are rendered into bitmaps, one per colour
-  scheme and redrawn when the appearance changes, and do not change colour when selected. They are
-  32 pt, the frame a preference-style toolbar gives any bitmap (a symbol gets 24 pt), so they are
-  never scaled — and so they stand a little larger than bare symbols. `ImageRenderer` draws the
-  `.image` badge's material backing as a flat fill. An asset standing in for a missing symbol keeps
-  its own colours, and takes the tint only when it is a template, as `Image(name)` does in the
-  sidebar. `sidebarIconSize` does nothing.
+- **Icons are monochrome glyphs.** A toolbar tab shows a template image, which the system draws in
+  the toolbar's colour and in the accent colour when the tab is selected — no colour of the page's
+  own reaches the toolbar. `.symbol` and `.plainSymbol` show the bare SF Symbol, badge and tint
+  dropped; `.text` is drawn as a glyph; `.image` becomes the picture's silhouette, its opaque pixels,
+  so a picture meant for this style should be a glyph on a transparent background. A symbol name the
+  system lacks falls back to the asset of that name, drawn as a template too. Text and pictures are
+  drawn on a 32 pt canvas — the frame a preference toolbar gives any bitmap, which it scales the image
+  to fill (measured: 16 to 32 pt bitmaps all drawn 32 × 32) — with the glyph in its centred 21 pt, the
+  size an SF Symbol's glyph is drawn at in its own 24 pt frame. Template images follow the appearance
+  on their own. `sidebarIconSize` does nothing.
 - **Pages stay alive between tab switches** (`NSTabViewController` keeps its children, `TabView`
   its tabs), where the sidebar style rebuilds the detail pane on every switch.
 - **The window's position is stored under `<type name>.toolbar`**, apart from the sidebar style's,
