@@ -1,6 +1,6 @@
 # Draft - SettingsUI 工具栏标签样式：经典 macOS 设置窗口
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-14
 - **最后更新**: 2026-12-14
@@ -503,13 +503,13 @@ release note 写一句：设置窗口新增工具栏标签样式，`SettingsConf
 
 ## 落地步骤
 
-测试命令统一为 `queued-build swift test --traits Settings --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/UIFoundation --filter <套件>`。「通过」指原始退出码为 0，输出以 `Test run with … tests` 汇总行结尾，且没有失败。
+测试命令统一为 `queued-build swift test --traits Settings --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/UIFoundation-SettingsToolbarStyle --filter <套件>`。「通过」指原始退出码为 0，输出以 `Test run with … tests` 汇总行结尾，且没有失败。
 
-1. **配置开关与环境值** —— 改动地图第 1、2、10 行
+1. **配置开关与环境值**（已完成） —— 改动地图第 1、2、10 行
    - 依赖：无
    - 行为：`defaultStyleIsSidebar`、`styleRoundTripsThroughInitializer`、`pageWidthIsTheSidebarDetailWidth`、`settingsStyleEnvironmentDefaultsToSidebar`
    - 验收：`--filter SettingsConfigurationTests` 通过
-   - 证据：
+   - 证据：`--filter SettingsConfigurationTests` → 退出码 0，`Test run with 6 tests in 1 suite passed`。
 2. **页面尺寸包装** —— 第 3、11 行
    - 依赖：1
    - 行为：`shortPageReportsItsContentHeight`、`tallerPageReportsATallerHeight`、`heightStopsAtTheMaximum`、`widthIsTheConfiguredPageWidth`、`pageSeesToolbarStyleInItsEnvironment`

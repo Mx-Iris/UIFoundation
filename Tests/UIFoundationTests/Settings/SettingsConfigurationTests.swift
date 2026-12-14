@@ -46,6 +46,38 @@ struct SettingsConfigurationTests {
         #expect(controller.configuration.sidebarIconSize == 15)
         #expect(!controller.configuration.showsNavigationControls)
     }
+
+    @Test("the default style is the sidebar")
+    func defaultStyleIsSidebar() {
+        #expect(SettingsConfiguration().style == .sidebar)
+        #expect(SettingsConfiguration.Style.sidebar != SettingsConfiguration.Style.toolbar)
+    }
+
+    @Test("the style survives the initializer and reaches every entry point")
+    func styleRoundTripsThroughInitializer() {
+        let configuration = SettingsConfiguration(title: "Workbench Settings", style: .toolbar)
+        let controller = SettingsWindowController(configuration: configuration) {
+            SettingsPage("General", symbol: "gearshape") { Text("general") }
+        }
+        let settingsScene = SettingsScene(configuration: configuration) {
+            SettingsPage("General", symbol: "gearshape") { Text("general") }
+        }
+
+        #expect(configuration.style == .toolbar)
+        #expect(controller.configuration.style == .toolbar)
+        #expect(settingsScene.configuration.style == .toolbar)
+    }
+
+    @Test("a toolbar page is as wide as the sidebar style's detail column")
+    func pageWidthIsTheSidebarDetailWidth() {
+        #expect(SettingsConfiguration().pageWidth == 530)
+        #expect(SettingsConfiguration(contentWidth: 760, sidebarWidth: 210).pageWidth == 550)
+    }
+
+    @Test("the settings style environment value defaults to the sidebar")
+    func settingsStyleEnvironmentDefaultsToSidebar() {
+        #expect(EnvironmentValues().settingsStyle == .sidebar)
+    }
 }
 
 #endif
