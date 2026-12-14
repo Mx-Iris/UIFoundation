@@ -439,7 +439,9 @@ host: navigator.navigate(to:) / goBack() -------------------+
   <ul>
     <li><code>.plainSymbol</code> 不带 tint 时用模板符号图，选中时由系统染成强调色；带 tint 时用调色板配置上色，不是模板图。符号不存在时，和侧栏一样退回同名资源图。</li>
     <li><code>.symbol</code>、<code>.text</code>、<code>.image</code> 用 <code>ImageRenderer</code> 把 <code>SettingsPageIcon</code> 画成位图，深浅外观各画一份，外观变化时重画。这几种选中时不变色。</li>
-    <li>图标尺寸是内部常量，起始值 24 pt，实现时对照系统符号项的实测尺寸再定。<code>sidebarIconSize</code> 不起作用。</li>
+    <li>徽章画成 32 pt：实测 <code>.preference</code> 工具栏给位图 32×32 的框（给符号 24×24），更小的位图也放进同样的框，按 32 pt 画才不会被缩放。因此徽章比裸符号略大。<code>sidebarIconSize</code> 不起作用。</li>
+    <li><code>.plainSymbol</code> 的名字不是系统符号、退回同名资源图时，和侧栏的 <code>Image(name)</code> 一样：按资源自己的颜色画；资源是模板图时才套用 tint。</li>
+    <li><code>ImageRenderer</code> 画不出材质：<code>.image</code> 徽章的 <code>.regularMaterial</code> 底会变成不透明的平涂（浅色下为浅灰）。图片铺满徽章，只在透明的角上看得到。</li>
   </ul>
   <p><strong>窗口位置记忆。</strong></p>
   <ul>
@@ -567,15 +569,16 @@ struct SettingsToolbarPage: View {
 <pre><code>@available(macOS 14.0, *)
 @MainActor
 enum SettingsToolbarIcon {
-    /// Edge length of a rendered badge. Settled against a system symbol item's measured size.
-    static let badgeSize: CGFloat = 24
+    /// Edge length of a rendered badge: the frame a preference-style toolbar gives a bitmap.
+    static let badgeSize: CGFloat = 32
 
     static func image(for icon: SettingsPage.Icon, title: String, colorScheme: ColorScheme) -&gt; NSImage
 }</code></pre>
       <ul>
         <li><code>.plainSymbol(name, tint: nil)</code>：<code>NSImage(systemSymbolName: name, accessibilityDescription: title)</code>，<code>isTemplate = true</code>；查不到时用 <code>NSImage(named: name)</code>。</li>
         <li><code>.plainSymbol(name, tint: color)</code>：同一张符号图套上 <code>NSImage.SymbolConfiguration(paletteColors: [NSColor(color)])</code>，<code>isTemplate = false</code>。</li>
-        <li><code>.symbol</code>、<code>.text</code>、<code>.image</code>：<code>ImageRenderer(content: SettingsPageIcon(icon, size: badgeSize).environment(\.colorScheme, colorScheme))</code>，<code>scale</code> 取 2，生成 <code>nsImage</code> 并设 <code>accessibilityDescription</code>。<code>.image</code> 的 <code>.regularMaterial</code> 底可能画不出来；它的图片本来就铺满整个徽章，影响很小，实现时确认。</li>
+        <li><code>.plainSymbol(name, …)</code> 不是系统符号时：用 <code>NSImage(named: name)</code> 的副本，保持它自己的 <code>isTemplate</code>；带 tint 且是模板图时，画一份用 <code>.sourceAtop</code> 填上 tint 颜色的副本。都没有时返回徽章大小的空图。</li>
+        <li><code>.symbol</code>、<code>.text</code>、<code>.image</code>：<code>ImageRenderer(content: SettingsPageIcon(icon, size: badgeSize).environment(\.colorScheme, colorScheme))</code>，<code>scale</code> 取 2，生成 <code>nsImage</code> 并设 <code>accessibilityDescription</code>。<code>.image</code> 的 <code>.regularMaterial</code> 底被画成平涂（实测）。</li>
       </ul>
     </div>
   </details>
@@ -766,13 +769,14 @@ private struct SettingsToolbarTabView: View {
   <ul>
     <li><strong>工具栏样式下支持页内跳转。</strong>需要 SwiftUI 修好选中高亮错位，或者让 AppKit 那套实现把子控制器的工具栏桥接出来；先看用户有没有需要。</li>
     <li><strong>在 macOS 14、15 上复测页面高度与窗口调整。</strong>本机只有 27.2，那两个版本的行为这次是推测。</li>
+    <li><strong>页面高度上限跟随窗口所在的屏幕。</strong>现在取主屏；要跟随窗口，换屏时得重建各页的宿主视图。只在长页面遇到更矮的副屏时才有影响。</li>
   </ul>
 </section>
 
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>15 条，最近一条：打开 scene 的测试各在子进程里跑</summary>
+    <summary>18 条，最近一条：打开 scene 的测试各在子进程里跑</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -792,6 +796,9 @@ private struct SettingsToolbarTabView: View {
           <tr><td class="numeric">2026-12-14</td><td>用户批准，开始实现</td><td>状态改为 Accepted；实现照提案跑验收、在当前会话里做（没用每步 subagent）。</td></tr>
           <tr><td class="numeric">2026-12-14</td><td>AppKit 那套的 tab 改在 <code>viewDidLoad</code> 里建</td><td>初始化时加入的 tab 会在视图加载时被再选中一次第 0 项，从别的页打开时历史多出一条（实测 <code>["updates", "general", "updates"]</code>）。</td></tr>
           <tr><td class="numeric">2026-12-14</td><td>AppKit 那套的窗口标题由 <code>SettingsTabViewController</code> 设置</td><td>只有 <code>NSWindow(contentViewController:)</code> 绑定标题，窗口控制器后设内容控制器时标题停在 "Settings"。</td></tr>
+          <tr><td class="numeric">2026-12-14</td><td>徽章尺寸定为 32 pt</td><td>实测 <code>.preference</code> 工具栏给位图 32×32 的框、给符号 24×24；按 32 pt 画才不会被缩放。</td></tr>
+          <tr><td class="numeric">2026-12-14</td><td>资源图回退按侧栏规则画</td><td>自审发现原实现把资源图一律设成模板、tint 又对位图不起作用，和侧栏的 <code>Image(name)</code> 不一致；补了两个复现测试后修正。</td></tr>
+          <tr><td class="numeric">2026-12-14</td><td>窗口测试不再用真实时间等待</td><td>按项目测试规则改为 <code>Task.yield()</code>，并在测试里把 <code>transitionOptions</code> 设为空，让切页时窗口同步调整；打开 scene 的测试在子进程里跑，不受影响。</td></tr>
           <tr><td class="numeric">2026-12-14</td><td>打开 scene 的测试各在子进程里跑</td><td>scene 注册后无法注销，同一进程注册两个 Settings scene 时 <code>openSettings()</code> 打开先注册的那个，后注册的测试必然失败；用退出测试隔离，原有的侧栏 scene 测试一并改写。</td></tr>
         </tbody>
       </table>

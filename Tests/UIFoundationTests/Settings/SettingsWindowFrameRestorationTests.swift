@@ -20,6 +20,8 @@ private final class ToolbarAutosaveNameProbeWindowController: SettingsWindowCont
 
 private final class ToolbarTopLeftProbeWindowController: SettingsWindowController {}
 
+private final class ToolbarOnScreenProbeWindowController: SettingsWindowController {}
+
 @MainActor
 @Suite("Settings window frame restoration")
 struct SettingsWindowFrameRestorationTests {
@@ -158,6 +160,40 @@ struct SettingsWindowFrameRestorationTests {
         #expect(window.frame.minX == storedFrame.minX)
         #expect(window.frame.maxY == storedFrame.maxY)
         #expect(window.frame.height < storedFrame.height, "the one-line page should set a short window, got \(window.frame.height) pt")
+    }
+
+    @Test("a restored toolbar window taller than the stored one stays on the screen")
+    func toolbarStyleRestoredWindowStaysOnScreen() throws {
+        let typeName = Self.autosaveName(for: ToolbarOnScreenProbeWindowController.self)
+        let toolbarAutosaveName = "\(typeName).toolbar"
+        let toolbarDefaultsKey = Self.defaultsKey(for: toolbarAutosaveName)
+        UserDefaults.standard.removeObject(forKey: toolbarDefaultsKey)
+        defer { UserDefaults.standard.removeObject(forKey: toolbarDefaultsKey) }
+
+        // Saved low on the screen while a very short page was showing.
+        let visibleFrame = try #require(NSScreen.main).visibleFrame
+        let storedFrame = NSRect(x: visibleFrame.minX + 100, y: visibleFrame.minY + 10, width: 530, height: 60)
+        Self.storeFrame(storedFrame, under: toolbarAutosaveName)
+
+        let tallPages = {
+            [
+                SettingsPage("General", id: "general", plainSymbol: "gearshape") {
+                    SettingsForm {
+                        Section {
+                            ForEach(0 ..< 8, id: \.self) { index in
+                                Toggle("Option \(index)", isOn: .constant(true))
+                            }
+                        }
+                    }
+                },
+            ]
+        }
+        let controller = ToolbarOnScreenProbeWindowController(configuration: Self.toolbarConfiguration, pages: tallPages)
+
+        let window = try #require(Self.loadedWindow(of: controller))
+        #expect(window.frame.height > storedFrame.height)
+        #expect(window.frame.minX == storedFrame.minX)
+        #expect(window.frame.minY >= visibleFrame.minY, "bottom edge \(window.frame.minY) is below the visible frame's \(visibleFrame.minY)")
     }
 }
 

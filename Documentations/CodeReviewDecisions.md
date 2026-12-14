@@ -15,3 +15,7 @@
 | 2026-12-14 | 工具栏样式的 `SettingsWindowController` 首次打开时可能停在 `minimumContentHeight`（400）而不是当前页的高度（分支 `feature/settings-toolbar-style` 自审第 1 轮） | 误报 | 新测试 `windowOpensAtTheSelectedPageHeight` 实测窗口内容高度等于该页的理想高度，`NSTabViewController` 在窗口加载时就按子控制器的 `preferredContentSize` 调好了窗口 | 改动窗口加载顺序或 `restoreFrameOrCenter()` 时 |
 | 2026-12-14 | 工具栏徽章靠对 `NSView.effectiveAppearance` 做 KVO 来重画，头文件没说这个属性支持 KVO（同上，第 1 轮） | 误报 | 新测试 `badgesFollowTheAppearance` 把窗口外观从 aqua 换成 darkAqua 后图标重画；去掉观察时该测试失败，证明它确实依赖并验证了 KVO 回调 | 该测试在新系统上失败时 |
 | 2026-12-14 | 工具栏页面的高度上限取 `NSScreen.main`，不是设置窗口所在的屏幕；AppKit 那套只在 `viewDidLoad` 时算一次（同上，第 1 轮） | 不修 | 只有页面高过主屏可见高度、而窗口又在更矮的副屏上时才会超出屏幕，设置页很少接近整屏高；跟随窗口所在屏幕要在换屏时重建各页的宿主视图，代价与收益不成比例。已记为提案后续项 | 有宿主报告设置窗口超出屏幕时 |
+| 2026-12-14 | 工具栏样式恢复左上角后不约束屏幕，当前页较高时窗口底边可能伸出屏幕（分支 `feature/settings-toolbar-style` 自审第 2 轮） | 误报 | 新测试 `toolbarStyleRestoredWindowStaysOnScreen` 把一个 60 pt 高的帧存在可见区域底部，再用高得多的页面打开：窗口左边不变，底边仍在可见区域内 | 改动 `restoreFrameOrCenter()` 时 |
+| 2026-12-14 | AppKit 那套里 navigator 指向一个没有 tab 的页时，窗口停在旧页（同上，第 2 轮） | 不修 | 窗口控制器的页面在构造时就定了，导航到不存在的页是宿主的错误；侧栏样式此时显示第一页，同样不改 navigator，两种样式都只是兜底显示。用户点别的 tab 即恢复 | 宿主需要在窗口开着时增删页面时 |
+| 2026-12-14 | 不带 tint 的 `.symbol` / `.text` 徽章按强调色画成位图，用户改系统强调色后工具栏徽章不跟着变（同上，第 2 轮） | 不修 | 只在设置窗口开着时改强调色才看得到，下次外观变化或重开窗口就恢复；两套实现都要加一条按通知重画的路径，收益很小。已记为提案后续项 | 有宿主报告时 |
+| 2026-12-14 | `pageWidth = contentWidth - sidebarWidth` 没有下限，`sidebarWidth` 大于 `contentWidth` 时工具栏页面宽度为负（同上，第 2 轮） | 不修 | 这样的配置在侧栏样式下同样是坏的（侧栏比整个窗口还宽）；按文档两者本来就是窗口宽与侧栏宽，不另加校验 | 有宿主需要独立设置工具栏页宽时 |

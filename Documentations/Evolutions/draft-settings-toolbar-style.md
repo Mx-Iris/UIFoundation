@@ -403,15 +403,20 @@ AppKit 那套实现（内部）：
 final class SettingsTabViewController: NSTabViewController {
     init(pages: [SettingsPage], navigator: SettingsNavigator, configuration: SettingsConfiguration)
 
-    /// True while `viewDidLoad` adds the tab items: NSTabViewController selects the first
-    /// one on its own and reports it through `tabView(_:didSelect:)`, which must not reach
-    /// the navigator. Only ever set and cleared within one synchronous call.
+    /// True while `viewDidLoad` adds the tab items: NSTabView selects the first one on its own
+    /// and reports it through `tabView(_:didSelect:)`, which must not reach the navigator.
+    /// Only ever set and cleared within one synchronous call.
     private var isBuildingTabs = false
 
+    // init: tabStyle = .toolbar before anything loads the view; prune the navigator's history
+    // and seed it like SettingsRootView does.
+
     override func viewDidLoad()
-    // tabStyle = .toolbar; prune the navigator's history and seed it like SettingsRootView does;
     // add one NSTabViewItem per page under isBuildingTabs; select the navigator's page;
     // observe navigator.currentPageID and view.effectiveAppearance.
+
+    // tabView(_:didSelect:) and viewWillAppear also write the selected page's label to the
+    // window title — only NSWindow(contentViewController:) binds it.
 
     override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?)
     // super first (required), then navigator.navigate(to:) unless isBuildingTabs.
@@ -522,24 +527,24 @@ release note 写一句：设置窗口新增工具栏标签样式，`SettingsConf
    - 证据：`--filter SettingsToolbarPageTests` → 退出码 0，`Test run with 6 tests in 1 suite passed`。
 3. **工具栏图标**（已完成） —— 第 4、12 行
    - 依赖：无
-   - 行为：`untintedPlainSymbolIsATemplate`、`tintedPlainSymbolIsNotATemplate`、`unknownPlainSymbolFallsBackToAnEmptyImage`、`badgeShapesRenderAtTheBadgeSize`、`symbolBadgeDiffersBetweenLightAndDark`
+   - 行为：`untintedPlainSymbolIsATemplate`、`tintedPlainSymbolIsNotATemplate`、`unknownPlainSymbolFallsBackToAnEmptyImage`、`colouredAssetFallbackIsNotMadeATemplate`、`tintedTemplateAssetTakesTheTint`、`badgeShapesRenderAtTheBadgeSize`、`symbolBadgeDiffersBetweenLightAndDark`
    - 验收：`--filter SettingsToolbarIconTests` 通过
-   - 证据：`--filter SettingsToolbarIconTests` → 退出码 0，`Test run with 5 tests in 1 suite passed`（徽章三种形状为一个参数化测试）。
+   - 证据：`--filter SettingsToolbarIconTests` → 退出码 0，`Test run with 7 tests in 1 suite passed`（徽章三种形状为一个参数化测试；两条资源图测试在自审修复前失败）。
 4. **AppKit 那套：工具栏标签窗口**（已完成） —— 第 5、6、9（`settingsContentFrame`）、13 行
    - 依赖：2、3
-   - 行为：`toolbarItemsAreThePagesInOrder`、`toolbarStyleIsPreferenceAndWindowIsNotResizable`、`noSidebarToggleOrNavigationControls`、`opensOnTheNavigatorPageWithoutRecordingTheFirstPage`、`navigatorChangeSelectsTheTabAndRetitlesTheWindow`、`selectingATabRecordsAVisit`、`windowTakesEachPageHeightWithItsTopEdgeFixed`
+   - 行为：`toolbarItemsAreThePagesInOrder`、`toolbarStyleIsPreferenceAndWindowIsNotResizable`、`noSidebarToggleOrNavigationControls`、`opensOnTheNavigatorPageWithoutRecordingTheFirstPage`、`navigatorChangeSelectsTheTabAndRetitlesTheWindow`、`selectingATabRecordsAVisit`、`windowOpensAtTheSelectedPageHeight`、`badgesFollowTheAppearance`、`windowTakesEachPageHeightWithItsTopEdgeFixed`
    - 验收：`--filter SettingsToolbarWindowTests` 通过；`SettingsWindowChromeTests`、`SettingsNavigationControlsTests` 仍然通过。选 tab 一律用 `selectedTabViewItemIndex` 发起，不模拟点击。
-   - 证据：`--filter "SettingsToolbarWindowTests|SettingsWindowChromeTests|SettingsNavigationControlsTests"` → 退出码 0，`Test run with 19 tests in 3 suites passed`。
+   - 证据：`--filter "SettingsToolbarWindowTests|SettingsWindowChromeTests|SettingsNavigationControlsTests"` → 退出码 0，`Test run with 21 tests in 3 suites passed`。测试里把 `transitionOptions` 设为空、只用 `Task.yield()` 等待，不用真实时间。
 5. **窗口位置记忆按样式分开**（已完成） —— 第 6、14 行
    - 依赖：4
-   - 行为：`toolbarStyleUsesItsOwnAutosaveName`、`toolbarStyleRestoresOnlyTheTopLeft`；现有三个侧栏测试不变
+   - 行为：`toolbarStyleUsesItsOwnAutosaveName`、`toolbarStyleRestoresOnlyTheTopLeft`、`toolbarStyleRestoredWindowStaysOnScreen`；现有三个侧栏测试不变
    - 验收：`--filter SettingsWindowFrameRestorationTests` 通过
-   - 证据：改实现前新测试失败（保存名仍是类型名，`minX` 为 1030 而非 150）；改后 `--filter SettingsWindowFrameRestorationTests` → 退出码 0，`Test run with 5 tests in 1 suite passed`。
+   - 证据：改实现前前两条新测试失败（保存名仍是类型名，`minX` 为 1030 而非 150）；改后 `--filter SettingsWindowFrameRestorationTests` → 退出码 0，`Test run with 6 tests in 1 suite passed`。
 6. **SwiftUI 那套：scene 与嵌入**（已完成） —— 第 7、8、9、15、16 行
    - 依赖：2、3
-   - 行为：`toolbarSceneShowsPreferenceTabsThatSizeTheWindow`（一个测试里检查 preference 风格、工具栏项即页面、按页伸缩三件事）、`embeddedToolbarRootViewFallsBackToASystemTabView`；现有的 `nativeSettingsSceneUsesUnifiedToolbarStyle` 仍然通过。两个打开 scene 的测试各在一个子进程里跑（退出测试）
+   - 行为：`toolbarSceneShowsPreferenceTabsThatSizeTheWindow`（一个测试里检查 preference 风格、工具栏项即页面、按页伸缩三件事）、`embeddedToolbarRootViewFallsBackToASystemTabView`；现有的 `nativeSettingsSceneUsesUnifiedToolbarStyle` 仍然通过。两个打开 scene 的测试各在一个子进程里跑（退出测试），子进程结尾打印 `DONE`，父进程没收到就判失败；子进程里只用 `Task.yield()` 等待
    - 验收：`--filter SettingsSceneTests` 与 `--filter SettingsToolbarRootViewTests` 通过（scene 测试需要 macOS 26 及以上，本机 27.2）
-   - 证据：`--filter "SettingsSceneTests|SettingsToolbarRootViewTests"` → 退出码 0，`Test run with 6 tests in 2 suites passed`。临时把工具栏样式改回 `.unified` 时该测试失败并报 `FAILURE: expected the preference toolbar style, got raw style 3`。
+   - 证据：`--filter SettingsSceneTests` 连跑三次 → 退出码 0，`Test run with 5 tests in 1 suite passed`。临时改坏时两个方向都失败：工具栏样式改成 `.unified` 报 `FAILURE: expected the preference toolbar style, got raw style 3`，侧栏样式改成 `.preference` 报 `got raw style 2`；子进程不打印 `DONE` 时报 `the child process ended before finishing its checks`。
 7. **示例 App：窗口控制器的样式切换**（已完成） —— 第 17 行
    - 依赖：4
    - 行为：Settings Window demo 的宿主控件里选「Toolbar」再打开，得到工具栏样式窗口；选「Sidebar」得到原样；窗口开着时切换会关掉并按新样式重开
@@ -558,13 +563,13 @@ C1. **检查点：AppKit 那套能用** —— 依赖：4、5、7
 
 C2. **检查点：全量** —— 依赖：1 到 8
    - 验收：全 trait 构建（`swift build --traits AppKitPlus,AppleInternal,FilterUI,IDEIcons,Navigation,NSAttributedStringBuilder,QuickActionBar,Settings,SpotlightPanel,StatusItemController,SystemHUD,TabBar,WelcomePanel`）退出码 0；`--filter Settings` 的全部设置测试通过；要你看——以 `-SettingsSceneStyle toolbar` 启动示例，打开 scene 版设置窗口，与 C1 的窗口对比外观和高度
-   - 证据：全 trait 构建 → 退出码 0，`Build complete!`，设置模块无新增警告；`--filter Settings` → 退出码 0，`Test run with 92 tests in 14 suites passed`；示例 App 构建退出码 0。要你看：scene 版窗口与 C1 窗口的外观、高度对比——要打开设置窗口才能看到，不在授权范围内。
+   - 证据：全 trait 构建 → 退出码 0，`Build complete!`，设置模块无新增警告；`--filter Settings` → 退出码 0，`Test run with 97 tests in 14 suites passed`（自审修复后的数字）；示例 App 构建退出码 0。要你看：scene 版窗口与 C1 窗口的外观、高度对比——要打开设置窗口才能看到，不在授权范围内。
 
 9. **文档**（已完成） —— 第 19、20 行
    - 依赖：C2
    - 行为：`SettingsWindow.md` 新增「Toolbar style」一节，写明两套实现、页面尺寸规则、图标、标题、位置记忆、不支持页内跳转的原因与替代做法；开头摘要、§4、§5、§8 同步；索引改为落地编号
    - 验收：`rg -n "style: .toolbar|settingsStyle" Documentations/SettingsWindow.md` 有结果；文中的相对链接逐个能打开
-   - 证据：`rg` 命中第 379、385、444、468 行；新链接 `#toolbar-style`、`#8-contracts-and-limits`、`Evolutions/draft-settings-toolbar-style.md` 都有对应目标。文档索引里设置窗口那一行同步提到工具栏样式；插件 skill `uifoundation-settings-layer` 只把窗口内容指向本指南，不用改。
+   - 证据：`rg` 命中第 126、379、385、448、472 行；新链接 `#toolbar-style`、`#8-contracts-and-limits`、`Evolutions/draft-settings-toolbar-style.md` 都有对应目标。文档索引里设置窗口那一行同步提到工具栏样式；插件 skill `uifoundation-settings-layer` 只把窗口内容指向本指南，不用改。
 
 ## 实测结果
 
@@ -575,6 +580,7 @@ C2. **检查点：全量** —— 依赖：1 到 8
 - **工具栏样式下支持页内跳转。** 需要 SwiftUI 修好选中高亮错位，或者让 AppKit 那套实现把子控制器的工具栏桥接出来；先看用户有没有需要。
 - **在 macOS 14、15 上复测页面高度与窗口调整。** 本机只有 27.2，那两个版本的行为这次是推测。
 - **页面高度上限跟随窗口所在的屏幕。** 现在取主屏；要跟随窗口，换屏时得重建各页的宿主视图。只在长页面遇到更矮的副屏时才有影响。
+- **系统强调色变化时重画徽章。** 不带 tint 的徽章按强调色画成位图，现在只在外观变化或重开窗口时重画。
 
 ## 决策日志
 
@@ -598,3 +604,4 @@ C2. **检查点：全量** —— 依赖：1 到 8
 | 2026-12-14 | 资源图回退按侧栏规则画 | 自审发现原实现把资源图一律设成模板、tint 又对位图不起作用，和侧栏的 `Image(name)` 不一致；补了两个复现测试后修正。 |
 | 2026-12-14 | 窗口测试不再用真实时间等待 | 按项目测试规则改为 `Task.yield()`，并在测试里把 `transitionOptions` 设为空，让切页时窗口同步调整；打开 scene 的测试在子进程里跑，不受影响。 |
 | 2026-12-14 | 打开 scene 的测试各在子进程里跑 | scene 注册后无法注销，同一进程注册两个 Settings scene 时 `openSettings()` 打开先注册的那个，后注册的测试必然失败；用退出测试隔离，原有的侧栏 scene 测试一并改写。 |
+| 2026-12-14 | 子进程测试加完成标记、不用真实时间等待 | 自审指出子进程被系统以退出码 0 提前结束时测试会静默通过；改为结尾打印 `DONE`、父进程缺它即失败，等待改为 `Task.yield()`，找到窗口后先让主队列排着的配置器跑完再检查。 |

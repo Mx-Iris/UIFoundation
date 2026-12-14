@@ -55,19 +55,34 @@ struct SettingsSceneTests {
     // A scene representation added to the application cannot be removed, and with two Settings
     // scenes registered `openSettings()` opens the first one's window — so a test that presents
     // a scene runs in a process of its own, through an exit test. The child reports what went
-    // wrong on standard output, one `FAILURE:` line each, and exits successfully either way:
-    // `#expect(processExitsWith:)` returns no result, and so no output, for a child whose exit
-    // condition did not match. A crash in the child still fails the test.
+    // wrong on standard output, one `FAILURE:` line each, then a `DONE` line, and exits
+    // successfully either way: `#expect(processExitsWith:)` returns no result, and so no output,
+    // for a child whose exit condition did not match. A crash fails the test through its exit
+    // status; a child ended early with status 0 — as the system ends a test process handling
+    // window events on macOS 27.2 — fails it through the missing `DONE`.
 
-    /// Turns a child process's `FAILURE:` lines into issues here.
+    /// Turns a child process's `FAILURE:` lines into issues here, and a missing `DONE` into one.
     private static func expectInOwnProcess(
         _ result: ExitTest.Result?,
         sourceLocation: SourceLocation = #_sourceLocation
     ) {
         guard let result else { return }
         let output = String(decoding: result.standardOutputContent, as: UTF8.self)
-        for line in output.split(separator: "\n") where line.hasPrefix("FAILURE:") {
+        let lines = output.split(separator: "\n")
+        for line in lines where line.hasPrefix("FAILURE:") {
             Issue.record(Comment(rawValue: String(line)), sourceLocation: sourceLocation)
+        }
+        if !lines.contains("DONE") {
+            Issue.record("the child process ended before finishing its checks", sourceLocation: sourceLocation)
+        }
+    }
+
+    /// Lets queued main-actor work run until `condition` holds. Yields rather than sleeps, per
+    /// the project's rule against real-time waits in window tests.
+    private static func waitUntil(_ condition: () -> Bool) async {
+        for _ in 0 ..< 10_000 {
+            if condition() { return }
+            await Task.yield()
         }
     }
 
@@ -76,6 +91,7 @@ struct SettingsSceneTests {
         for failure in failures {
             print("FAILURE: \(failure)")
         }
+        print("DONE")
         fflush(stdout)
         exit(EXIT_SUCCESS)
     }
@@ -94,14 +110,18 @@ struct SettingsSceneTests {
         representation.environment.openSettings()
 
         var presentedWindow: NSWindow?
-        for _ in 0 ..< 50 {
+        await waitUntil {
             presentedWindow = NSApplication.shared.windows.first {
                 !existingWindowIdentifiers.contains(ObjectIdentifier($0))
             }
-            if let presentedWindow, isPresented(presentedWindow) { break }
-            try? await Task.sleep(for: .milliseconds(20))
+            return presentedWindow.map(isPresented) ?? false
         }
-        try? await Task.sleep(for: .milliseconds(200))
+        // The chrome configurator restyles the window from a main-queue block queued when the
+        // window attaches; let that queued work run before anything is checked, or a check could
+        // see SwiftUI's own toolbar style and pass whatever the configurator then does.
+        for _ in 0 ..< 200 {
+            await Task.yield()
+        }
         return presentedWindow
     }
 
@@ -180,13 +200,11 @@ struct SettingsSceneTests {
             failures.append("window title is \(window.title)")
         }
 
-        // Each page sizes the window, which keeps its top edge.
+        // Each page sizes the window, which keeps its top edge. Checked as soon as the height
+        // moves: a taller page only ever grows the window, so no need to wait out an animation.
         let generalFrame = window.frame
         navigator.navigate(to: "appearance")
-        for _ in 0 ..< 50 where window.frame.height == generalFrame.height {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-        try? await Task.sleep(for: .milliseconds(300))
+        await waitUntil { window.frame.height != generalFrame.height && window.title == "Appearance" }
         if !(window.frame.height > generalFrame.height) {
             failures.append("general \(generalFrame.height) pt, appearance \(window.frame.height) pt")
         }

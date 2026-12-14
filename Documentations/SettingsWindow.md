@@ -777,9 +777,16 @@ navigator sync, title, height), `SettingsToolbarRootViewTests` (the embedded fal
 in `SettingsSceneTests` for the scene. **A test that presents a `Settings` scene runs in a process of
 its own**, through an exit test: a scene representation, once added, cannot be removed, and with two
 Settings scenes registered `openSettings()` opens the first one's window — the second test to
-register would always fail. The child prints `FAILURE:` lines and exits successfully; the parent
-turns those lines into issues, because `#expect(processExitsWith:)` returns no output when the exit
-condition fails.
+register would always fail. The child prints `FAILURE:` lines, then `DONE`, and exits successfully;
+the parent turns those lines into issues — `#expect(processExitsWith:)` returns no output when the
+exit condition fails — and records one more when `DONE` is missing, so a child the system ends early
+with status 0 fails instead of passing silently. The child waits by yielding, not sleeping, and lets
+the main queue drain once the window is found: the chrome configurator restyles the window from a
+queued block, and a check made before it runs would pass whatever the configurator does.
+
+`SettingsToolbarWindowTests` keeps real time out of its waits with a test hook: it sets the tab view
+controller's `transitionOptions` to `[]`, so a tab switch resizes the window at once instead of
+animating it, and only yields for the navigator observation's hop to the main actor.
 
 All these suites assert on `NSToolbarItem` state rather than on rendering, because a command-line run
 cannot render the macOS 26 look: a `swift build` / `swift test` binary carries the *deployment
