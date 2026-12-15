@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - SettingsUI 工具栏标签样式：经典 macOS 设置窗口</title>
+<title>0047 - SettingsUI 工具栏标签样式：经典 macOS 设置窗口</title>
 <style>
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    Copy this whole <style> block verbatim. Page-specific rules, if any, go only
@@ -160,13 +160,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> SettingsUI 工具栏标签样式：经典 macOS 设置窗口</h1>
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">0047</span></p>
+  <h1><span class="proposal-number">0047</span> SettingsUI 工具栏标签样式：经典 macOS 设置窗口</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-14</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-15</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-settings-toolbar-style.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0047-settings-toolbar-style.md</code></dd></div>
   </dl>
 </header>
 
@@ -776,7 +776,7 @@ private struct SettingsToolbarTabView: View {
   <table>
     <thead><tr><th>验证</th><th>命令</th><th>结果</th></tr></thead>
     <tbody>
-      <tr><td>全 trait 整套测试（分四段）</td><td><code>swift test --traits &lt;全部 13 个&gt;</code> 依次 <code>--filter QuickActionBarPresentationTests</code>、<code>--filter PlaybackSlider</code>、<code>--filter SettingsNavigationControlsTests</code>、<code>--skip</code> 前三者</td><td>每段都有汇总行：23、41、7、610 个测试；WindowedRows 55 个。唯一的失败是 <code>QuickActionBarPresentationTests.swift:35</code>，在 <code>main</code> 的导出副本上同样失败，属原有问题</td></tr>
+      <tr><td>全 trait 整套测试（分四段；在 MacBook Pro 上跑）</td><td><code>swift test --traits &lt;全部 13 个&gt;</code> 依次 <code>--filter QuickActionBarPresentationTests</code>、<code>--filter PlaybackSlider</code>、<code>--filter SettingsNavigationControlsTests</code>、<code>--skip</code> 前三者</td><td>改为单色图标后重跑，每段都有汇总行：23、41、7、609 个测试；WindowedRows 55 个。唯一的失败是 <code>QuickActionBarPresentationTests.swift:35</code>，在 <code>main</code> 的导出副本上同样失败，属原有问题</td></tr>
       <tr><td>设置相关测试</td><td><code>swift test --traits Settings --filter Settings</code></td><td>96 个测试、14 个套件全部通过（改为单色图标后）</td></tr>
       <tr><td>全 trait 构建</td><td><code>swift build --traits &lt;全部 13 个&gt;</code></td><td>退出码 0，设置模块无新增警告</td></tr>
       <tr><td>示例 App</td><td>rsync 到名为 <code>UIFoundation</code> 的目录后 <code>swift-xcode-build build</code></td><td><code>BUILD SUCCEEDED</code>，4 个警告均为原有的资源目录重复</td></tr>
@@ -798,7 +798,7 @@ private struct SettingsToolbarTabView: View {
   <div class="callout callout-warning">
     <p class="callout-title">没做的验证</p>
     <ul>
-      <li><strong>外观目测</strong>（C1、C2 的「要你看」）：要点击才能打开设置窗口，交互操作不在授权范围内。</li>
+      <li><strong>外观目测</strong>（C1、C2 的「要你看」）：agent 没做，要点击才能打开设置窗口，交互操作不在授权范围内。用户在示例 App 里看过工具栏样式，按反馈改成单色图标后批准收尾。</li>
       <li><strong>macOS 14、15 上的行为</strong>：本机只有 27.2，见后续项。</li>
       <li><strong>scene 里同一页第二次显示高 7 pt 的偏差</strong>：原因没查，留给目测判断是否可见。</li>
     </ul>
@@ -845,6 +845,7 @@ private struct SettingsToolbarTabView: View {
           <tr><td class="numeric">2026-12-14</td><td>外观测试改看工具栏项的图片</td><td>自审指出只看 tab 的图片证明不了工具栏上显示的是什么；改后照样通过，说明 <code>NSTabViewController</code> 会把图片转给工具栏项。同时补上关闭显示模式自定义的断言。</td></tr>
           <tr><td class="numeric">2026-12-14</td><td>实现完成，待用户看过后收尾</td><td>九个步骤与两个检查点的自动部分都已验证；三轮独立审查结束。文档判断：使用指南已更新，文档索引已同步，插件 skill 不涉及窗口 API，无新术语。</td></tr>
           <tr><td class="numeric">2026-12-14</td><td>工具栏图标改为只用单色字形</td><td>用户看过示例后要求工具栏样式不用彩色图标。推翻「带底色的图标原样画进工具栏」「徽章画成 32 pt」「资源图按侧栏规则保留颜色」三条：所有形状都画成模板图，徽章与 tint 去掉，<code>.image</code> 取剪影；按外观重画的逻辑随之删除。</td></tr>
+          <tr><td class="numeric">2026-12-15</td><td>Implemented</td><td>合进 <code>main</code>，编号 0047。文档判断：使用指南 <code>SettingsWindow.md</code> 已有「Toolbar style」一节，不另写实现说明；插件 skill 不描述窗口 API，不用改、不升版本；没有新术语。</td></tr>
         </tbody>
       </table>
       </div>

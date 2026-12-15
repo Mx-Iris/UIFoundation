@@ -1,9 +1,9 @@
-# Draft - SettingsUI 工具栏标签样式：经典 macOS 设置窗口
+# 0047 - SettingsUI 工具栏标签样式：经典 macOS 设置窗口
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-14
-- **最后更新**: 2026-12-14
+- **最后更新**: 2026-12-15
 - **所属愿景**: 无
 - **关联提案**: [0002](0002-reusable-settings-window.md)（可复用设置窗口）、[0003](0003-settings-navigation-history.md)（`SettingsNavigator`）、[0007](0007-settings-scene.md)（`SettingsScene`）、[0008](0008-top-level-settings-configuration.md)（`SettingsConfiguration`）
 - **实现分支 / PR**: `feature/settings-toolbar-style`
@@ -574,7 +574,7 @@ C2. **检查点：全量** —— 依赖：1 到 8
    - 依赖：C2
    - 行为：`SettingsWindow.md` 新增「Toolbar style」一节，写明两套实现、页面尺寸规则、图标、标题、位置记忆、不支持页内跳转的原因与替代做法；开头摘要、§4、§5、§8 同步；索引改为落地编号
    - 验收：`rg -n "style: .toolbar|settingsStyle" Documentations/SettingsWindow.md` 有结果；文中的相对链接逐个能打开
-   - 证据：`rg` 命中第 126、379、385、448、472 行；新链接 `#toolbar-style`、`#8-contracts-and-limits`、`Evolutions/draft-settings-toolbar-style.md` 都有对应目标。文档索引里设置窗口那一行同步提到工具栏样式；插件 skill `uifoundation-settings-layer` 只把窗口内容指向本指南，不用改。
+   - 证据：`rg` 命中第 126、379、385、448、472 行；新链接 `#toolbar-style`、`#8-contracts-and-limits`、`Evolutions/0047-settings-toolbar-style.md` 都有对应目标。文档索引里设置窗口那一行同步提到工具栏样式；插件 skill `uifoundation-settings-layer` 只把窗口内容指向本指南，不用改。
 
 ## 实测结果
 
@@ -582,7 +582,7 @@ C2. **检查点：全量** —— 依赖：1 到 8
 
 | 验证 | 命令 | 结果 |
 |---|---|---|
-| 全 trait 整套测试（分四段，见项目记忆） | `swift test --traits <全部 13 个>` 依次 `--filter QuickActionBarPresentationTests`、`--filter PlaybackSlider`、`--filter SettingsNavigationControlsTests`、`--skip` 前三者 | 每段都有汇总行：23、41、7、610 个测试；WindowedRows 55 个。唯一的失败是 `QuickActionBarPresentationTests.swift:35`，在 `main` 的导出副本上同样失败，属原有问题 |
+| 全 trait 整套测试（分四段，见项目记忆；在 MacBook Pro 上跑） | `swift test --traits <全部 13 个>` 依次 `--filter QuickActionBarPresentationTests`、`--filter PlaybackSlider`、`--filter SettingsNavigationControlsTests`、`--skip` 前三者 | 改为单色图标后重跑，每段都有汇总行：23、41、7、609 个测试；WindowedRows 55 个。唯一的失败是 `QuickActionBarPresentationTests.swift:35`，在 `main` 的导出副本上同样失败，属原有问题 |
 | 设置相关测试 | `swift test --traits Settings --filter Settings` | 96 个测试、14 个套件全部通过（改为单色图标后） |
 | 全 trait 构建 | `swift build --traits <全部 13 个>` | 退出码 0，设置模块无新增警告 |
 | 示例 App | rsync 到名为 `UIFoundation` 的目录后 `swift-xcode-build build` | `BUILD SUCCEEDED`，4 个警告均为原有的资源目录重复 |
@@ -599,7 +599,7 @@ C2. **检查点：全量** —— 依赖：1 到 8
 
 没做的验证：
 
-- **外观目测**（C1、C2 的「要你看」）：要点击才能打开设置窗口，交互操作不在授权范围内。
+- **外观目测**（C1、C2 的「要你看」）：agent 没做，要点击才能打开设置窗口，交互操作不在授权范围内。用户在示例 App 里看过工具栏样式，按反馈改成单色图标后批准收尾。
 - **macOS 14、15 上的行为**：本机只有 27.2，见后续项。
 - **scene 里同一页第二次显示高 7 pt 的偏差**：原因没查，留给目测判断是否可见。
 
@@ -635,3 +635,4 @@ C2. **检查点：全量** —— 依赖：1 到 8
 | 2026-12-14 | 外观测试改看工具栏项的图片 | 自审指出只看 tab 的图片证明不了工具栏上显示的是什么；改后照样通过，说明 `NSTabViewController` 会把图片转给工具栏项。同时补上关闭显示模式自定义的断言。 |
 | 2026-12-14 | 实现完成，待用户看过后收尾 | 九个步骤与两个检查点的自动部分都已验证；三轮独立审查结束。文档判断：使用指南已更新，文档索引已同步，插件 skill 不涉及窗口 API，无新术语。 |
 | 2026-12-14 | 工具栏图标改为只用单色字形 | 用户看过示例后要求工具栏样式不用彩色图标。推翻「带底色的图标原样画进工具栏」「徽章画成 32 pt」「资源图按侧栏规则保留颜色」三条：所有形状都画成模板图，徽章与 tint 去掉，`.image` 取剪影；按外观重画的逻辑随之删除。 |
+| 2026-12-15 | Implemented | 合进 `main`，编号 0047。文档判断：使用指南 `SettingsWindow.md` 已有「Toolbar style」一节，不另写实现说明；插件 skill 不描述窗口 API，不用改、不升版本；没有新术语。 |

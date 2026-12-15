@@ -379,7 +379,7 @@ The library ships **no singleton**. Hold the controller yourself if the app shou
 `SettingsConfiguration(style: .toolbar)` turns the window into the classic macOS settings window:
 the pages are tabs in the window's toolbar, the window takes each page's height, and the user
 cannot resize it. All three entry points honour it, and the pages need no change
-([Evolution draft: settings toolbar style](Evolutions/draft-settings-toolbar-style.md)):
+([Evolution 0047](Evolutions/0047-settings-toolbar-style.md)):
 
 ```swift
 SettingsWindowController(configuration: SettingsConfiguration(title: "Settings", style: .toolbar)) {
