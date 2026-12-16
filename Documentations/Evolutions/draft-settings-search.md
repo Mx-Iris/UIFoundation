@@ -726,15 +726,15 @@ release note 写一句：设置界面新增搜索——`SettingsPage` 上声明 
    - 验收：`--filter "SettingsSearchSidebarTests|SettingsSceneTests"` 通过（scene 测试要 macOS 26 及以上）
    - 证据：三个入口经第 4 步已自然带上搜索框，这一步只补测试；反例（`showsSearchField` 恒为假）让 3 条新测试全部失败（scene 子进程输出 `FAILURE: expected one search field, found 0`），随后 revert。
      MacBook（27.2.1）上 `--filter "SettingsSearchSidebarTests|SettingsSceneTests"` 连跑 3 次退出码 0，`✔ Test run with 17 tests in 2 suites passed`。
-6. **示例 App：Workbench 设置可搜** —— 第 16 行
+6. **示例 App：Workbench 设置可搜**（已完成） —— 第 16 行
    - 依赖：4
    - 行为：General、Appearance、Editor、Updates、Advanced 各声明两三个单项，对应控件标上 `settingsSearchTarget`；Appearance 加页面搜索词；工作区页按工作区名生成单项
    - 验收：按项目说明把树 rsync 到名为 `UIFoundation` 的临时目录，`swift-xcode-build build --project UIFoundationExample-macOS/UIFoundationExample-macOS.xcodeproj --scheme UIFoundationExample-macOS -- CODE_SIGNING_ALLOWED=NO` 退出码 0
-   - 证据：（实现时填）
+   - 证据：从名为 `UIFoundation` 的临时副本构建示例 App → 退出码 0，`** BUILD SUCCEEDED **`（复跑一次同样通过）。General、Appearance、Editor、Updates、Advanced 各声明 3 个单项，Appearance 有页面搜索词，工作区页生成「Index <名字>」「<名字> Notes」；Indexing、About 只靠页面标题。
 
-C1. **检查点：macOS 上能用** —— 依赖：4、5、6
+C1. **检查点：macOS 上能用**（自动部分已完成） —— 依赖：4、5、6
    - 验收：自动部分由步骤 4、5 的测试覆盖。要你看——打开 Settings Window demo 的侧栏样式窗口（要点击才能打开，截图做不到）：输入「font」看结果与第二行页名；选中后切页、滚动、高亮的观感与时长；后退回到原页；回车打开第一条；无结果画面；清空后的选中项；深浅色；macOS 26 起侧栏搜索框的玻璃外观
-   - 证据：（实现时填）
+   - 证据：自动部分：步骤 4、5 的测试通过（`40 tests in 5 suites`、`17 tests in 2 suites`）。目测部分未做——要你看（打开窗口要点击、搜索要输入）。
 
 7. **iOS、Mac Catalyst、visionOS 的列表宿主** —— 第 17、18 行
    - 依赖：2、3
@@ -798,3 +798,4 @@ C2. **检查点：全量** —— 依赖：1 到 8
 | 2026-12-16 | `SettingsRootView` 加一个 internal 初始化器注入会话 | 测试要驱动会话；公开初始化器签名不变 |
 | 2026-12-16 | 端到端揭示只让出一次主线程，不用退路 | 实测导航后让出一次即可滚到目标 |
 | 2026-12-16 | 第 5 步不改源码，只补三个入口的测试 | 搜索框挂在 `SettingsRootView` 的侧栏里，三个入口都经它构建 |
+| 2026-12-16 | 示例里工作区单项的标题带上工作区名 | 单项不按所在页的标题匹配，不带名字时搜工作区名只会列出那一页 |
