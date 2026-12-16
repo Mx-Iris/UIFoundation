@@ -29,6 +29,7 @@
 - [5. Page navigation](#5-page-navigation)
 - [6. Persistence](#6-persistence)
   - [External changes](#external-changes)
+  - [iCloud synchronization](#icloud-synchronization)
 - [7. What redraws, and when](#7-what-redraws-and-when)
 - [8. Contracts and limits](#8-contracts-and-limits)
 
@@ -118,7 +119,7 @@ window. A module that only reads settings depends on `UIFoundationSettings` and 
 
 | Module | Contains |
 |---|---|
-| `UIFoundationSettings` | `SettingsStorage` / `FileSystemSettingsStorage`, `SettingsModel`, `SettingsStore`, `PersistentSettings`, the `@SettingsModel` / `@PersistenceIgnored` macros and `PersistedProperty`. Imports neither AppKit nor SwiftUI. |
+| `UIFoundationSettings` | `SettingsStorage` / `FileSystemSettingsStorage`, `SettingsModel`, `SettingsStore`, `PersistentSettings`, the `@SettingsModel` / `@PersistenceIgnored` / `@CloudSynchronized` macros, `PersistedProperty`, and `SettingsCloudSynchronization`. Imports neither AppKit nor SwiftUI. |
 | `UIFoundationSettingsUI` | `SettingsWindowController` / `SettingsWindow`, `SettingsScene`, `SettingsRootView`, `SettingsConfiguration` (with its `Style`), `SettingsPage` + `@SettingsPageBuilder`, `SettingsForm`, `SettingsPageIcon`, `SettingsNavigator`, the `AppSettings` property wrapper, and the `settingsStyle` environment value. |
 
 Neither module joins the `UIFoundation` umbrella. That kept their macOS 14 floor off every consumer
@@ -203,6 +204,7 @@ The macro reports, at compile time:
 | The class is not `final` — `persistedProperties` is typed `[PersistedProperty<Self>]`, which only a final class can satisfy with its own name | error, with a fix-it inserting `final` |
 | No stored `var` to persist | warning |
 | A stored `var` inside an `#if` block, nested ones included — the macro does not follow `#if`, so the property is not persisted | warning per property, unless it carries one of the exclusions above; move it out of the `#if` or mark it |
+| `@CloudSynchronized` on a property one of the exclusions above leaves out — something not persisted cannot be synchronized ([iCloud synchronization](#icloud-synchronization)) | error |
 
 **Without the macro**, write `accessPersistedValues()` yourself, reading every encoded property, and
 keep it beside the coding keys — the rule in [§8](#8-contracts-and-limits) is then yours to keep.
@@ -810,6 +812,125 @@ are harmless, its own writes included: the store reads back through the synchron
 ignores bytes it already knows. Stop watching in the stream's `onTermination`; the store ends the
 stream when it is released. If the stream finishes later, the store stops reading before saving.
 
+### iCloud synchronization
+
+A store can keep chosen branches in step across a person's devices — two Macs, or the Mac and iOS
+builds of one app — through iCloud key-value storage (`NSUbiquitousKeyValueStore`). Each marked
+branch occupies one key; an edit saved here is uploaded, and another device's edit is merged in and
+written to the local file. The local file stays what the app reads at launch, so the app works
+offline exactly as before. Off by default; the decision record is the
+[settings iCloud synchronization proposal](Evolutions/draft-settings-icloud-sync.md).
+
+**Turning it on** takes two things: mark the branches with `@CloudSynchronized`, and pass
+`cloudSynchronization: .keyValueStore()` to the store.
+
+```swift
+@Observable
+@Codable                    // MetaCodable here; any coding works, as in §2
+@SettingsModel
+final class Settings: PersistentSettings {
+    @CloudSynchronized @Default(Appearance.default) var appearance: Appearance = .default
+    @CloudSynchronized @Default(General.default) var general: General = .default
+    @Default(WindowState.default) var windowState: WindowState = .default      // this Mac only
+
+    @MainActor
+    static let store = SettingsStore(
+        defaultValue: Settings(),
+        storage: FileSystemSettingsStorage(applicationDirectoryName: "MyApp"),
+        cloudSynchronization: .keyValueStore()
+    )
+}
+```
+
+- `@CloudSynchronized` expands to nothing; `@SettingsModel` reads it and flags the branch's entry in
+  the property table. A hand-written table passes the flag itself:
+  `PersistedProperty(\.appearance, name: "appearance", isCloudSynchronized: true)`.
+- `.keyValueStore(_:keyPrefix:)` defaults to `NSUbiquitousKeyValueStore.default` and to the prefix
+  described under *Keys* below. `cloudSynchronization` defaults to `.disabled`, which is also what
+  tests and previews should use: a `swift test` process has no entitlement for the real store.
+- Turning synchronization on for a model with no marked branch — or with no property table at all —
+  synchronizes nothing and logs one fault (`iCloud synchronization is on for …, but no branch is
+  marked @CloudSynchronized`). Look for it in Console when nothing arrives on the other device.
+
+**Which branches to mark.** Preferences the person would expect to follow them: appearance,
+behaviour, defaults for new documents. Leave unmarked whatever describes *this* device — window
+frames and split-view positions, a sidebar width, recently opened file paths, anything tied to a
+screen size, a local path or hardware. Synchronized to a device with another screen, those do harm.
+The granularity is the top-level branch, so keep device-local fields out of a synchronized branch:
+give them a branch of their own.
+
+**The macro rejects a marked property it does not persist.** `@CloudSynchronized` together with
+`@PersistenceIgnored`, `@ObservationIgnored`, or MetaCodable's `@IgnoreCoding` / `@IgnoreEncoding`
+is a compile-time error naming both attributes — something not persisted cannot be synchronized.
+The check also covers properties inside `#if`, which the macro does not persist either (it warns).
+
+**The entitlement.** The app needs `com.apple.developer.ubiquity-kvstore-identifier` (Xcode's
+iCloud capability, *Key-value storage*). It works for App Store and for Developer ID
+distribution — a Developer ID app needs a provisioning profile that carries the entitlement — but
+not with a free Apple Developer account. **Without the entitlement nothing the app can see fails:**
+no call throws and no callback reports it; the values simply never leave the device, and no change
+from another device ever arrives. The same holds on a device signed out of
+iCloud, where the system keeps the values locally and reconciles them once someone signs in. If
+synchronization seems to do nothing, check the signed app's entitlements first
+(`codesign -d --entitlements - <App>.app`).
+
+**Keys.** A branch's key is the prefix followed by the branch's property name. The default prefix
+is the model's type name and a period, so `appearance` of `Settings` is `Settings.appearance`, and
+two models in one app never share a key. **Renaming the model type, or a marked branch, abandons
+the old key**: the first reconcile finds the new key empty and uploads the local value under it, and
+the old key's value is never read again — the same as the window's autosave name
+([§8](#8-contracts-and-limits)). Pass `keyPrefix:` to keep the keys stable across a rename of the model type. A key may
+be at most 128 UTF-16 code units, prefix included; the store checks every key in its initializer and
+stops the process on a longer one (`preconditionFailure`), because the system throws an exception
+on such a key at the first read or write.
+
+**When it starts.** After the first `load()` that returns `.loaded` or `.noStoredData` — not after
+`.failed`, and not while saving is suspended: a value adopted from iCloud has to be writable to the
+local file. A store that started suspended starts as soon as saving resumes, through a later
+`load()`, a read-back that finds a readable file or none, or `resumeSaving()`. Starting registers
+for the system's change notification, calls `synchronize()`, and reconciles every marked branch
+(*First reconcile* below).
+
+**What is uploaded.** A branch's value *as written to the local file*, not the value in memory. A
+branch is uploaded when it settles — a successful auto-save or `save()`, or a merge of an
+[external change](#external-changes) read back from the file — and its encoding differs from the
+one last uploaded or downloaded. So an edit is uploaded after its auto-save, an edit made during an
+asynchronous write waits for the next one, and a branch that another process changed in the shared
+file is uploaded once merged here. Saves before the first `load()` upload nothing; the first
+reconcile covers them. The synchronous `save()` used for the termination flush uploads and then
+calls `synchronize()` once more, for the best chance that the change leaves before the process
+ends.
+
+**First reconcile — iCloud wins.** On start, and again when the Apple account changes, each marked
+branch is compared with its key: no key, and the local value is uploaded; the same encoding, and
+nothing happens; a different one, and the iCloud value is adopted, unless the branch holds a local
+edit not yet written (next paragraph). So the first time synchronization is turned on on a device
+that already has customized settings, the values already in iCloud replace those branches; the
+first device to synchronize sets the starting point for the rest.
+
+**Changes from other devices, and conflicts.** When the system reports a change from another
+device, each changed key of a marked branch is handled on the main actor:
+
+- A branch changed here and not yet written to the local file keeps the local value. Its save
+  uploads it, and on the server the later write wins — there is no merge inside a branch.
+- Otherwise the iCloud value is written into the current object through its key path, notifying
+  that branch's observers. The write schedules the ordinary auto-save, so the adopted value reaches
+  the local file; it is not uploaded back, and until it is written the file's older value is not
+  uploaded either.
+- A value equal to the local one is only noted. A removed key leaves the local value alone.
+- While saving is suspended ([§6](#6-persistence)), changes from iCloud are held back; once saving
+  resumes, every marked branch is reconciled.
+
+**Limits and failures.** None of these throws or reaches the host; each is logged under the
+`UIFoundationSettings` subsystem.
+
+| Case | What happens |
+|---|---|
+| A branch encodes to more than 1,048,576 bytes (the per-key limit; exactly the limit is fine) | Not uploaded while it stays that large; one fault per branch per run. It still saves to the local file. |
+| The account's quota is exceeded (1,024 keys, about 1 MB for all values together) | The system drops the write and reports it; the store logs a fault and does nothing else. |
+| The iCloud value does not decode — most likely a later build's format | The key is skipped and the local value kept. For the rest of the run the branch is not uploaded either, so this build's older format never replaces the newer one on every device — the same principle as suspended saving for an unreadable file. It lifts when a later iCloud value is adopted or equals the local one, or when a reconcile finds the key gone. |
+| The system reports a change reason this build does not know, or none | Treated as an account change: every marked branch is reconciled, which is safe to repeat. |
+
 ---
 
 ## 7. What redraws, and when
@@ -899,6 +1020,17 @@ one `autoSaveDelay`'s worth, 1 s by default, but two cases lose more:
   host never hears of it, and at termination nothing later can recover them.
 
 Attach `@SettingsModel` to any model whose file another process writes.
+
+**iCloud synchronization works one top-level branch at a time, too, and only for marked branches.**
+Two devices editing the same synchronized branch end with the later write winning whole on the
+server; an unmarked branch never leaves the device. Splitting device-local fields from shared ones
+therefore means separate branches ([iCloud synchronization](#icloud-synchronization)).
+
+**Synchronization fails silently without its entitlement.** A store configured with
+`.keyValueStore()` in an app lacking `com.apple.developer.ubiquity-kvstore-identifier` raises no
+error; nothing ever leaves the device. Keys are names too: renaming the model type moves every
+branch to a new key unless `keyPrefix:` holds the old prefix, and renaming a marked branch always
+abandons its old key.
 
 **A `@PersistenceIgnored` property that is still encoded is never merged.** It is not in the
 property table, so an external change to it is not adopted, and the next save writes the local value

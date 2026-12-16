@@ -205,7 +205,9 @@ Opt-in traits (wiring in the trait block below):
   never schedules an auto-save: `@SettingsModel` writes the method, but not for a stored `var` inside
   `#if` (it warns), and a hand-written one must list every encoded property. Without the macro's
   property table, a change another process makes to the file replaces the whole value and drops
-  unsaved local edits.
+  unsaved local edits. `.keyValueStore()` synchronization fails silently without the
+  `com.apple.developer.ubiquity-kvstore-identifier` entitlement: nothing throws or logs, values just
+  never leave the device.
 - **SpotlightPanel** (`SpotlightPanel`, enables `AppleInternal` + `Navigation`) —
   `UIFoundationAppleInternal/SpotlightPanel/` — [SpotlightPanel.md](Documentations/SpotlightPanel.md).
   The window stays borderless: `.titled` draws a second platter 40 pt outside the real one.

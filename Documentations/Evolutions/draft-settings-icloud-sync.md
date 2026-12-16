@@ -7,7 +7,7 @@
 - **所属愿景**: 无
 - **关联提案**: [draft 用宏生成设置模型的持久化观察](draft-settings-model-macro.md)（属性表与宏，本提案在其上加同步标记）、[draft 设置文件被外部改动时自动回读](draft-settings-external-change-reload.md)（基准与逐分支合并，本提案复用）、[0042 设置存储覆盖全部平台](0042-settings-store-on-all-platforms.md)
 - **实现分支 / PR**: `feature/settings-icloud-sync`（叠在 `feature/settings-external-change-reload` 上）
-- **配套文档**: 待定 —— 落地时登记实现说明 / 使用指南的链接
+- **配套文档**: 使用指南 [`SettingsWindow.md`](../SettingsWindow.md) 的「iCloud synchronization」一节
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -83,7 +83,8 @@
 | `Tests/UIFoundationTests/Settings/InMemoryCloudKeyValueStore.swift` | 新增 | 测试替身：内存字典 + 可以手动发的变更事件 | 测试支持 | 3 |
 | `Documentations/SettingsWindow.md` | 修改 | 新增一节「iCloud synchronization」：标记、打开方式、权限与 provisioning profile、键名与改类型名的后果、首次打开时云端优先、限制 | 使用指南与行为同批改 | 6 |
 | `AgentPlugins/uifoundation/skills/uifoundation-settings-layer/SKILL.md` | 修改 | 增加「跨设备同步」一段：何时标 `@CloudSynchronized`、哪些分支不该标、要哪项权限 | skill 描述的公开 API 变了 | 6 |
-| `AgentPlugins/uifoundation/.claude-plugin/plugin.json`、`.codex-plugin/plugin.json` | 修改 | `version` 加一个小版本 | 插件只在版本号变化时更新 | 6 |
+| `AgentPlugins/uifoundation/.claude-plugin/plugin.json`、`.codex-plugin/plugin.json` | 修改 | `version` 1.8.0 → 1.9.0 | 插件只在版本号变化时更新 | 6 |
+| `Documentations/README.md`、`AGENTS.md` 的 Settings 一行 | 修改 | 文档索引补同步说明；项目索引补「没有权限时同步悄悄不发生」 | 索引与指南一致；这是会悄悄出错的陷阱 | 6 |
 
 ## 架构图
 
@@ -316,11 +317,11 @@ C1. **检查点：两台设备经同一个键值存储收敛**（已完成） �
    - 证据：测试 `SettingsCloudSynchronizationTwoDeviceTests.twoDevicesConvergeThroughOneKeyValueStore`（两台设备各有真文件，共用一个模拟 iCloud 的替身，一方写入以 `serverChange` 通知另一方）。反例（永不采纳云端值）让它超时失败，随后 revert。
      MacBook 上连跑 4 次退出码 0：两边内存与文件都含 `appearance`、`general` 两处改动，`windowState` 各自保留。
 
-6. **使用指南与插件 skill** —— 第 13–15 行
+6. **使用指南与插件 skill**（已完成） —— 第 13–15 行
    - 依赖：C1
-   - 行为：`guideDocumentsICloudSynchronization`
+   - 行为：`guideDocumentsICloudSynchronization`（文档层面的事实，由下面的验收证明，没有同名测试）
    - 验收：`rg -n "iCloud synchronization" Documentations/SettingsWindow.md` 有结果；两个 `plugin.json` 版本号一致且已增加
-   - 证据：
+   - 证据：`rg -n "iCloud synchronization" Documentations/SettingsWindow.md` 3 行命中（目录、新小节、§8）；两个 `plugin.json` 都是 1.9.0，均能按 JSON 解析。
 
 C2. **检查点：全 trait 构建、整套设置测试、真实同步** —— 依赖：步骤 1–6
    - 验收：全 trait `swift build` 退出码 0；`swift test --traits Settings --filter Settings` 退出码 0 并有汇总行（测试按项目约定放到 MacBook 上跑）。真实跨设备同步：要你看：在一个下游 App 里打开同步、带权限签名，两台登录同一 Apple 账号的 Mac 上各开一份，在一台改一个标了标记的设置，几十秒内另一台的设置窗口里跟着变，没标记的设置不变
@@ -362,3 +363,4 @@ C2. **检查点：全 trait 构建、整套设置测试、真实同步** —— 
 | 2026-12-16 | 保存暂停时先不处理云端变更，恢复后全量对账 | 与「保存暂停时不启动同步」一致：采纳的值此时存不进本机文件 |
 | 2026-12-16 | 1 MB 取 1,048,576 字节 | 文档只写 1 megabyte；`SyncedDefaults` 的 `maximumDataLengthPerKey` 返回 `0x100000` |
 | 2026-12-16 | 本机改过的分支也试解码云端值，`PersistedProperty` 加只解码不赋值的 `canDecode` | 否则本机改动写盘后会用旧格式把新格式覆盖掉，正是第 5 条要防的情况 |
+| 2026-12-16 | `AGENTS.md` 的 Settings 一行补上「没有权限时同步悄悄不发生」 | 那一行列的是会悄悄出错的陷阱 |

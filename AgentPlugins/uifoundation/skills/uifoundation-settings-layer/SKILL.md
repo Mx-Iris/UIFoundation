@@ -1,6 +1,6 @@
 ---
 name: uifoundation-settings-layer
-description: Wiring an app's settings layer on UIFoundation's PersistentSettings — the Settings root and its @SettingsModel macro, value-type branches, a SettingsAccess wrapper reached through swift-dependencies, @AppSettings in SwiftUI pages, the launch load and the termination flush, and the first-run gate. Use when adding settings to a new app, when a stored setting silently fails to stick, and before touching an existing SettingsStore.
+description: Wiring an app's settings layer on UIFoundation's PersistentSettings — the Settings root and its @SettingsModel macro, value-type branches, a SettingsAccess wrapper reached through swift-dependencies, @AppSettings in SwiftUI pages, the launch load and the termination flush, the first-run gate, and @CloudSynchronized branches synchronized through iCloud. Use when adding settings to a new app, when a stored setting silently fails to stick, and before touching an existing SettingsStore.
 ---
 
 # The settings layer
@@ -126,6 +126,55 @@ final class InMemorySettingsStorage: SettingsStorage {
     }
 }
 ```
+
+## Synchronizing across devices
+
+A branch can follow the person between devices — two Macs, or an app's Mac and iOS
+builds — through iCloud key-value storage. Mark it `@CloudSynchronized` and give the store
+`cloudSynchronization: .keyValueStore()`:
+
+```swift
+@Observable
+@SettingsModel
+public final class Settings: PersistentSettings {
+    @CloudSynchronized public var general: General = .default
+    @CloudSynchronized public var display: Display = .default
+    public var windowState: WindowState = .default          // this device only
+
+    @MainActor
+    public static let store = SettingsStore(
+        defaultValue: Settings(),
+        storage: FileSystemSettingsStorage(applicationDirectoryName: "MyApp"),
+        cloudSynchronization: .keyValueStore()
+    )
+}
+```
+
+- **Mark** preferences the person expects to carry over: appearance, behaviour, defaults.
+  **Never mark** what describes this device — window frames, split-view positions, sidebar
+  widths, recent file paths, anything tied to a screen, a local path or hardware. Granularity
+  is the top-level branch, so a device-local field inside a marked branch travels with it:
+  give such fields a branch of their own.
+- `@CloudSynchronized` on a property that `@PersistenceIgnored`, `@ObservationIgnored` or
+  MetaCodable's `@IgnoreCoding` / `@IgnoreEncoding` leaves out is a compile error. A root
+  without `@SettingsModel` passes `isCloudSynchronized: true` to `PersistedProperty` in a
+  hand-written `persistedProperties`; with no table at all nothing synchronizes, and the store
+  logs one fault saying so.
+- **Entitlement:** `com.apple.developer.ubiquity-kvstore-identifier` (iCloud capability,
+  key-value storage). Developer ID apps need a provisioning profile that carries it; a free
+  developer account cannot have it. **Without it nothing fails visibly** — no error, no log
+  from the store; values just never leave the device. When synchronization "does nothing",
+  check the signed app's entitlements (`codesign -d --entitlements - <App>.app`) first.
+- The local file stays the source at launch; synchronization starts after the first
+  `load()` that reads it or finds none. On first start, iCloud's existing value wins over
+  this device's for every marked branch. Keys are `<ModelTypeName>.<branchName>`, so
+  renaming the root type or a marked branch abandons the old key (`keyPrefix:` can keep the
+  prefix across a type rename).
+- Keep `cloudSynchronization` at its `.disabled` default in tests and previews —
+  `SettingsAccess.preview` already does: a test process has no entitlement.
+
+Contracts, conflict rules and limits (per-key 1 MB, quota, values a newer build wrote):
+the *iCloud synchronization* section of `Documentations/SettingsWindow.md`.
 
 ## Rule 1 — branches are structs, never `@Observable` classes
 
