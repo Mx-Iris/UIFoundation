@@ -708,11 +708,12 @@ release note 写一句：设置界面新增搜索——`SettingsPage` 上声明 
    - 验收：`--filter SettingsSearchIndexTests` 通过
    - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'SettingsSearchIndex' in scope`）；去重的测试先在 MacBook 上失败（`13 tests in 1 suite failed … with 5 issues`）。
      MacBook 上 `--filter "SettingsSearchIndexTests|SettingsSearchDeclarationTests"` → 退出码 0；`UIFoundationSettingsUI` 交叉编译到 iOS 17 模拟器退出码 0。
-3. **滚动与高亮** —— 第 6、7、8 行
+3. **滚动与高亮**（已完成） —— 第 6、7、8 行
    - 依赖：1
    - 行为：`revealScrollsTheFormToTheTarget`（屏幕外窗口里 48 行的分组 `Form`，照小实验的形状，揭示后目标在可见范围内）、`revealReachesATargetInsideAChildView`、`revealOfAnUnmarkedItemLeavesTheFormWhereItIs`、`revealIgnoresARequestForAnotherPage`、`onlyTheRequestedTargetIsHighlighted`（页面里放一个读环境值的探针视图）、`highlightEndsAfterItsDuration`（立即时钟）、`anotherRequestForTheSameItemRevealsAgain`
    - 验收：`--filter SettingsSearchRevealTests` 通过；失败信息带揭示前后的 `documentVisibleRect`
-   - 证据：（实现时填）
+   - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'SettingsSearchRevealContainer' in scope`）；第一次 MacBook 运行失败时信息带揭示前后的 `documentVisibleRect`，修正测试的布局与修饰符写法后通过。
+     MacBook 上 `--filter "SettingsSearchRevealTests|SettingsSearchIndexTests|SettingsSearchDeclarationTests"` → 退出码 0；`UIFoundationSettingsUI` 交叉编译到 iOS 17 模拟器退出码 0。
 4. **macOS 侧栏：搜索框、结果、打开结果** —— 第 9 到 14 行
    - 依赖：2、3
    - 行为：`defaultSearchFieldVisibilityIsAutomatic`、`automaticShowsTheFieldOnlyWithDeclarations`、`visibleShowsTheFieldForPageTitlesAlone`、`hiddenNeverShowsTheField`、`toolbarStyleNeverShowsTheField`、`searchFieldSitsInTheSidebarNotTheToolbar`（窗口里找到的 `NSSearchField` 在侧栏一栏之内，工具栏项与改动前相同）、`nonEmptyQueryShowsResultsInsteadOfPages`（侧栏列表的行数等于结果数）、`openingAResultOnAnotherPageRecordsOneVisit`、`openingAResultOnTheCurrentPageAddsNoVisitButReveals`、`openingAPageResultMakesNoRevealRequest`、`changingTheQueryClearsTheResultSelection`、`clearingTheQueryRestoresThePageListAndSelection`、`goingBackAfterARevealDoesNotRevealAgain`、`revealRunsRightAfterNavigatingToAnotherPage`（端到端：从 General 打开 Editor 页的单项，目标进入可见范围）
@@ -788,3 +789,6 @@ C2. **检查点：全量** —— 依赖：1 到 8
 | 2026-12-16 | 从本地 `main` 切，含另外三份设置提案的本地合并 | 本提案与它们没有代码依赖，但同改 `SettingsWindow.md`、插件 skill 与版本号；从远端 `main` 切会在这些文件上冲突 |
 | 2026-12-16 | In Progress；实现方式：每步交给 subagent，照提案跑验收 | 用户为这一组设置提案选的实现方式 |
 | 2026-12-16 | 同一页重复的单项标识：保留第一个，丢掉后面的，记一次 fault 日志 | 重复标识会让结果列表出现相同的 ID；断言会让测试和宿主崩溃，所以只去重加日志 |
+| 2026-12-16 | `.settingsSearchTarget` 必须挂在静态类型的视图上 | 实测（macOS 27.2）：分组 `Form` 里屏幕外的行，只有 `.id` 所在视图的结构是静态类型时才找得到；包进 `AnyView` 或条件分支就静默失效，普通 `.id` 也一样，是 SwiftUI 的行为。指南写进契约 |
+| 2026-12-16 | 高亮：强调色圆角描边（圆角 6、线宽 2、外扩 4 pt），0.25 秒淡入淡出，不挡点击，对辅助功能隐藏 | 起草时只定了「短暂高亮」，实现时定下外观 |
+| 2026-12-16 | `UIFoundationSettingsUI` 显式依赖 `OSToolbox` | 搜索索引用日志宏；照项目约定由用到的 target 自己声明 |
