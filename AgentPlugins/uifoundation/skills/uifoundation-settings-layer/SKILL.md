@@ -51,6 +51,9 @@ public final class Settings: PersistentSettings {
 - Generated members take the class's access level, so a `public` root needs nothing more.
 - `@PersistenceIgnored` only stops observation. The property is still encoded unless the
   coding leaves it out as well (`@IgnoreCoding` under MetaCodable, or drop the key).
+- `@IgnoreCoding` / `@IgnoreEncoding` (MetaCodable) leave a property out of the macro's list
+  too — no `@PersistenceIgnored` needed. A property a hand-written `Codable` leaves out must
+  be marked `@PersistenceIgnored`: the macro cannot see the coding keys.
 - A stored `var` inside `#if` is not persisted; the macro warns. Move it out or mark it
   `@PersistenceIgnored`.
 - Without the macro, write `@MainActor func accessPersistedValues() { _ = general; … }`

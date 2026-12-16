@@ -25,6 +25,11 @@ public macro SettingsModel() = #externalMacro(module: "UIFoundationSettingsMacro
 /// Leaves a stored property out of ``SettingsModel()``'s observation list and
 /// property table: changing it does not schedule a save, and per-branch merging
 /// and synchronization skip it. Does not affect encoding.
+///
+/// MetaCodable's `@IgnoreCoding` and `@IgnoreEncoding` leave a property out the
+/// same way, so a property carrying one needs no `@PersistenceIgnored`. A
+/// property that a hand-written `Codable` leaves out must be marked with it:
+/// the macro cannot see the coding keys.
 @attached(peer)
 public macro PersistenceIgnored() = #externalMacro(module: "UIFoundationSettingsMacros", type: "PersistenceIgnoredMacro")
 

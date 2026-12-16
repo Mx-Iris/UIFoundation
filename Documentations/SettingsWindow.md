@@ -180,7 +180,11 @@ What the macro generates:
 **Which properties are persisted.** Every instance stored `var` declared directly in the class body,
 observers (`willSet` / `didSet`) included, and each name of `var a = 1, b = 2` separately. Left out:
 `let`s, `static` / `class` properties, computed properties, properties marked `@ObservationIgnored`
-(Observation cannot see them anyway), and properties marked `@PersistenceIgnored`.
+(Observation cannot see them anyway), properties marked `@PersistenceIgnored`, and properties
+marked with MetaCodable's `@IgnoreCoding` or `@IgnoreEncoding` (matched by name, also
+module-qualified), which never reach the file; `@IgnoreDecoding` still encodes, so it does not count.
+The macro cannot see what a hand-written `Codable` leaves out: mark such a property
+`@PersistenceIgnored`.
 
 **`@PersistenceIgnored` changes observation, not encoding.** A marked property's changes never
 schedule a save, and per-branch features skip it — but the macro never touches `Codable`, so the
@@ -195,7 +199,7 @@ The macro reports, at compile time:
 | Attached to anything but a class | error |
 | The class is not `final` — `persistedProperties` is typed `[PersistedProperty<Self>]`, which only a final class can satisfy with its own name | error, with a fix-it inserting `final` |
 | No stored `var` to persist | warning |
-| A stored `var` inside an `#if` block, nested ones included — the macro does not follow `#if`, so the property is not persisted | warning per property, unless it is already `@PersistenceIgnored` or `@ObservationIgnored`; move it out of the `#if` or mark it |
+| A stored `var` inside an `#if` block, nested ones included — the macro does not follow `#if`, so the property is not persisted | warning per property, unless it carries one of the exclusions above; move it out of the `#if` or mark it |
 
 **Without the macro**, write `accessPersistedValues()` yourself, reading every encoded property, and
 keep it beside the coding keys — the rule in [§8](#8-contracts-and-limits) is then yours to keep.

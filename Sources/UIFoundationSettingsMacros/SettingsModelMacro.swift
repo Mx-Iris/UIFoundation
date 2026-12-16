@@ -114,8 +114,8 @@ extension SettingsModelMacro: ExtensionMacro {
 
 extension SettingsModelMacro {
     /// The names of the instance stored `var`s declared directly in the class
-    /// body, in declaration order, minus those marked `@ObservationIgnored` or
-    /// `@PersistenceIgnored`. Properties with `willSet` / `didSet` count.
+    /// body, in declaration order, minus those carrying one of
+    /// ``excludingAttributeNames``. Properties with `willSet` / `didSet` count.
     /// Members inside `#if` are not mirrored; see
     /// ``collectStoredPropertiesInsideIfConfig(in:)``.
     static func collectPersistedPropertyNames(in classDeclaration: ClassDeclSyntax) -> [String] {
@@ -156,9 +156,20 @@ extension SettingsModelMacro {
         }
     }
 
+    /// The attributes, by their last name component, that keep a property out:
+    /// `ObservationIgnored` (Observation cannot see it), `PersistenceIgnored`,
+    /// and MetaCodable's `IgnoreCoding` / `IgnoreEncoding`, which keep it out of
+    /// the file. `IgnoreDecoding` is not here: the value is still encoded.
+    static let excludingAttributeNames: Set<String> = [
+        "ObservationIgnored",
+        "PersistenceIgnored",
+        "IgnoreCoding",
+        "IgnoreEncoding",
+    ]
+
     /// The bindings of one declaration that the macro persists: instance
-    /// stored `var`s with a plain identifier, not marked `@ObservationIgnored`
-    /// or `@PersistenceIgnored`.
+    /// stored `var`s with a plain identifier, carrying none of
+    /// ``excludingAttributeNames``.
     private static func persistedIdentifiers(of variableDeclaration: VariableDeclSyntax) -> [IdentifierPatternSyntax] {
         guard variableDeclaration.bindingSpecifier.tokenKind == .keyword(.var) else {
             return []
@@ -169,7 +180,6 @@ extension SettingsModelMacro {
         if isTypeProperty {
             return []
         }
-        let excludingAttributeNames: Set<String> = ["ObservationIgnored", "PersistenceIgnored"]
         let isExcluded = variableDeclaration.attributes.contains { element in
             guard case .attribute(let attribute) = element else { return false }
             return excludingAttributeNames.contains(lastNameComponent(of: attribute.attributeName))
