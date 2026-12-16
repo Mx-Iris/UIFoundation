@@ -122,6 +122,7 @@ private final class ControllableStorage: SettingsStorage {
         var streamCreationCount = 0
         var continuation: AsyncStream<Void>.Continuation?
         var streamTerminationCount = 0
+        var loadFailure: (any Error)?
     }
 
     private let state: Mutex<State>
@@ -144,14 +145,23 @@ private final class ControllableStorage: SettingsStorage {
     }
 
     func load() throws -> Data {
-        let storedData = state.withLock { state in
+        let (storedData, loadFailure) = state.withLock { state in
             state.loadCount += 1
-            return state.storedData
+            return (state.storedData, state.loadFailure)
+        }
+        if let loadFailure {
+            throw loadFailure
         }
         guard let storedData else {
             throw FileSystemSettingsStorage.LoadError.noStoredData
         }
         return storedData
+    }
+
+    /// Makes every later read throw `error` — a file that cannot be opened,
+    /// say — until `nil` is passed.
+    func failLoads(with error: (any Error)?) {
+        state.withLock { $0.loadFailure = error }
     }
 
     func makeExternalChangeStream() -> AsyncStream<Void> {
@@ -184,7 +194,16 @@ private final class ControllableStorage: SettingsStorage {
         continuation.yield()
         return true
     }
+
+    /// Finishes the stream the store is listening to, as a storage that
+    /// loses the ability to watch would.
+    func finishExternalChangeStream() {
+        state.withLock { $0.continuation }?.finish()
+    }
 }
+
+/// A read error other than `noStoredData`.
+private struct UnreadableStorageError: Error {}
 
 /// A storage whose asynchronous write, once armed, waits until the test
 /// releases it — so the test can act while the store's write is in flight.
@@ -1257,6 +1276,68 @@ struct SettingsStoreExternalChangeTests {
         let reportingSaveWithoutSuspending: () throws -> Void = reportingStore.save
         try reportingSaveWithoutSuspending()
         #expect(reportingStorage.loadCount == 3, "a storage that reports changes was not read before each save")
+    }
+
+    @Test("a stream that finishes after the first load stops the read before saving")
+    func streamThatEndsStopsTheReadBeforeSaving() async throws {
+        let storage = ControllableStorage(initialData: try encodedSettings(depth: 5, title: "stored"))
+        let store = SettingsStore(defaultValue: TabledSettings(), storage: storage, autoSaveDelay: longAutoSaveDelay)
+        await store.load()
+        #expect(store.storageReportsExternalChanges)
+
+        // Control: while the stream is open, a save reads first.
+        try await store.save()
+        #expect(storage.loadCount == 2, "a save did not read storage while it reported changes")
+
+        storage.finishExternalChangeStream()
+        #expect(await waitUntil { !store.storageReportsExternalChanges }, "the store never saw the stream finish")
+
+        store.value.title = "local"
+        storage.replaceStoredData(try encodedSettings(depth: 8, title: "external"))
+        try await store.save()
+        let saveWithoutSuspending: () throws -> Void = store.save
+        try saveWithoutSuspending()
+
+        #expect(storage.loadCount == 2, "a save read storage after the stream finished")
+        #expect(storage.saveCount == 3)
+        // Without the read the save overwrites, as it did before watching.
+        let persisted = try storage.storedData.map { try JSONDecoder().decode(TabledSettings.self, from: $0) }
+        #expect(persisted?.title == "local")
+        #expect(persisted?.general.depth == 5)
+    }
+
+    @Test("a read error other than nothing stored is ignored, and the save still writes")
+    func otherReadErrorsAreIgnoredAndSaveStillWrites() async throws {
+        let storage = ControllableStorage(initialData: try encodedSettings(depth: 5, title: "stored"))
+        let store = SettingsStore(defaultValue: TabledSettings(), storage: storage, autoSaveDelay: longAutoSaveDelay)
+        await store.load()
+        let modelBeforeReload = store.value
+
+        store.value.title = "local"
+        storage.failLoads(with: UnreadableStorageError())
+
+        // A report whose read-back fails leaves everything as it was.
+        store.reloadAfterExternalChange()
+        #expect(storage.loadCount == 2)
+        #expect(!store.isSavingSuspended, "a failed read-back suspended saving")
+        #expect(store.value === modelBeforeReload)
+        #expect(store.value.title == "local")
+
+        // Both saves read first, fail to, and write anyway.
+        try await store.save()
+        #expect(storage.loadCount == 3)
+        #expect(storage.saveCount == 1, "a failed read before the save stopped the write")
+        store.value.title = "local again"
+        let saveWithoutSuspending: () throws -> Void = store.save
+        try saveWithoutSuspending()
+        #expect(storage.loadCount == 4)
+        #expect(storage.saveCount == 2, "a failed read before the synchronous save stopped the write")
+        #expect(!store.isSavingSuspended)
+
+        storage.failLoads(with: nil)
+        let persisted = try JSONDecoder().decode(TabledSettings.self, from: try storage.load())
+        #expect(persisted.title == "local again")
+        #expect(persisted.general.depth == 5)
     }
 }
 
