@@ -12,7 +12,7 @@ import Testing
 /// off-screen window, the shape the proposal's spike measured. Requests are written straight into
 /// the harness; nothing is clicked.
 @MainActor
-@Suite("Settings search reveal", .serialized)
+@Suite("Settings search reveal")
 struct SettingsSearchRevealTests {
     private static let pageID: SettingsPage.ID = "editor"
     private static let windowSize = CGSize(width: 530, height: 400)
