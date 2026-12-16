@@ -35,9 +35,17 @@ struct CloudKeyValueStoreChange: Sendable, Equatable {
         /// The Apple account on the device changed; the store's content was
         /// replaced as a whole.
         case accountChange
+        /// A reason none of the four constants has, or none at all
+        /// (`rawValue` is then `nil`). Answered with a full reconcile, which
+        /// is idempotent: a reason added in a later system most likely still
+        /// means stored values changed, and ignoring it could miss them.
+        case unrecognized(rawValue: Int?)
 
-        /// `nil` for a value none of the four constants has.
-        init?(rawReason: Int) {
+        init(rawReason: Int?) {
+            guard let rawReason else {
+                self = .unrecognized(rawValue: nil)
+                return
+            }
             switch rawReason {
             case NSUbiquitousKeyValueStoreServerChange:
                 self = .serverChange
@@ -48,7 +56,7 @@ struct CloudKeyValueStoreChange: Sendable, Equatable {
             case NSUbiquitousKeyValueStoreAccountChange:
                 self = .accountChange
             default:
-                return nil
+                self = .unrecognized(rawValue: rawReason)
             }
         }
     }
@@ -63,18 +71,14 @@ struct CloudKeyValueStoreChange: Sendable, Equatable {
 
     /// Reads a `didChangeExternallyNotification`'s `userInfo`.
     ///
-    /// `nil`, with a fault logged, when the reason is missing or is none of
-    /// the four the SDK documents: what such a change means for the stored
-    /// values is unknown, so acting on it could be wrong either way. Missing
-    /// changed keys read as none — a quota violation, for one, names no key.
-    init?(userInfo: [AnyHashable: Any]?) {
-        guard let rawReason = userInfo?[NSUbiquitousKeyValueStoreChangeReasonKey] as? Int else {
-            #log(.fault, "iCloud key-value store change without a reason; ignored")
-            return nil
-        }
-        guard let reason = Reason(rawReason: rawReason) else {
-            #log(.fault, "iCloud key-value store change with unknown reason \(rawReason, privacy: .public); ignored")
-            return nil
+    /// Never fails: a missing reason, or one none of the four constants has,
+    /// reads as ``Reason/unrecognized(rawValue:)``. Missing changed keys read
+    /// as none — a quota violation, for one, names no key.
+    init(userInfo: [AnyHashable: Any]?) {
+        let rawReason = userInfo?[NSUbiquitousKeyValueStoreChangeReasonKey] as? Int
+        let reason = Reason(rawReason: rawReason)
+        if case .unrecognized = reason {
+            #log(.info, "iCloud key-value store change with unrecognized reason \(String(describing: rawReason), privacy: .public); reconciling every branch")
         }
         self.reason = reason
         changedKeys = userInfo?[NSUbiquitousKeyValueStoreChangedKeysKey] as? [String] ?? []
@@ -83,7 +87,7 @@ struct CloudKeyValueStoreChange: Sendable, Equatable {
     /// The changes `object` reports through
     /// `NSUbiquitousKeyValueStore.didChangeExternallyNotification` on
     /// `notificationCenter`, from the moment this returns until the stream is
-    /// dropped. Notifications whose `userInfo` cannot be read are skipped.
+    /// dropped.
     ///
     /// The object is matched by identity rather than passed to
     /// `notifications(named:object:)`, which takes a `Sendable` object;
@@ -103,9 +107,7 @@ struct CloudKeyValueStoreChange: Sendable, Equatable {
                 guard let sender = notification.object, ObjectIdentifier(sender as AnyObject) == objectIdentifier else {
                     continue
                 }
-                if let change = CloudKeyValueStoreChange(userInfo: notification.userInfo) {
-                    continuation.yield(change)
-                }
+                continuation.yield(CloudKeyValueStoreChange(userInfo: notification.userInfo))
             }
             continuation.finish()
         }

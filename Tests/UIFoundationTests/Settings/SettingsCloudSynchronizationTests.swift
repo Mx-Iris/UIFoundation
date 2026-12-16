@@ -89,46 +89,46 @@ struct SettingsCloudSynchronizationTests {
         (NSUbiquitousKeyValueStoreQuotaViolationChange, .quotaViolation),
         (NSUbiquitousKeyValueStoreAccountChange, .accountChange),
     ])
-    func changeReadsReasonAndKeysFromUserInfo(rawReason: Int, expectedReason: CloudKeyValueStoreChange.Reason) throws {
-        let change = try #require(CloudKeyValueStoreChange(userInfo: [
+    func changeReadsReasonAndKeysFromUserInfo(rawReason: Int, expectedReason: CloudKeyValueStoreChange.Reason) {
+        let change = CloudKeyValueStoreChange(userInfo: [
             NSUbiquitousKeyValueStoreChangeReasonKey: NSNumber(value: rawReason),
             NSUbiquitousKeyValueStoreChangedKeysKey: ["Settings.appearance", "Settings.general"] as NSArray,
-        ]))
+        ])
 
         #expect(change.reason == expectedReason)
         #expect(change.changedKeys == ["Settings.appearance", "Settings.general"])
     }
 
     @Test
-    func changeWithoutChangedKeysHasNoKeys() throws {
-        let change = try #require(CloudKeyValueStoreChange(userInfo: [
+    func changeWithoutChangedKeysHasNoKeys() {
+        let change = CloudKeyValueStoreChange(userInfo: [
             NSUbiquitousKeyValueStoreChangeReasonKey: NSNumber(value: NSUbiquitousKeyValueStoreQuotaViolationChange),
-        ]))
+        ])
 
         #expect(change.reason == .quotaViolation)
         #expect(change.changedKeys.isEmpty)
     }
 
     @Test
-    func changeWithAnUnknownReasonIsDropped() {
+    func changeWithAnUnknownReasonIsDeliveredAsUnrecognized() {
         let change = CloudKeyValueStoreChange(userInfo: [
             NSUbiquitousKeyValueStoreChangeReasonKey: NSNumber(value: 99),
             NSUbiquitousKeyValueStoreChangedKeysKey: ["Settings.appearance"] as NSArray,
         ])
 
-        #expect(change == nil)
+        #expect(change == CloudKeyValueStoreChange(reason: .unrecognized(rawValue: 99), changedKeys: ["Settings.appearance"]))
     }
 
     @Test
-    func changeWithoutAReasonIsDropped() {
-        #expect(CloudKeyValueStoreChange(userInfo: nil) == nil)
+    func changeWithoutAReasonIsDeliveredAsUnrecognized() {
+        #expect(CloudKeyValueStoreChange(userInfo: nil) == CloudKeyValueStoreChange(reason: .unrecognized(rawValue: nil), changedKeys: []))
         #expect(CloudKeyValueStoreChange(userInfo: [
             NSUbiquitousKeyValueStoreChangedKeysKey: ["Settings.appearance"] as NSArray,
-        ]) == nil)
+        ]) == CloudKeyValueStoreChange(reason: .unrecognized(rawValue: nil), changedKeys: ["Settings.appearance"]))
     }
 
     @Test
-    func externalChangeStreamRelaysOnlyTheObservedObjectsNotifications() async throws {
+    func externalChangeStreamRelaysEveryChangeTheObservedObjectPosts() async throws {
         let notificationCenter = NotificationCenter()
         let observedObject = NSObject()
         let otherObject = NSObject()
@@ -153,9 +153,11 @@ struct SettingsCloudSynchronizationTests {
         var iterator = stream.makeAsyncIterator()
         let first = try #require(await iterator.next())
         let second = try #require(await iterator.next())
+        let third = try #require(await iterator.next())
 
-        #expect(first == CloudKeyValueStoreChange(reason: .serverChange, changedKeys: ["Settings.appearance"]))
-        #expect(second == CloudKeyValueStoreChange(reason: .accountChange, changedKeys: []))
+        #expect(first == CloudKeyValueStoreChange(reason: .unrecognized(rawValue: 99), changedKeys: ["Settings.unknownReason"]))
+        #expect(second == CloudKeyValueStoreChange(reason: .serverChange, changedKeys: ["Settings.appearance"]))
+        #expect(third == CloudKeyValueStoreChange(reason: .accountChange, changedKeys: []))
     }
 }
 
