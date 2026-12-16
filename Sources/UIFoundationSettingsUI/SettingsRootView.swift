@@ -302,11 +302,9 @@ private struct SettingsSidebarSearchContent: View {
         }
         // The system's own prompt ("Search") and its own localization.
         .searchable(text: $boundSession.query, placement: .sidebar)
-        // Return opens the first result, through the same selection a click writes.
+        // Return opens the first result.
         .onSubmit(of: .search) {
-            if let firstResult = searchIndex.results(for: searchSession.query).first {
-                searchSession.selectedResultID = firstResult.id
-            }
+            searchSession.openFirstResult(in: searchIndex, with: navigator)
         }
     }
 }

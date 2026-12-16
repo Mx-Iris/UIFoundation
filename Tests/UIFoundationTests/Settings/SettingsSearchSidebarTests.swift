@@ -117,6 +117,39 @@ struct SettingsSearchSidebarTests {
         #expect(fixture.session.revealRequest == nil)
     }
 
+    @Test("Return opens the first result every time, also when it is selected already")
+    func submittingTwiceOpensTheFirstResultTwice() async throws {
+        let fixture = await SidebarFixture.make(initialPageID: "general")
+        defer { fixture.close() }
+        let searchIndex = SettingsSearchIndex(pages: fixture.pages)
+        let expectedResults = searchIndex.results(for: "font")
+        try #require(expectedResults.first?.id == SidebarFixture.fontSizeResultID, "\"font\" no longer finds Font Size first")
+
+        fixture.session.query = "font"
+        await fixture.yield(until: { fixture.sidebarRowCount() == expectedResults.count })
+        try #require(fixture.sidebarRowCount() == expectedResults.count, "the results never replaced the pages")
+
+        // Return, ⌘[, Return: what the search field's submit action and the back button do.
+        fixture.session.openFirstResult(in: searchIndex, with: fixture.navigator)
+        await fixture.yield(until: { fixture.navigator.currentPageID == "editor" && fixture.session.revealRequest == nil })
+        try #require(fixture.navigator.currentPageID == "editor", "the first Return opened nothing")
+
+        #expect(fixture.navigator.goBack() == "general")
+        await fixture.yield(until: { fixture.window.title.contains("General") })
+
+        fixture.session.openFirstResult(in: searchIndex, with: fixture.navigator)
+        await fixture.yield(until: {
+            fixture.navigator.currentPageID == "editor" && fixture.recorder.fontSizeHighlightCount == 2
+        })
+
+        #expect(
+            fixture.navigator.currentPageID == "editor",
+            "the second Return left the window on \(String(describing: fixture.navigator.currentPageID))"
+        )
+        #expect(fixture.navigator.visitedPageIDs == ["general", "editor"], "history is \(fixture.navigator.visitedPageIDs)")
+        #expect(fixture.recorder.fontSizeHighlightCount == 2, "highlighted \(fixture.recorder.fontSizeHighlightCount) times")
+    }
+
     @Test("changing the query clears the result selection")
     func changingTheQueryClearsTheResultSelection() async throws {
         let fixture = await SidebarFixture.make(initialPageID: "general")

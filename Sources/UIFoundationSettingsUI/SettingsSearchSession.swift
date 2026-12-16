@@ -53,6 +53,12 @@ final class SettingsSearchSession {
         )
     }
 
+    /// What Return in the search field does: opens the first result for ``query``.
+    func openFirstResult(in searchIndex: SettingsSearchIndex, with navigator: SettingsNavigator) {
+        guard let firstResult = searchIndex.results(for: query).first else { return }
+        selectedResultID = firstResult.id
+    }
+
     /// Clears the request once revealed, so coming back to the page through history does not
     /// reveal it again. Ignores a request that has already been replaced.
     func markRevealed(_ request: SettingsSearchRevealRequest) {
