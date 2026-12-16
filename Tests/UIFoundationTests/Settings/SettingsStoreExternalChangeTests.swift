@@ -767,6 +767,48 @@ struct SettingsStoreExternalChangeTests {
         #expect(persisted?.general.isEnabled == true)
     }
 
+    @Test(
+        "a later load that decodes nothing keeps unsaved edits counted as changed here",
+        arguments: [true, false]
+    )
+    func laterFailedLoadKeepsUnsavedEdits(laterLoadFindsUndecodableBytes: Bool) async throws {
+        let storage = ControllableStorage(initialData: try encodedSettings(depth: 5, title: "stored"))
+        let store = SettingsStore(defaultValue: TabledSettings(), storage: storage, autoSaveDelay: shortAutoSaveDelay)
+        await store.load()
+
+        // An edit not yet saved, then a second load that decodes nothing —
+        // all synchronous, so no auto-save runs in between.
+        store.value.title = "local"
+        if laterLoadFindsUndecodableBytes {
+            storage.replaceStoredData(Data("not json".utf8))
+        } else {
+            storage.removeStoredData()
+        }
+        let loadWithoutSuspending: () -> SettingsStore<TabledSettings>.LoadOutcome = store.load
+        let outcome = loadWithoutSuspending()
+        switch (outcome, laterLoadFindsUndecodableBytes) {
+        case (.failed, true), (.noStoredData, false):
+            break
+        default:
+            Issue.record("unexpected outcome of the later load: \(outcome)")
+        }
+        #expect(store.isSavingSuspended == laterLoadFindsUndecodableBytes)
+        #expect(store.value.title == "local")
+
+        // Another process writes a readable file that changes another branch
+        // and still holds the title as last loaded.
+        storage.replaceStoredData(try encodedSettings(depth: 8, title: "stored"))
+        store.reloadAfterExternalChange()
+
+        #expect(store.value.title == "local", "the later load recorded the unsaved edit as already stored, and the merge replaced it")
+        #expect(store.value.general.depth == 8)
+        #expect(!store.isSavingSuspended)
+        #expect(await waitUntil { storage.saveCount >= 1 }, "the unsaved edit was never written")
+        let persisted = try storage.storedData.map { try JSONDecoder().decode(TabledSettings.self, from: $0) }
+        #expect(persisted?.title == "local", "the unsaved edit never reached storage")
+        #expect(persisted?.general.depth == 8)
+    }
+
     @Test("a model without a property table takes the external value whole")
     func modelWithoutTableAdoptsTheWholeValue() async throws {
         let storage = ControllableStorage(initialData: try encodedSettings(title: "stored"))
