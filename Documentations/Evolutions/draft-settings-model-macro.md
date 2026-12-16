@@ -289,10 +289,10 @@ extension SettingsModel {
 
 3. **宏实现与展开测试**（已完成） —— 第 7–10 行
    - 依赖：步骤 2
-   - 行为：`collectsStoredVarsInDeclarationOrder`；`includesPropertiesWithObservers`；`skipsLetStaticComputedIgnoredAndObservationIgnored`；`expandsMultipleBindingsInOneDeclaration`；`addsConformanceOnlyWhenMissing`；`rejectsNonClass`；`rejectsNonFinalClassWithFixIt`；`warnsWhenNothingIsPersisted`；`generatedMembersFollowTheClassAccessLevel`；`expandsTheSameOnEitherSideOfObservable`；`warnsAboutStoredVarsInsideIfConfig`；`skipsPropertiesExcludedFromCoding`
+   - 行为：`collectsStoredVarsInDeclarationOrder`；`includesPropertiesWithObservers`；`skipsLetStaticComputedIgnoredAndObservationIgnored`；`expandsMultipleBindingsInOneDeclaration`；`addsConformanceOnlyWhenMissing`；`rejectsNonClass`；`rejectsNonFinalClassWithFixIt`；`warnsWhenNothingIsPersisted`；`generatedMembersFollowTheClassAccessLevel`；`expandsTheSameOnEitherSideOfObservable`；`warnsAboutStoredVarsInsideIfConfig`；`skipsPropertiesExcludedFromCoding`；`namesABacktickedPropertyWithoutItsBackticks`
    - 验收：`swift test --traits Settings --filter SettingsModelMacroTests` 退出码 0（只有单元测试）
    - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'SettingsModelMacro' in scope`）；`#if` 警告的测试先在 MacBook 上失败（`Expected 2 diagnostics but received 0`）。
-     `remote-build --host macbook -- queued-build swift test --traits Settings --filter SettingsModelMacroTests …` → 退出码 0，`✔ Test run with 11 tests in 1 suite passed`。
+     `remote-build --host macbook -- queued-build swift test --traits Settings --filter Settings …`（自审两轮的修复之后重跑）→ 退出码 0，宏测试 `✔ Test run with 13 tests in 1 suite passed`。
 
 4. **贴宏的模型接上 store 的行为**（已完成） —— 第 12 行
    - 依赖：步骤 3
@@ -311,7 +311,7 @@ C1. **检查点：宏可以替代手写列表**（已完成） —— 依赖：�
    - 行为：`referenceTypeBranchIsReportedOnce`；`valueTypeBranchesAreNotReported`（用 internal 的检查函数断言被报告的属性名，不断言日志文本）
    - 验收：`swift test --traits Settings --filter SettingsStoreTests` 退出码 0（只有单元测试）
    - 证据：先写测试时本机 `--build-tests` 退出码 1（`has no member 'reportedReferenceTypeBranchNames'`）。
-     `remote-build --host macbook -- queued-build swift test --traits Settings --filter SettingsStoreTests …` → 退出码 0，`✔ Test run with 25 tests in 2 suites passed`。
+     `remote-build --host macbook -- queued-build swift test --traits Settings --filter SettingsStoreTests …` → 退出码 0，`✔ Test run with 25 tests in 2 suites passed`；记录改为逐条追加后，去掉守卫的反例让 `SettingsStoreTests.swift:529` 失败。
 
 6. **示例 App、使用指南、插件 skill**（已完成） —— 第 14–18 行
    - 依赖：步骤 4、5
@@ -323,11 +323,18 @@ C1. **检查点：宏可以替代手写列表**（已完成） —— 依赖：�
 C2. **检查点：全 trait 构建与整套设置测试**（已完成） —— 依赖：步骤 1–6
    - 验收：CLAUDE.md 里的全 trait `swift build` 退出码 0；`swift test --traits Settings --filter Settings` 退出码 0，并有汇总行（测试按项目约定放到 MacBook 上跑）
    - 证据：本机全 trait `queued-build swift build --traits AppKitPlus,…,WelcomePanel …` → 退出码 0，`Build complete!`。
-     `remote-build --host macbook -- queued-build swift test --traits Settings --filter Settings …` → 退出码 0：`✔ Test run with 103 tests in 15 suites passed`，宏测试 target `✔ Test run with 11 tests in 1 suite passed`。
+     `remote-build --host macbook -- queued-build swift test --traits Settings --filter Settings …` → 退出码 0：`✔ Test run with 103 tests in 15 suites passed`，宏测试 target `✔ Test run with 13 tests in 1 suite passed`（自审两轮的修复之后重跑）。
 
 ## 实测结果
 
-实现后填写。
+最终验证（自审第 2 轮的修复之后，2026-12-16）：本机全 trait `swift build` 退出码 0；MacBook（macOS 27.2，Xcode 27.2）上 `swift test --traits Settings --filter Settings` 退出码 0；示例 App 从名为 `UIFoundation` 的临时副本构建 `BUILD SUCCEEDED`。
+
+| 测试 target | 套件 | 测试数 | 结果 |
+|---|---|---|---|
+| `UIFoundationSettingsMacrosTests` | `SettingsModelMacroTests` | 13 | 全部通过 |
+| `UIFoundationTests`（`--filter Settings`） | 15 个，含新增的 `PersistedPropertyTests`、`SettingsModelMacroBehaviorTests` | 103 | 全部通过 |
+
+没做的验证：没有在下游 Xcode 工程里实测宏信任提示；没有把下游四个 App 迁移到宏（后续项）。
 
 ## 后续项
 
@@ -361,3 +368,4 @@ C2. **检查点：全 trait 构建与整套设置测试**（已完成） —— 
 | 2026-12-16 | 同步改 `AGENTS.md` 的 Settings 一行与依赖表 | 那一行写的正是本提案改掉的约定；改动地图初稿漏了它 |
 | 2026-12-16 | C1 用「临时提交 + revert」在 MacBook 上跑 | 验收要求改动不留在代码里，而 `remote-build` 只接受已提交的改动 |
 | 2026-12-16 | 实现者可以自己提交代码再跑测试 | 项目约定 `swift test` 放到 MacBook 上跑，`remote-build` 只接受已提交的改动；提案文件仍由主会话改 |
+| 2026-12-16 | 实现完成，待用户看过后收尾 | 6 个落地步骤与 C1、C2 完成；自审两轮，修 2 条一般、4 条建议，2 条建议登记为不修 |
