@@ -147,6 +147,11 @@ private func storedSettings(
     try JSONEncoder().encode(SynchronizedSettings(appearance: appearance, general: general, windowState: windowState))
 }
 
+/// What the storage's "disk" holds now, decoded.
+private func storedValue(of storage: SynchronizerTestStorage) throws -> SynchronizedSettings {
+    try JSONDecoder().decode(SynchronizedSettings.self, from: storage.load())
+}
+
 /// Bytes no build of `SynchronizedSettings` can decode.
 private let undecodableData = Data("{\"written by\": \"a later build\"}".utf8)
 
@@ -292,16 +297,22 @@ struct SettingsCloudSynchronizerTests {
         #expect(try JSONDecoder().decode(SynchronizedSettings.Appearance.self, from: uploaded) == localAppearance)
     }
 
-    @Test("at start, a branch whose iCloud value differs is never overwritten with the local one")
-    func differingCloudValueIsNotOverwrittenAtStart() async throws {
-        let cloudAppearance = try cloudEncoding(of: SynchronizedSettings.Appearance(theme: "from another device", fontSize: 20))
-        let keyValueStore = InMemoryCloudKeyValueStore(values: [appearanceKey: cloudAppearance])
-        let store = makeStore(storage: SynchronizerTestStorage(initialData: try storedSettings()), keyValueStore: keyValueStore)
+    @Test("at start, a branch whose iCloud value differs takes the iCloud value and writes it to the file, without uploading it back")
+    func startReconcileAdoptsADifferingCloudValue() async throws {
+        let cloudAppearance = SynchronizedSettings.Appearance(theme: "from another device", fontSize: 20)
+        let cloudData = try cloudEncoding(of: cloudAppearance)
+        let keyValueStore = InMemoryCloudKeyValueStore(values: [appearanceKey: cloudData])
+        let storage = SynchronizerTestStorage(initialData: try storedSettings(windowState: .init(width: 640)))
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore, autoSaveDelay: shortAutoSaveDelay)
 
         await store.load()
 
-        #expect(!keyValueStore.writtenKeys.contains(appearanceKey))
-        #expect(keyValueStore.values[appearanceKey] == cloudAppearance)
+        #expect(store.value.appearance == cloudAppearance, "the iCloud value was not adopted at start")
+        #expect(store.value.windowState.width == 640)
+        #expect(await waitUntil { storage.saveCount == 1 }, "the adopted value was never written to the file")
+        #expect(try storedValue(of: storage).appearance == cloudAppearance)
+        #expect(!keyValueStore.writtenKeys.contains(appearanceKey), "the local value was written over iCloud's")
+        #expect(keyValueStore.values[appearanceKey] == cloudData)
     }
 
     // MARK: - Uploading
@@ -402,6 +413,203 @@ struct SettingsCloudSynchronizerTests {
 
         #expect(keyValueStore.events.isEmpty)
         #expect(keyValueStore.streamCreationCount == 0)
+    }
+
+    // MARK: - Downloading
+
+    @Test("another device's change to a branch not changed here is adopted and written to the file")
+    func serverChangeAdoptsACleanBranchAndSavesItLocally() async throws {
+        let storage = SynchronizerTestStorage(initialData: try storedSettings(windowState: .init(width: 640)))
+        let keyValueStore = InMemoryCloudKeyValueStore()
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore, autoSaveDelay: shortAutoSaveDelay)
+        await store.load()
+
+        let remoteAppearance = SynchronizedSettings.Appearance(theme: "from another device", fontSize: 21)
+        keyValueStore.replaceValue(try cloudEncoding(of: remoteAppearance), forKey: appearanceKey)
+        // A key of no synchronized branch is ignored, even one under the prefix.
+        let unrelatedKey = "SynchronizedSettings.windowState"
+        keyValueStore.replaceValue(try cloudEncoding(of: SynchronizedSettings.WindowState(width: 1)), forKey: unrelatedKey)
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .serverChange, changedKeys: [appearanceKey, unrelatedKey]))
+
+        #expect(await waitUntil { store.value.appearance == remoteAppearance }, "another device's change was never adopted")
+        #expect(await waitUntil { storage.saveCount == 1 }, "the adopted value was never written to the file")
+        let stored = try storedValue(of: storage)
+        #expect(stored.appearance == remoteAppearance)
+        #expect(stored.windowState.width == 640)
+        #expect(store.value.windowState.width == 640, "a key of no synchronized branch was applied")
+    }
+
+    @Test("another device's change to a branch changed here and not yet written keeps the local value, which uploads once saved")
+    func serverChangeKeepsADirtyBranch() async throws {
+        let storage = SynchronizerTestStorage(initialData: try storedSettings())
+        let keyValueStore = InMemoryCloudKeyValueStore()
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore)
+        await store.load()
+
+        let localAppearance = SynchronizedSettings.Appearance(theme: "edited here", fontSize: 14)
+        store.value.appearance = localAppearance
+        let remoteGeneral = SynchronizedSettings.General(opensAtLogin: true)
+        keyValueStore.replaceValue(try cloudEncoding(of: SynchronizedSettings.Appearance(theme: "from another device", fontSize: 21)), forKey: appearanceKey)
+        keyValueStore.replaceValue(try cloudEncoding(of: remoteGeneral), forKey: generalKey)
+        keyValueStore.removeRecordedEvents()
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .serverChange, changedKeys: [appearanceKey, generalKey]))
+
+        // The clean branch in the same change shows that the change was handled.
+        #expect(await waitUntil { store.value.general == remoteGeneral }, "the change was never handled")
+        #expect(store.value.appearance == localAppearance, "an unsaved local edit was replaced")
+
+        try await store.save()
+        #expect(keyValueStore.events == [.set(key: appearanceKey, data: try cloudEncoding(of: localAppearance))])
+    }
+
+    @Test("an adopted value is not uploaded back once written to the file")
+    func adoptedValueIsNotUploadedBack() async throws {
+        let storage = SynchronizerTestStorage(initialData: try storedSettings())
+        let keyValueStore = InMemoryCloudKeyValueStore()
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore, autoSaveDelay: shortAutoSaveDelay)
+        await store.load()
+        keyValueStore.removeRecordedEvents()
+
+        let remoteGeneral = SynchronizedSettings.General(opensAtLogin: true)
+        keyValueStore.replaceValue(try cloudEncoding(of: remoteGeneral), forKey: generalKey)
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .serverChange, changedKeys: [generalKey]))
+
+        #expect(await waitUntil { storage.saveCount == 1 }, "the adopted value was never written to the file")
+        #expect(try storedValue(of: storage).general == remoteGeneral)
+        try await store.save()
+        #expect(keyValueStore.events.isEmpty, "the downloaded value was uploaded back")
+    }
+
+    @Test("a second change from another device before the first is saved is adopted too")
+    func secondServerChangeBeforeTheSaveIsAdopted() async throws {
+        let storage = SynchronizerTestStorage(initialData: try storedSettings())
+        let keyValueStore = InMemoryCloudKeyValueStore()
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore)
+        await store.load()
+
+        let firstAppearance = SynchronizedSettings.Appearance(theme: "first", fontSize: 15)
+        keyValueStore.replaceValue(try cloudEncoding(of: firstAppearance), forKey: appearanceKey)
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .serverChange, changedKeys: [appearanceKey]))
+        #expect(await waitUntil { store.value.appearance == firstAppearance })
+
+        // The first value is still unwritten: the store's auto-save delay is long.
+        let secondAppearance = SynchronizedSettings.Appearance(theme: "second", fontSize: 16)
+        keyValueStore.replaceValue(try cloudEncoding(of: secondAppearance), forKey: appearanceKey)
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .serverChange, changedKeys: [appearanceKey]))
+        #expect(await waitUntil { store.value.appearance == secondAppearance }, "a downloaded value awaiting its write was mistaken for a local edit")
+    }
+
+    @Test("a file change read back while an adopted value awaits its write does not upload the old value")
+    func externalFileChangeWhileAnAdoptionAwaitsItsWriteUploadsNothingStale() async throws {
+        let storage = SynchronizerTestStorage(initialData: try storedSettings())
+        let keyValueStore = InMemoryCloudKeyValueStore()
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore)
+        await store.load()
+
+        let remoteAppearance = SynchronizedSettings.Appearance(theme: "from another device", fontSize: 21)
+        let remoteData = try cloudEncoding(of: remoteAppearance)
+        keyValueStore.replaceValue(remoteData, forKey: appearanceKey)
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .serverChange, changedKeys: [appearanceKey]))
+        #expect(await waitUntil { store.value.appearance == remoteAppearance })
+        keyValueStore.removeRecordedEvents()
+
+        // Another process changes only the unsynchronized branch.
+        storage.replaceStoredData(try storedSettings(windowState: .init(width: 500)))
+        storage.reportExternalChange()
+        #expect(await waitUntil { store.value.windowState.width == 500 }, "the file change was never read back")
+
+        #expect(store.value.appearance == remoteAppearance)
+        #expect(!keyValueStore.writtenKeys.contains(appearanceKey), "the file's old value was uploaded over the one just downloaded")
+        #expect(keyValueStore.values[appearanceKey] == remoteData)
+    }
+
+    @Test("the first download from iCloud reconciles every branch it names")
+    func initialSyncReconcilesEveryBranch() async throws {
+        let storage = SynchronizerTestStorage(initialData: try storedSettings(windowState: .init(width: 640)))
+        let keyValueStore = InMemoryCloudKeyValueStore()
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore, autoSaveDelay: shortAutoSaveDelay)
+        await store.load()
+        keyValueStore.removeRecordedEvents()
+
+        let remoteAppearance = SynchronizedSettings.Appearance(theme: "downloaded", fontSize: 18)
+        let remoteGeneral = SynchronizedSettings.General(opensAtLogin: true)
+        keyValueStore.replaceValue(try cloudEncoding(of: remoteAppearance), forKey: appearanceKey)
+        keyValueStore.replaceValue(try cloudEncoding(of: remoteGeneral), forKey: generalKey)
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .initialSyncChange, changedKeys: [appearanceKey, generalKey]))
+
+        #expect(await waitUntil { store.value.appearance == remoteAppearance && store.value.general == remoteGeneral })
+        #expect(await waitUntil { storage.saveCount == 1 })
+        let stored = try storedValue(of: storage)
+        #expect(stored.appearance == remoteAppearance)
+        #expect(stored.general == remoteGeneral)
+        #expect(stored.windowState.width == 640)
+        #expect(keyValueStore.events.isEmpty, "the downloaded values were uploaded back")
+    }
+
+    @Test("an account change reconciles every branch: adopts what iCloud has, uploads what it lacks")
+    func accountChangeReconcilesAndUploadsMissingKeys() async throws {
+        try await expectFullReconcile(after: .accountChange)
+    }
+
+    @Test(
+        "a change for a reason not recognized, or for none, reconciles every branch as an account change does",
+        arguments: [
+            CloudKeyValueStoreChange.Reason.unrecognized(rawValue: 99),
+            .unrecognized(rawValue: nil),
+        ]
+    )
+    func unrecognizedReasonReconcilesEveryBranch(reason: CloudKeyValueStoreChange.Reason) async throws {
+        try await expectFullReconcile(after: reason)
+    }
+
+    /// Replaces iCloud's content — its own appearance, no general — and
+    /// posts a change for `reason` naming no key: the store must adopt the
+    /// one and upload the other.
+    private func expectFullReconcile(after reason: CloudKeyValueStoreChange.Reason) async throws {
+        let localGeneral = SynchronizedSettings.General(opensAtLogin: true)
+        let storage = SynchronizerTestStorage(initialData: try storedSettings(general: localGeneral))
+        let keyValueStore = InMemoryCloudKeyValueStore()
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore, autoSaveDelay: shortAutoSaveDelay)
+        await store.load()
+        #expect(Set(keyValueStore.writtenKeys) == [appearanceKey, generalKey])
+
+        // The new account's store: its own appearance, no general.
+        let accountAppearance = SynchronizedSettings.Appearance(theme: "the other account's", fontSize: 12)
+        keyValueStore.replaceValue(try cloudEncoding(of: accountAppearance), forKey: appearanceKey)
+        keyValueStore.replaceValue(nil, forKey: generalKey)
+        keyValueStore.removeRecordedEvents()
+        // No changed keys: the reconcile covers every branch regardless.
+        keyValueStore.post(CloudKeyValueStoreChange(reason: reason, changedKeys: []))
+
+        #expect(await waitUntil { store.value.appearance == accountAppearance }, "iCloud's value was not adopted")
+        #expect(keyValueStore.events == [.set(key: generalKey, data: try cloudEncoding(of: localGeneral))], "the key iCloud lacks was not uploaded, or something else was")
+        #expect(await waitUntil { storage.saveCount == 1 })
+        #expect(try storedValue(of: storage).appearance == accountAppearance)
+        #expect(store.value.general == localGeneral)
+    }
+
+    @Test("a change from another device while saving is suspended waits, and is reconciled once saving resumes")
+    func serverChangeWhileSavingIsSuspendedWaitsForResumption() async throws {
+        let storage = SynchronizerTestStorage(initialData: try storedSettings())
+        let keyValueStore = InMemoryCloudKeyValueStore()
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore, autoSaveDelay: shortAutoSaveDelay)
+        await store.load()
+
+        storage.replaceStoredData(undecodableData)
+        storage.reportExternalChange()
+        #expect(await waitUntil { store.isSavingSuspended }, "the undecodable file was never read back")
+
+        let remoteAppearance = SynchronizedSettings.Appearance(theme: "from another device", fontSize: 21)
+        keyValueStore.replaceValue(try cloudEncoding(of: remoteAppearance), forKey: appearanceKey)
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .serverChange, changedKeys: [appearanceKey]))
+        #expect(!(await waitUntil(timeLimit: .milliseconds(300)) { store.value.appearance == remoteAppearance }), "a value was adopted that could not be saved")
+        #expect(storage.saveCount == 0)
+
+        store.resumeSaving()
+
+        #expect(store.value.appearance == remoteAppearance, "resuming saving did not reconcile the change it held back")
+        #expect(await waitUntil { storage.saveCount == 1 })
+        #expect(try storedValue(of: storage).appearance == remoteAppearance)
     }
 
     // MARK: - Checks at construction
