@@ -320,21 +320,18 @@ private struct RevealTestPage: View {
 
     var body: some View {
         Form {
-            if let highlightRecorder {
-                Section("Probes") {
-                    HighlightProbe(itemID: "probe-a", recorder: highlightRecorder)
-                        .settingsSearchTarget("probe-a")
-                    HighlightProbe(itemID: "probe-b", recorder: highlightRecorder)
-                        .settingsSearchTarget("probe-b")
-                }
+            Section("Probes") {
+                HighlightProbe(itemID: "probe-a", recorder: highlightRecorder)
+                    .settingsSearchTarget("probe-a")
+                HighlightProbe(itemID: "probe-b", recorder: highlightRecorder)
+                    .settingsSearchTarget("probe-b")
             }
             ForEach(0 ..< 6) { sectionIndex in
                 Section("Section \(sectionIndex)") {
                     ForEach(0 ..< 8) { rowIndex in
                         let itemID = "row-\(sectionIndex)-\(rowIndex)"
                         Toggle("Row \(sectionIndex)-\(rowIndex)", isOn: .constant(false))
-                            .recordingFrame(of: itemID, into: frameRecorder)
-                            .recordingHighlight(of: itemID, into: highlightRecorder)
+                            .recording(of: itemID, frameInto: frameRecorder, highlightInto: highlightRecorder)
                             .settingsSearchTarget(itemID)
                     }
                     if sectionIndex == 4 {
@@ -353,7 +350,7 @@ private struct RevealTestChildRows: View {
 
     var body: some View {
         Toggle("Nested target", isOn: .constant(true))
-            .recordingFrame(of: "nested-target", into: frameRecorder)
+            .recording(of: "nested-target", frameInto: frameRecorder)
             .settingsSearchTarget("nested-target")
     }
 }
@@ -392,43 +389,46 @@ private final class HighlightRecorder {
 /// Reads the highlight the container puts into the page's environment.
 private struct HighlightProbe: View {
     let itemID: SettingsSearchItem.ID
-    let recorder: HighlightRecorder
+    let recorder: HighlightRecorder?
 
     var body: some View {
-        Text(itemID).recordingHighlight(of: itemID, into: recorder)
+        Text(itemID).recording(of: itemID, highlightInto: recorder)
     }
 }
 
-private struct HighlightRecordingModifier: ViewModifier {
+/// Records a row's frame and the highlight it sees.
+///
+/// Always applied, never through `if` / `else` or `AnyView`: a grouped `Form` finds the `.id` of
+/// a row it has not rendered only through statically typed views, so a row built from
+/// conditional or type-erased content cannot be scrolled to (measured on macOS 27.2, with a plain
+/// `.id` as much as with `settingsSearchTarget`).
+private struct RecordingModifier: ViewModifier {
     let itemID: SettingsSearchItem.ID
-    let recorder: HighlightRecorder
+    let frameRecorder: TargetFrameRecorder?
+    let highlightRecorder: HighlightRecorder?
 
     @Environment(\.settingsSearchHighlightedItemID) private var highlightedItemID
 
     func body(content: Content) -> some View {
-        content.onChange(of: highlightedItemID, initial: true) { _, newValue in
-            recorder.record(observerID: itemID, highlightedItemID: newValue)
-        }
+        content
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }, action: { frame in
+                if let frameRecorder, frameRecorder.trackedItemID == itemID {
+                    frameRecorder.frameInWindow = frame
+                }
+            })
+            .onChange(of: highlightedItemID, initial: true) { _, newValue in
+                highlightRecorder?.record(observerID: itemID, highlightedItemID: newValue)
+            }
     }
 }
 
 extension View {
-    @ViewBuilder
-    fileprivate func recordingFrame(of itemID: SettingsSearchItem.ID, into recorder: TargetFrameRecorder?) -> some View {
-        if let recorder, recorder.trackedItemID == itemID {
-            onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }, action: { recorder.frameInWindow = $0 })
-        } else {
-            self
-        }
-    }
-
-    @ViewBuilder
-    fileprivate func recordingHighlight(of itemID: SettingsSearchItem.ID, into recorder: HighlightRecorder?) -> some View {
-        if let recorder {
-            modifier(HighlightRecordingModifier(itemID: itemID, recorder: recorder))
-        } else {
-            self
-        }
+    fileprivate func recording(
+        of itemID: SettingsSearchItem.ID,
+        frameInto frameRecorder: TargetFrameRecorder? = nil,
+        highlightInto highlightRecorder: HighlightRecorder? = nil
+    ) -> some View {
+        modifier(RecordingModifier(itemID: itemID, frameRecorder: frameRecorder, highlightRecorder: highlightRecorder))
     }
 }
 
