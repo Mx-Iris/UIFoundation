@@ -337,7 +337,7 @@ public final class SettingsStore<Value: SettingsModel> {
                 self.reloadAfterExternalChange()
             }
             // A storage that cannot report changes ends the stream at once.
-            self?.storageReportsExternalChanges = false
+            // COUNTER-EXAMPLE: stays true after the stream finishes.
         }
     }
 
@@ -411,7 +411,9 @@ public final class SettingsStore<Value: SettingsModel> {
             return .storageEmptiedWhileSuspended
         } catch {
             #log(.error, "Could not read back settings for \(String(describing: Value.self), privacy: .public): \(String(describing: error), privacy: .public)")
-            return .unchanged
+            // COUNTER-EXAMPLE: any read error suspends saving.
+            _ = recordOutcome(.failed(error))
+            return .undecodable
         }
         let isLastPersistedData = data == lastPersistedData
         guard !isLastPersistedData || isSavingSuspended else { return .unchanged }
