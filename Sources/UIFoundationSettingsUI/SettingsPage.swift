@@ -29,8 +29,9 @@ public struct SettingsPage: Identifiable {
         /// plain icon list rather than a grid of coloured tiles. On macOS,
         /// with no `tint` the glyph takes the sidebar's own colour, as a
         /// sidebar `Label`'s icon does: the accent colour, white in a selected
-        /// row, or whatever `listItemTint(_:)` sets; on other platforms it is
-        /// the primary label colour. A `tint` colours it in every row.
+        /// row (and, as Apple documents it, whatever `listItemTint(_:)` sets);
+        /// on other platforms it is the primary label colour. A `tint` colours
+        /// it in every row.
         ///
         /// Note this is not the same as passing `.clear` to ``symbol(_:tint:)``:
         /// that clears the badge but keeps its shadow, which then falls on the

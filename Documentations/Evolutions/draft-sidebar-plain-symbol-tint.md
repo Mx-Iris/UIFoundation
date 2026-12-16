@@ -23,7 +23,7 @@ XCOrganizer、LookInside 的侧栏图标升级后从主标签色（深色外观�
   仍是强调色，叠在系统的强调色选中高亮上看不清。系统侧栏「平时强调色、选中变白」的效果，宿主怎么传参数都拿不到。
 - **有宿主要这个样子。** LyricsX 的设置窗口侧栏现在用 `.symbol` 的底色方块，用户看过后要求改成 Xcode 设置窗口那样的
   单色线条图标（强调色、选中变白）。
-- **硬设的白色本身也不是系统的默认。** 侧栏里的 `Label` 图标本来就会被系统着色，`.plainSymbol` 的「不传颜色」反而盖掉了它。
+- **硬设的主标签色本身也不是系统的默认。** 侧栏里的 `Label` 图标本来就会被系统着色，`.plainSymbol` 的「不传颜色」反而盖掉了它。
 
 ## 前期调研
 
@@ -37,8 +37,6 @@ XCOrganizer、LookInside 的侧栏图标升级后从主标签色（深色外观�
 - **谁在用 `.plainSymbol`**（检索本机各仓库）：XCOrganizer `XCOrganizer/Settings/SettingsWindow.swift` 4 处、LookInside
   `LookInside/Settings/SettingsPages.swift` 2 处，都不传 `tint`；LyricsX 只在工具栏样式的 6 个经典页用（走 `SettingsToolbarIcon`，不受影响）。
   RuntimeViewer、MachOKitUI、PrivateSymbols 不用。
-- **实现时量到的**（排在后面的测试窗口里）：系统自己的侧栏 `Label` 图标与新写法不传颜色的字形都画成暗灰（sRGB 约 0.1），旧写法是白色（约 0.9）；
-  非活动窗口里列表的 `listItemTint(.fixed(_:))` 不起作用。所以测试按「与不设样式的字形画得一样」来判断。
 - **推测**：传了 `tint` 时选中行仍不反色，这次不改（见非目标）。活动窗口里用强调色、选中变白，按文档成立，由用户在 LyricsX 里看。
 
 ## 提议方案
@@ -76,7 +74,7 @@ SettingsRootView (sidebar)
       SettingsPageIcon(icon, size:)
         .plainSymbol(name, tint: nil)
 -         Image(name).foregroundStyle(.primary)        overrides the sidebar's tint
-+         Image(name)                                  takes the sidebar's tint
++         Image(name)                                  takes the sidebar's tint (macOS; .primary elsewhere)
         .plainSymbol(name, tint: color)
           Image(name).foregroundStyle(color)           unchanged
         .symbol / .text / .image  -> badge             unchanged
@@ -125,7 +123,7 @@ public var body: some View {
 
 ### 源码兼容性（source compatibility）
 
-纯行为变化，没有接口增删：所有现有调用都照常编译。不传 `tint` 的 `.plainSymbol` 侧栏图标从主标签色变成侧栏着色。
+纯行为变化，没有接口增删：所有现有调用都照常编译。不传 `tint` 的 `.plainSymbol` 侧栏图标在 macOS 上从主标签色变成侧栏着色，其他平台不变。
 
 ### 下游影响
 
@@ -147,7 +145,13 @@ public var body: some View {
 
 ## 实测结果
 
-实现后填写。
+- 本机（macOS 27.2，Xcode 27.2）：`swift test --traits Settings --filter UIFoundationTests.Settings` → 退出码 0，88 个测试通过；
+  打开全部可选 trait 的 `swift build` → 退出码 0。
+- `SettingsPageIconSidebarTintTests` 在深浅两种外观下都通过；把 `SettingsPageIcon` 换回旧写法后，`plainSymbolWithoutTintTakesTheSidebarTint`
+  在两种外观下都失败。
+- 排在后面的测试窗口里量到：系统自己的侧栏 `Label` 图标与新写法不传颜色的字形都画成暗灰（深色外观下 sRGB 约 0.1），旧写法是白色（约 0.9）；
+  非活动窗口里列表的 `listItemTint(.fixed(_:))` 不起作用。所以测试按「与不设样式的字形画得一样」来判断。
+- 没做的：活动窗口里的强调色与选中变白没有自动化测试，由用户在 LyricsX 里看；iOS、Mac Catalyst、visionOS 的代码路径没有构建（行为与旧写法相同）。
 
 ## 决策日志
 
@@ -161,3 +165,4 @@ public var body: some View {
 | 2026-12-16 | 测试改为与「不设样式的字形」比较颜色分布，不找强调色 | 测试窗口不是活动窗口，系统侧栏把图标画成灰色、不理会 `listItemTint`；新写法与系统图标一致、旧写法是白色，测试在旧写法上失败。 |
 | 2026-12-16 | 改动只在 macOS 生效，其他平台照旧画主标签色 | 自审指出 iOS、visionOS 的页面列表也用这个图标；那里不是侧栏，改了无法验证。 |
 | 2026-12-16 | 测试在深浅两种外观下各跑，并要求图标行与空行不同；去掉非活动窗口里不可能失败的「列表绿色不出现」断言 | 自审第 1 轮：旧写法的主标签色在两种外观下分别是白与黑，只测一种证不了回归；比较颜色分布还要防列表没画出来时空跑通过。 |
+| 2026-12-16 | 实现完成，待用户看过后收尾 | 自审 2 轮，第 2 轮 clean；`0.55.0` 发版与合进 `main` 留待用户决定。 |

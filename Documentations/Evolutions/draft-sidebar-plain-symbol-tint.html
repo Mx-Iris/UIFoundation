@@ -163,7 +163,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 设置侧栏的单色图标交给系统侧栏着色</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-draft">Draft</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-16</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-16</dd></div>
@@ -197,8 +197,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="summary">
   <h2>摘要</h2>
-  <p><code>SettingsPage.Icon.plainSymbol(_:tint:)</code> 不传 <code>tint</code> 时，不再把图标涂成主标签色，而是交给系统侧栏着色：平时用 app 的强调色，选中那一行由系统画成白色——和 Xcode、Finder 的设置侧栏一样。传了 <code>tint</code> 的照旧用那个颜色。</p>
-  <p>用 <code>.plainSymbol</code> 的三个 app（LyricsX、XCOrganizer、LookInside）的侧栏图标会从白色线条变成强调色线条。</p>
+  <p>在 macOS 上，<code>SettingsPage.Icon.plainSymbol(_:tint:)</code> 不传 <code>tint</code> 时，不再把图标涂成主标签色，而是交给系统侧栏着色：平时用 app 的强调色，选中那一行由系统画成白色——和 Xcode、Finder 的设置侧栏一样。传了 <code>tint</code> 的照旧用那个颜色；其他平台照旧。</p>
+  <p>XCOrganizer、LookInside 的侧栏图标升级后从主标签色（深色外观下白、浅色下黑）变成强调色；LyricsX 要把侧栏改用 <code>plainSymbol:</code> 才会变。</p>
 </section>
 
 <section id="architecture">
@@ -217,7 +217,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
     <rect class="box-changed" x="390" y="44" width="305" height="80" rx="6"/><text x="400" y="62">.plainSymbol(name, tint: nil)</text>
     <text class="caption strike" x="400" y="82">Image(name).foregroundStyle(.primary)</text>
-    <text class="caption" x="400" y="98">Image(name) — takes the sidebar's tint</text>
+    <text class="caption" x="400" y="98">Image(name) — takes the sidebar's tint (macOS)</text>
     <text class="caption" x="400" y="114">accent colour; white when selected</text>
     <rect class="box-kept" x="390" y="140" width="305" height="54" rx="6"/><text x="400" y="160">.plainSymbol(name, tint: color)</text><text class="caption" x="400" y="178">Image(name).foregroundStyle(color)</text>
     <rect class="box-kept" x="390" y="210" width="305" height="54" rx="6"/><text x="400" y="230">.symbol / .text / .image</text><text class="caption" x="400" y="248">badge</text>
@@ -242,7 +242,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       SettingsPageIcon(icon, size:)
         .plainSymbol(name, tint: nil)
 -         Image(name).foregroundStyle(.primary)        overrides the sidebar's tint
-+         Image(name)                                  takes the sidebar's tint
++         Image(name)                                  takes the sidebar's tint (macOS; .primary elsewhere)
         .plainSymbol(name, tint: color)
           Image(name).foregroundStyle(color)           unchanged
         .symbol / .text / .image  -&gt; badge             unchanged
@@ -277,7 +277,7 @@ SettingsToolbarIcon (toolbar style)                      unchanged: template ima
 <section id="proposal">
   <h2>提议方案</h2>
   <ul>
-    <li><code>.plainSymbol(name, tint: nil)</code>：图标不设前景色，由所在的容器决定颜色。在设置侧栏里就是系统的侧栏着色：app 的强调色，选中行由系统画成白色；宿主若对侧栏用了 <code>listItemTint(_:)</code>，就用那个颜色。</li>
+    <li><code>.plainSymbol(name, tint: nil)</code>：在 macOS 上图标不设前景色，由所在的容器决定颜色。在设置侧栏里就是系统的侧栏着色：app 的强调色，选中行由系统画成白色；宿主若对侧栏用了 <code>listItemTint(_:)</code>，就用那个颜色。iOS、Mac Catalyst、visionOS 上页面列表不是侧栏，未加样式的图标会被怎样着色没有验证过，照旧画成主标签色。</li>
     <li><code>.plainSymbol(name, tint: someColor)</code>：照旧用那个颜色，选中行也不变。</li>
     <li>文档注释与使用指南改成新说法；<code>.symbol</code>、<code>.text</code>、<code>.image</code> 三种带底色方块的图标不变；工具栏样式不变。</li>
     <li>版本发 <code>0.55.0</code>：这是一处看得见的默认行为变化，按 0.x 的惯例升 minor。</li>
@@ -287,6 +287,7 @@ SettingsToolbarIcon (toolbar style)                      unchanged: template ima
     <li><strong>传了 <code>tint</code> 时选中行也反色</strong>：要改成 <code>listItemTint(.fixed(tint))</code> 之类的做法，这次没有宿主需要，也没有实测，不顺手改。</li>
     <li><strong>给 <code>.plainSymbol</code> 加新参数或新增一种图标</strong>：「不传颜色就交给系统」与 SwiftUI <code>listItemTint(nil)</code> 的意思一致，不需要新接口。</li>
     <li><strong>带底色方块的图标改着色规则</strong>：那是 System Settings 的样子，与本提案无关。</li>
+    <li><strong>iOS、Mac Catalyst、visionOS 上改默认颜色</strong>：那里的页面列表不是侧栏，改了没法在这次验证。</li>
   </ul>
 </section>
 
@@ -295,7 +296,7 @@ SettingsToolbarIcon (toolbar style)                      unchanged: template ima
   <ul>
     <li><strong>做不出系统侧栏的样子。</strong><code>SettingsPageIcon</code> 给 <code>.plainSymbol</code> 硬设了前景色：<code>.foregroundStyle(tint ?? .primary)</code>（<code>Sources/UIFoundationSettingsUI/SettingsPageIcon.swift:28</code>）。不传颜色是主标签色（深色外观下是白色）；传强调色则选中那一行仍是强调色，叠在系统的强调色选中高亮上看不清。系统侧栏「平时强调色、选中变白」的效果，宿主怎么传参数都拿不到。</li>
     <li><strong>有宿主要这个样子。</strong>LyricsX 的设置窗口侧栏现在用 <code>.symbol</code> 的底色方块，用户看过后要求改成 Xcode 设置窗口那样的单色线条图标（强调色、选中变白）。</li>
-    <li><strong>硬设的白色本身也不是系统的默认。</strong>侧栏里的 <code>Label</code> 图标本来就会被系统着色，<code>.plainSymbol</code> 的「不传颜色」反而盖掉了它。</li>
+    <li><strong>硬设的主标签色本身也不是系统的默认。</strong>侧栏里的 <code>Label</code> 图标本来就会被系统着色，<code>.plainSymbol</code> 的「不传颜色」反而盖掉了它。</li>
   </ul>
 </section>
 
@@ -315,13 +316,17 @@ SettingsToolbarIcon (toolbar style)                      unchanged: template ima
         <span class="token-keyword">if let</span> tint {
             glyph.foregroundStyle(tint)
         } <span class="token-keyword">else</span> {
+            <span class="token-keyword">#if</span> os(macOS)
             glyph            <span class="token-comment">// the sidebar tints a Label's icon: the accent colour, white when selected</span>
+            <span class="token-keyword">#else</span>
+            glyph.foregroundStyle(.primary)
+            <span class="token-keyword">#endif</span>
         }
     <span class="token-keyword">case</span> .symbol, .text, .image:
         badge
     }
 }</code></pre>
-      <p>测试的做法：把 <code>List { Label { Text("General") } icon: { SettingsPageIcon(.plainSymbol("square.fill")) } }.listStyle(.sidebar)</code> 放进一个不显示的窗口里的 <code>NSHostingView</code>，对列表设 <code>listItemTint(.fixed(.green))</code>，渲染成位图后取图标中心的像素：不传 <code>tint</code> 时是绿色，传 <code>.red</code> 时是红色。<code>listItemTint(.fixed(_:))</code> 让结果不依赖这台机器的强调色设置。</p>
+      <p>测试的做法：把一行 <code>List { Label { Text("General") } icon: { … } }.listStyle(.sidebar)</code> 放进排在最后面的窗口里的 <code>NSHostingView</code>，<code>cacheDisplay</code> 成位图后统计各颜色的像素数。窗口不是活动窗口，系统侧栏把图标都画成灰色、不论 <code>listItemTint</code> 设了什么，所以不传 <code>tint</code> 的那条不找某个颜色，而是与同一侧栏里「同一字形、不设任何样式」的一行比较：两行的颜色分布完全相同，就说明图标没有自己的颜色、着色归侧栏；旧写法的白色（浅色外观下黑色）字形会让两行不同；再要求这一行与「没有图标」的一行不同，免得列表没画出来时空跑通过。深浅两种外观各跑一遍。传了红色的那条与带底色方块的那条找红色像素。</p>
     </div>
   </details>
 </section>
@@ -339,7 +344,7 @@ SettingsToolbarIcon (toolbar style)                      unchanged: template ima
       </ul>
       <div class="callout callout-note">
         <p class="callout-title">推测</p>
-        <p>传了 <code>tint</code> 时选中行仍不反色，这次不改（见非目标）。系统给 <code>Label</code> 图标位置里的自定义视图着色、选中变白，按文档成立，没有做小实验，由验收时在 LyricsX 里看。</p>
+        <p>传了 <code>tint</code> 时选中行仍不反色，这次不改（见非目标）。活动窗口里用强调色、选中变白，按文档成立，由用户在 LyricsX 里看。</p>
       </div>
     </div>
   </details>
@@ -348,12 +353,12 @@ SettingsToolbarIcon (toolbar style)                      unchanged: template ima
 <section id="impact">
   <h2>影响</h2>
   <h3>源码兼容性（source compatibility）</h3>
-  <p>纯行为变化，没有接口增删：所有现有调用都照常编译。不传 <code>tint</code> 的 <code>.plainSymbol</code> 侧栏图标从主标签色变成侧栏着色。</p>
+  <p>纯行为变化，没有接口增删：所有现有调用都照常编译。不传 <code>tint</code> 的 <code>.plainSymbol</code> 侧栏图标在 macOS 上从主标签色变成侧栏着色，其他平台不变。</p>
   <h3>下游影响</h3>
   <ul>
-    <li>本仓库：只有 <code>UIFoundationSettingsUI</code>。</li>
+    <li>本仓库：只有 <code>UIFoundationSettingsUI</code>，而且只有 macOS。</li>
     <li><strong>LyricsX</strong>：会把侧栏样式的 10 个页从 <code>symbol:</code> 改成 <code>plainSymbol:</code>（它的提案 0006 里改），工具栏样式的 6 个经典页不受影响。</li>
-    <li><strong>XCOrganizer</strong>（4 页）、<strong>LookInside</strong>（2 页）：不改代码，升级后侧栏图标变成强调色、选中变白。</li>
+    <li><strong>XCOrganizer</strong>（4 页）、<strong>LookInside</strong>（2 页）：不改代码，升级后侧栏图标从主标签色变成强调色、选中变白。</li>
     <li>RuntimeViewer、MachOKitUI、PrivateSymbols：不用 <code>.plainSymbol</code>，不受影响。</li>
   </ul>
   <h3>文档与示例</h3>
@@ -366,7 +371,7 @@ SettingsToolbarIcon (toolbar style)                      unchanged: template ima
 <section id="steps">
   <h2>落地步骤</h2>
   <ol>
-    <li><strong>不传颜色的单色图标交给侧栏着色，文档与测试同批</strong> —— 改动地图全部各行
+    <li><strong>不传颜色的单色图标交给侧栏着色，文档与测试同批</strong>（完成） —— 改动地图全部各行
       <ul>
         <li>行为：<code>plainSymbolWithoutTintTakesTheSidebarTint</code>；<code>plainSymbolWithTintKeepsItsColour</code>；<code>badgeIconsAreUnchanged</code></li>
       </ul>
@@ -376,13 +381,18 @@ SettingsToolbarIcon (toolbar style)                      unchanged: template ima
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <ul>
+    <li>本机（macOS 27.2，Xcode 27.2）：<code>swift test --traits Settings --filter UIFoundationTests.Settings</code> → 退出码 0，88 个测试通过；打开全部可选 trait 的 <code>swift build</code> → 退出码 0。</li>
+    <li><code>SettingsPageIconSidebarTintTests</code> 在深浅两种外观下都通过；把 <code>SettingsPageIcon</code> 换回旧写法后，<code>plainSymbolWithoutTintTakesTheSidebarTint</code> 在两种外观下都失败。</li>
+    <li>排在后面的测试窗口里量到：系统自己的侧栏 <code>Label</code> 图标与新写法不传颜色的字形都画成暗灰（深色外观下 sRGB 约 0.1），旧写法是白色（约 0.9）；非活动窗口里列表的 <code>listItemTint(.fixed(_:))</code> 不起作用。所以测试按「与不设样式的字形画得一样」来判断。</li>
+    <li>没做的：活动窗口里的强调色与选中变白没有自动化测试，由用户在 LyricsX 里看；iOS、Mac Catalyst、visionOS 的代码路径没有构建（行为与旧写法相同）。</li>
+  </ul>
 </section>
 
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>4 条，最近一条：功能分支从已推送的 <code>main</code> 切出，<code>0.55.0</code> 打在功能分支上</summary>
+    <summary>9 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -392,6 +402,11 @@ SettingsToolbarIcon (toolbar style)                      unchanged: template ima
           <tr><td class="numeric">2026-12-16</td><td>改 <code>.plainSymbol</code> 不传颜色时的默认，不新增接口</td><td>用户决定：与 SwiftUI <code>listItemTint(nil)</code> 的意思一致；代价是 XCOrganizer 与 LookInside 的侧栏图标也一起变色。否掉了「另加一种图标写法、只给 LyricsX 用」。</td></tr>
           <tr><td class="numeric">2026-12-16</td><td>可选工序：都没用（带验收、独立方案对比、做小实验）</td><td>改动只有一个视图分支加测试与文档；界面效果由用户在 LyricsX 里看。</td></tr>
           <tr><td class="numeric">2026-12-16</td><td>功能分支从已推送的 <code>main</code>（<code>ff88e7a</code>）切出，<code>0.55.0</code> 打在功能分支上</td><td>本机 <code>main</code> 上有另一会话等验收、未推送的本地合并，从它切出或在它上面发版会把那批改动一起发出去。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>用户批准，开始实现</td><td>在当前会话里做，不带验收。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>测试改为与「不设样式的字形」比较颜色分布，不找强调色</td><td>测试窗口不是活动窗口，系统侧栏把图标画成灰色、不理会 <code>listItemTint</code>；新写法与系统图标一致、旧写法是白色，测试在旧写法上失败。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>改动只在 macOS 生效，其他平台照旧画主标签色</td><td>自审指出 iOS、visionOS 的页面列表也用这个图标；那里不是侧栏，改了无法验证。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>测试在深浅两种外观下各跑，并要求图标行与空行不同；去掉非活动窗口里不可能失败的「列表绿色不出现」断言</td><td>自审第 1 轮：旧写法的主标签色在两种外观下分别是白与黑，只测一种证不了回归；比较颜色分布还要防列表没画出来时空跑通过。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>实现完成，待用户看过后收尾</td><td>自审 2 轮，第 2 轮 clean；<code>0.55.0</code> 发版与合进 <code>main</code> 留待用户决定。</td></tr>
         </tbody>
       </table>
       </div>
