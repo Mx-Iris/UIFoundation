@@ -163,17 +163,17 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 设置分支经 iCloud 键值存储在设备间同步</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-16</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-16</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>所属愿景</dt><dd>无</dd></div>
-    <div><dt>实现分支 / PR</dt><dd>待定</dd></div>
+    <div><dt>实现分支 / PR</dt><dd><code>feature/settings-icloud-sync</code>（叠在 <code>feature/settings-external-change-reload</code> 上）</dd></div>
     <div><dt>原文</dt><dd><code>draft-settings-icloud-sync.md</code></dd></div>
   </dl>
   <p><strong>关联提案</strong>：<a href="draft-settings-model-macro.md">draft 用宏生成设置模型的持久化观察</a>（属性表与宏，本提案在其上加同步标记）、<a href="draft-settings-external-change-reload.md">draft 设置文件被外部改动时自动回读</a>（基准与逐分支合并，本提案复用）、<a href="0042-settings-store-on-all-platforms.md">0042 设置存储覆盖全部平台</a></p>
-  <p><strong>配套文档</strong>：待定 —— 落地时登记实现说明 / 使用指南的链接</p>
+  <p><strong>配套文档</strong>：使用指南 <a href="../SettingsWindow.md"><code>SettingsWindow.md</code></a> 的「iCloud synchronization」一节</p>
 </header>
 
 <nav class="toc" aria-label="目录">
@@ -217,7 +217,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><i class="swatch swatch-kept"></i>不变</li>
   </ul>
   <div class="figure">
-  <svg viewBox="0 0 1000 520" role="img" aria-label="What changes">
+  <svg viewBox="0 0 1000 560" role="img" aria-label="What changes">
     <rect class="box-changed" x="20" y="16" width="470" height="124" rx="8"/><text class="group-label" x="32" y="38">@SettingsModel macro</text>
     <rect class="box-kept" x="34" y="50" width="442" height="30" rx="5"/><text x="44" y="70">reads  @PersistenceIgnored</text>
     <rect class="box-added" x="34" y="86" width="442" height="42" rx="5"/><text x="44" y="103">reads  @CloudSynchronized</text><text class="caption" x="44" y="119">→ PersistedProperty(…, isCloudSynchronized: true)</text>
@@ -231,24 +231,25 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <rect class="box-changed" x="34" y="334" width="442" height="44" rx="5"/><text x="44" y="352">init(defaultValue:storage:autoSaveDelay:</text><text class="caption" x="44" y="369">+ cloudSynchronization: SettingsCloudSynchronization = .disabled)</text>
     <rect class="box-added" x="34" y="384" width="442" height="40" rx="5"/><text x="44" y="408">cloudSynchronizer: SettingsCloudSynchronizer&lt;Value&gt;?</text>
 
-    <rect class="box-added" x="540" y="16" width="440" height="246" rx="8"/><text class="group-label" x="552" y="38">SettingsCloudSynchronizer&lt;Value&gt;</text><text class="caption" x="900" y="38">@MainActor</text>
-    <rect class="box-added" x="554" y="52" width="412" height="44" rx="5"/><text x="564" y="70">keys</text><text class="caption" x="564" y="87">[propertyName: "&lt;prefix&gt;&lt;propertyName&gt;"]</text>
-    <rect class="box-added" x="554" y="102" width="412" height="44" rx="5"/><text x="564" y="120">lastExchanged: [propertyName: Data]</text><text class="caption" x="564" y="137">last uploaded or downloaded</text>
-    <rect class="box-added" x="554" y="152" width="412" height="44" rx="5"/><text x="564" y="170">unreadableKeys: Set&lt;String&gt;</text><text class="caption" x="564" y="187">never uploaded this run</text>
-    <rect class="box-added" x="554" y="202" width="412" height="44" rx="5"/><text x="564" y="228">keyValueStore: any CloudKeyValueStore</text>
+    <rect class="box-added" x="540" y="16" width="440" height="296" rx="8"/><text class="group-label" x="552" y="38">SettingsCloudSynchronizer&lt;Value&gt;</text><text class="caption" x="900" y="38">@MainActor</text>
+    <rect class="box-added" x="554" y="52" width="412" height="44" rx="5"/><text x="564" y="70">synchronizedBranches: [SynchronizedBranch]</text><text class="caption" x="564" y="87">property + key "&lt;prefix&gt;&lt;propertyName&gt;"</text>
+    <rect class="box-added" x="554" y="102" width="412" height="44" rx="5"/><text x="564" y="120">lastSynchronizedEncodings: [propertyName: Data]</text><text class="caption" x="564" y="137">last uploaded or downloaded</text>
+    <rect class="box-added" x="554" y="152" width="412" height="44" rx="5"/><text x="564" y="178">adoptedEncodingsAwaitingWrite: [propertyName: Data]</text>
+    <rect class="box-added" x="554" y="202" width="412" height="44" rx="5"/><text x="564" y="220">unreadableBranchNames: Set&lt;String&gt;</text><text class="caption" x="564" y="237">not uploaded until a decodable cloud value is seen</text>
+    <rect class="box-added" x="554" y="252" width="412" height="44" rx="5"/><text x="564" y="278">keyValueStore: any CloudKeyValueStore</text>
 
-    <rect class="box-added" x="540" y="292" width="440" height="128" rx="8"/><text class="group-label" x="552" y="314">CloudKeyValueStore</text><text class="caption" x="700" y="314">internal protocol</text>
-    <rect class="box-added" x="554" y="326" width="412" height="40" rx="5"/><text x="564" y="343">NSUbiquitousKeyValueStore</text><text class="caption" x="564" y="358">production</text>
-    <rect class="box-added" x="554" y="372" width="412" height="40" rx="5"/><text x="564" y="389">InMemoryCloudKeyValueStore</text><text class="caption" x="564" y="404">tests</text>
-    <path class="arrow" d="M 760 246 L 760 292"/>
+    <rect class="box-added" x="540" y="340" width="440" height="128" rx="8"/><text class="group-label" x="552" y="362">CloudKeyValueStore</text><text class="caption" x="700" y="362">internal protocol</text>
+    <rect class="box-added" x="554" y="374" width="412" height="40" rx="5"/><text x="564" y="391">NSUbiquitousKeyValueStore</text><text class="caption" x="564" y="406">production</text>
+    <rect class="box-added" x="554" y="420" width="412" height="40" rx="5"/><text x="564" y="437">InMemoryCloudKeyValueStore</text><text class="caption" x="564" y="452">tests</text>
+    <path class="arrow" d="M 760 296 L 760 340"/>
 
-    <rect class="box-added" x="540" y="448" width="440" height="52" rx="8"/><text x="552" y="470">SettingsCloudSynchronization</text><text class="caption" x="552" y="488">.disabled | .keyValueStore(_:keyPrefix:)</text>
+    <rect class="box-added" x="540" y="492" width="440" height="52" rx="8"/><text x="552" y="514">SettingsCloudSynchronization</text><text class="caption" x="552" y="532">.disabled | .keyValueStore(_:keyPrefix:)</text>
 
-    <path class="arrow" d="M 490 316 L 515 316 L 515 140 L 540 140"/>
-    <path class="arrow" d="M 490 420 L 515 420 L 515 474 L 540 474"/>
+    <path class="arrow" d="M 476 404 L 508 404 L 508 160 L 540 160"/>
+    <path class="arrow" d="M 476 356 L 524 356 L 524 518 L 540 518"/>
   </svg>
   </div>
-  <p class="figure-caption">宏多读一个标记并写进属性表；<code>SettingsStore</code> 构造器多一个参数、持有同步器；同步器经 internal 协议 <code>CloudKeyValueStore</code> 访问键值存储，生产用 <code>NSUbiquitousKeyValueStore</code>，测试用内存替身。</p>
+  <p class="figure-caption">宏多读一个标记并写进属性表；<code>SettingsStore</code> 构造器多一个参数、持有同步器；同步器记着各分支的键、上次交换的编码、等待写盘的采纳值和读不懂的分支，经 internal 协议 <code>CloudKeyValueStore</code> 访问键值存储，生产用 <code>NSUbiquitousKeyValueStore</code>，测试用内存替身。</p>
 
   <h3>数据流</h3>
   <ul class="legend">
@@ -256,42 +257,52 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><i class="swatch swatch-kept"></i>不变</li>
   </ul>
   <div class="figure">
-  <svg viewBox="0 0 1000 690" role="img" aria-label="Synchronization data flow">
-    <rect class="group" x="10" y="10" width="980" height="250" rx="10"/><text class="group-label" x="22" y="30">launch</text>
-    <rect class="box-kept" x="30" y="46" width="300" height="50" rx="6"/><text x="42" y="67">SettingsStore.load()</text><text class="caption" x="42" y="84">─▶ .loaded / .noStoredData</text>
-    <rect class="box-added" x="30" y="130" width="300" height="44" rx="6"/><text x="42" y="157">synchronizer.start()</text>
-    <path class="arrow" d="M 180 96 L 180 130"/>
+  <svg viewBox="0 0 1000 890" role="img" aria-label="Synchronization data flow">
+    <rect class="group" x="10" y="10" width="980" height="296" rx="10"/><text class="group-label" x="22" y="30">launch</text>
+    <rect class="box-kept" x="30" y="46" width="300" height="66" rx="6"/><text x="42" y="67">SettingsStore.load()</text><text class="caption" x="42" y="84">─▶ .loaded / .noStoredData</text><text class="caption" x="42" y="101">(not while saving is suspended)</text>
+    <rect class="box-added" x="30" y="146" width="300" height="44" rx="6"/><text x="42" y="173">synchronizer.start(store:)</text>
+    <path class="arrow" d="M 180 112 L 180 146"/>
     <rect class="box-added" x="390" y="46" width="590" height="34" rx="6"/><text x="402" y="68">observe didChangeExternallyNotification</text>
     <rect class="box-added" x="390" y="88" width="590" height="34" rx="6"/><text x="402" y="110">keyValueStore.synchronize()</text>
-    <rect class="box-added" x="390" y="130" width="590" height="116" rx="6"/><text x="402" y="150">reconcileAll()</text>
-    <text class="caption" x="414" y="170">for each synchronized branch:</text>
-    <text class="caption" x="428" y="190">cloud missing        → upload local</text>
-    <text class="caption" x="428" y="208">cloud == local       → nothing</text>
-    <text class="caption" x="428" y="226">cloud != local       → adopt cloud (unless locally dirty) → auto-save to file</text>
-    <path class="arrow" d="M 330 152 L 360 152 L 360 63 L 390 63"/>
+    <rect class="box-added" x="390" y="130" width="590" height="162" rx="6"/><text x="402" y="150">reconcileEveryBranch()</text>
+    <text class="caption" x="414" y="172">for each synchronized branch:</text>
+    <text class="caption" x="428" y="192">cloud has a value → adoptCloudValue(_:for:)   (same rules as a ServerChange key)</text>
+    <text class="caption" x="428" y="212">cloud missing     → baseline came from storage and memory == settled ?</text>
+    <text class="caption" x="560" y="232">yes → upload the settled value</text>
+    <text class="caption" x="560" y="252">no  → record defaults as synchronized /</text>
+    <text class="caption" x="588" y="270">wait for its own write</text>
+    <path class="arrow" d="M 330 168 L 360 168 L 360 63 L 390 63"/>
     <path class="arrow" d="M 360 105 L 390 105"/>
-    <path class="arrow" d="M 360 152 L 390 152"/>
+    <path class="arrow" d="M 360 168 L 390 168"/>
 
-    <rect class="group" x="10" y="276" width="980" height="130" rx="10"/><text class="group-label" x="22" y="296">local edit</text>
-    <rect class="box-kept" x="30" y="316" width="250" height="44" rx="6"/><text x="42" y="342">appearance.usesLargeText = true</text>
-    <rect class="box-kept" x="305" y="316" width="245" height="44" rx="6"/><text x="317" y="342">auto-save writes Settings.json</text>
-    <rect class="box-added" x="575" y="310" width="405" height="80" rx="6"/><text x="587" y="330">synchronizer.branchesDidSettle()</text><text class="caption" x="587" y="352">encoded != lastExchanged ?</text><text class="caption" x="587" y="370">→ keyValueStore.set(data, forKey: "Settings.appearance")</text>
-    <path class="arrow" d="M 280 338 L 305 338"/>
-    <path class="arrow" d="M 550 338 L 575 338"/>
+    <rect class="group" x="10" y="322" width="980" height="130" rx="10"/><text class="group-label" x="22" y="342">local edit</text>
+    <rect class="box-kept" x="30" y="362" width="254" height="44" rx="6"/><text x="40" y="388">appearance.usesLargeText = true</text>
+    <rect class="box-kept" x="302" y="362" width="246" height="44" rx="6"/><text x="312" y="388">auto-save writes Settings.json</text>
+    <rect class="box-added" x="566" y="356" width="414" height="80" rx="6"/><text x="578" y="376">synchronizer.branchesDidSettle()</text><text class="caption" x="578" y="398">settled == memory and settled != lastSynchronizedEncodings ?</text><text class="caption" x="578" y="416">→ keyValueStore.set(data, forKey: "Settings.appearance")</text>
+    <path class="arrow" d="M 284 384 L 302 384"/>
+    <path class="arrow" d="M 548 384 L 566 384"/>
 
-    <rect class="group" x="10" y="422" width="980" height="256" rx="10"/><text class="group-label" x="22" y="442">other device</text>
-    <rect class="box-kept" x="30" y="460" width="330" height="50" rx="6"/><text x="42" y="481">didChangeExternallyNotification</text><text class="caption" x="42" y="498">ServerChange, changed keys</text>
-    <rect class="box-added" x="30" y="560" width="330" height="50" rx="6"/><text x="42" y="581">synchronizer.handle(changedKeys:)</text><text class="caption" x="42" y="598">main actor</text>
-    <path class="arrow" d="M 195 510 L 195 560"/>
-    <rect class="box-added" x="420" y="460" width="560" height="50" rx="6"/><text x="432" y="481">decode fails</text><text class="caption" x="432" y="498">→ skip, mark unreadable, log</text>
-    <rect class="box-added" x="420" y="524" width="560" height="50" rx="6"/><text x="432" y="545">locally dirty</text><text class="caption" x="432" y="562">→ keep local (uploads after its save)</text>
-    <rect class="box-added" x="420" y="588" width="560" height="66" rx="6"/><text x="432" y="609">else</text><text class="caption" x="432" y="626">→ copy into value → auto-save to file;</text><text class="caption" x="432" y="642">lastExchanged = cloud data</text>
-    <path class="arrow" d="M 360 585 L 390 585 L 390 485 L 420 485"/>
-    <path class="arrow" d="M 390 549 L 420 549"/>
-    <path class="arrow" d="M 390 585 L 390 621 L 420 621"/>
+    <rect class="group" x="10" y="468" width="980" height="410" rx="10"/><text class="group-label" x="22" y="488">other device</text>
+    <rect class="box-kept" x="30" y="506" width="330" height="44" rx="6"/><text x="42" y="533">didChangeExternallyNotification</text>
+    <rect class="box-added" x="30" y="600" width="330" height="50" rx="6"/><text x="42" y="621">synchronizer.handleExternalChange(_:)</text><text class="caption" x="42" y="638">main actor</text>
+    <path class="arrow" d="M 195 550 L 195 600"/>
+
+    <rect class="box-added" x="420" y="500" width="560" height="214" rx="8"/><text x="432" y="520">ServerChange (changed keys)</text><text class="caption" x="432" y="537">→ adoptCloudValue(_:for:) per key</text>
+    <rect class="box-added" x="434" y="548" width="532" height="44" rx="5"/><text x="444" y="566">decode fails</text><text class="caption" x="444" y="583">→ skip, mark unreadable, log</text>
+    <rect class="box-added" x="434" y="598" width="532" height="44" rx="5"/><text x="444" y="616">locally dirty</text><text class="caption" x="444" y="633">→ keep local (uploads after its save); record the cloud value</text>
+    <rect class="box-added" x="434" y="648" width="532" height="58" rx="5"/><text x="444" y="666">else</text><text class="caption" x="444" y="683">→ copy into value → auto-save to file;</text><text class="caption" x="444" y="699">lastSynchronizedEncodings = re-encoded adoption</text>
+
+    <rect class="box-added" x="420" y="726" width="560" height="44" rx="6"/><text x="432" y="744">InitialSyncChange / AccountChange / unrecognized</text><text class="caption" x="432" y="761">→ reconcileEveryBranch()</text>
+    <rect class="box-added" x="420" y="776" width="560" height="44" rx="6"/><text x="432" y="794">QuotaViolationChange</text><text class="caption" x="432" y="811">→ fault log</text>
+    <rect class="box-added" x="420" y="826" width="560" height="44" rx="6"/><text x="432" y="844">saving suspended</text><text class="caption" x="432" y="861">→ defer; reconcile when saving resumes</text>
+
+    <path class="arrow" d="M 360 625 L 390 625 L 390 520 L 420 520"/>
+    <path class="arrow" d="M 390 625 L 390 748 L 420 748"/>
+    <path class="arrow" d="M 390 748 L 390 798 L 420 798"/>
+    <path class="arrow" d="M 390 798 L 390 848 L 420 848"/>
   </svg>
   </div>
-  <p class="figure-caption">三条路径：启动时在本机载入之后开始同步并全量对账；本机改动写盘后上传有变化的同步分支；别的设备的改动在主线程上逐键处理。</p>
+  <p class="figure-caption">三条路径：启动时在本机载入之后开始同步并全量对账，云端缺键时只在基准来自磁盘、内存等于已写盘的值时上传；本机改动写盘后，只上传已写盘、且与上次交换不同的同步分支；别的设备的改动在主线程上按变更原因分流，保存暂停时先搁置、恢复后全量对账。</p>
 </section>
 
 <section id="interface">
@@ -307,6 +318,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <tbody>
       <tr><td><code>Sources/UIFoundationSettings/SettingsModelMacros.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>@CloudSynchronized</code> 宏声明</td><td>同步标记</td><td class="numeric">1</td></tr>
       <tr><td><code>Sources/UIFoundationSettingsMacros/CloudSynchronizedMacro.swift</code> · <code>CloudSynchronizedMacro</code></td><td><span class="tag tag-added">新增</span></td><td>展开为空的 peer 宏</td><td>标记</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsMacros/UIFoundationSettingsMacrosPlugin.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>注册 <code>CloudSynchronizedMacro</code></td><td>不注册就用不了</td><td class="numeric">1</td></tr>
       <tr><td><code>Sources/UIFoundationSettingsMacros/SettingsModelMacro.swift</code> · <code>SettingsModelMacro</code></td><td><span class="tag tag-changed">修改</span></td><td>读到 <code>@CloudSynchronized</code> 时给表项加 <code>isCloudSynchronized: true</code>；与 <code>@PersistenceIgnored</code> 同时出现时报错</td><td>把标记传到属性表</td><td class="numeric">1</td></tr>
       <tr><td><code>Sources/UIFoundationSettingsMacros/SettingsModelDiagnostic.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增「同时标了 ignored 与 synchronized」的错误</td><td>诊断</td><td class="numeric">1</td></tr>
       <tr><td><code>Sources/UIFoundationSettings/PersistedProperty.swift</code> · <code>PersistedProperty</code></td><td><span class="tag tag-changed">修改</span></td><td>构造器新增 <code>isCloudSynchronized: Bool = false</code>，公开只读属性 <code>isCloudSynchronized</code></td><td>表项带同步标记</td><td class="numeric">1</td></tr>
@@ -317,9 +329,12 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Sources/UIFoundationSettings/SettingsStore.swift</code> · <code>SettingsStore</code></td><td><span class="tag tag-changed">修改</span></td><td>构造器新增 <code>cloudSynchronization</code> 参数；持有同步器；<code>load()</code> 之后、恢复保存后启动它；写盘成功、回读合并后通知它</td><td>接入点</td><td class="numeric">3、4</td></tr>
       <tr><td><code>Tests/UIFoundationTests/Settings/SettingsCloudSynchronizerTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>内存替身驱动的上传、下载、对账、账号切换、坏数据、配额、键长度</td><td>同步的契约</td><td class="numeric">3、4、5</td></tr>
       <tr><td><code>Tests/UIFoundationTests/Settings/InMemoryCloudKeyValueStore.swift</code></td><td><span class="tag tag-added">新增</span></td><td>测试替身：内存字典 + 可以手动发的变更事件</td><td>测试支持</td><td class="numeric">3</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsCloudSynchronizationTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>配置类型、默认前缀、<code>userInfo</code> 解析与变更流转发</td><td>第 2 步的契约</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsCloudSynchronizationTwoDeviceTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>两台设备共用一个模拟 iCloud 的替身，验证收敛</td><td>检查点 C1</td><td class="numeric">C1</td></tr>
       <tr><td><code>Documentations/SettingsWindow.md</code></td><td><span class="tag tag-changed">修改</span></td><td>新增一节「iCloud synchronization」：标记、打开方式、权限与 provisioning profile、键名与改类型名的后果、首次打开时云端优先、限制</td><td>使用指南与行为同批改</td><td class="numeric">6</td></tr>
       <tr><td><code>AgentPlugins/uifoundation/skills/uifoundation-settings-layer/SKILL.md</code></td><td><span class="tag tag-changed">修改</span></td><td>增加「跨设备同步」一段：何时标 <code>@CloudSynchronized</code>、哪些分支不该标、要哪项权限</td><td>skill 描述的公开 API 变了</td><td class="numeric">6</td></tr>
-      <tr><td><code>AgentPlugins/uifoundation/.claude-plugin/plugin.json</code>、<code>.codex-plugin/plugin.json</code></td><td><span class="tag tag-changed">修改</span></td><td><code>version</code> 加一个小版本</td><td>插件只在版本号变化时更新</td><td class="numeric">6</td></tr>
+      <tr><td><code>AgentPlugins/uifoundation/.claude-plugin/plugin.json</code>、<code>.codex-plugin/plugin.json</code></td><td><span class="tag tag-changed">修改</span></td><td><code>version</code> 1.8.0 → 1.9.0</td><td>插件只在版本号变化时更新</td><td class="numeric">6</td></tr>
+      <tr><td><code>Documentations/README.md</code>、<code>AGENTS.md</code> 的 Settings 一行</td><td><span class="tag tag-changed">修改</span></td><td>文档索引补同步说明；项目索引补「没有权限时同步悄悄不发生」</td><td>索引与指南一致；这是会悄悄出错的陷阱</td><td class="numeric">6</td></tr>
     </tbody>
   </table>
   </div>
@@ -331,17 +346,18 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><strong>同步标记 <code>@CloudSynchronized</code></strong>：标在设置模型的分支属性上，是一个展开为空的标记，由 <code>@SettingsModel</code> 读取，在属性表对应的项里记下「要同步」。同一个属性同时标了 <code>@PersistenceIgnored</code> 时，宏报错：不持久化的东西没法同步。手写属性表的模型，在 <code>PersistedProperty</code> 的构造器里传 <code>isCloudSynchronized: true</code>。</li>
     <li><strong>打开同步</strong>：<code>SettingsStore</code> 的构造器新增参数 <code>cloudSynchronization</code>，默认 <code>.disabled</code>。打开时写 <code>.keyValueStore()</code>，可以传入具体的 <code>NSUbiquitousKeyValueStore</code> 和键前缀，默认分别是 <code>.default</code> 和「模型类型名 + <code>.</code>」（例如 <code>Settings.appearance</code>）。前缀带上类型名，一个 App 有几个设置模型时键不会撞；代价是改了模型类型名，旧的云端键就作废了，和窗口位置的自动保存名一样，使用指南写明。</li>
     <li><strong>键的校验</strong>：store 构造时逐个检查同步分支的键。超过 128 个 UTF-16 字符就 <code>preconditionFailure</code>：系统遇到这种键会直接抛异常，这是程序员的错误，越早暴露越好。打开了同步但属性表里一个同步分支都没有时，<code>#log(.fault)</code> 报一次，比如忘了贴宏，或者忘了标记。</li>
-    <li><strong>本机文件仍是启动时的依据。</strong> 同步在第一次 <code>load()</code> 成功或得到 <code>.noStoredData</code> 之后启动；<code>load()</code> 失败、保存被暂停期间不启动，等保存恢复后再启动，否则采纳下来的云端值也存不进本机。启动时：注册 <code>didChangeExternallyNotification</code>，调用 <code>synchronize()</code>，然后做一次全量对账（第 7 条）。</li>
-    <li><strong>上传</strong>：某个同步分支的本机值「落定」之后，它的编码和上次上传或下载的值不同，就 <code>set(_:forKey:)</code> 写进键值存储，系统负责之后的上传。落定指自动保存或 <code>save()</code> 成功写盘，或者外部改动回读合并之后。同步版本的 <code>save()</code>（退出时刷写）上传之后再调用一次 <code>synchronize()</code>，尽量在进程结束前让改动落盘。编码超过 1 MB 的分支不上传，记一条 fault 日志；系统自己报配额超限时也记 fault 日志。</li>
+    <li><strong>本机文件仍是启动时的依据。</strong> 同步在第一次 <code>load()</code> 成功或得到 <code>.noStoredData</code> 之后启动；<code>load()</code> 失败、保存被暂停期间不启动，等保存恢复后再启动，否则采纳下来的云端值也存不进本机。启动时：注册 <code>didChangeExternallyNotification</code>，调用 <code>synchronize()</code>，然后做一次全量对账（第 7 条）。同步启动之后，每次读到新内容的 <code>load()</code> 也做一次全量对账，并丢掉内存里已不再持有的「采纳待写盘」记录，免得之后把文件里的旧值传上去。</li>
+    <li><strong>上传</strong>：某个同步分支的本机值「落定」之后（且内存值等于已写盘的值，正在等写盘的分支先不上传），它的编码和上次上传或下载的值不同，就 <code>set(_:forKey:)</code> 写进键值存储，系统负责之后的上传。上传的是已经写进文件的那份值（store 的分支基准），不是内存里的当前值：异步写盘期间的新编辑、合并时保留的本机未写分支，都要等写盘后才上传。第一次 <code>load()</code> 之前的保存不上传，留给启动时的对账。落定指自动保存或 <code>save()</code> 成功写盘，或者外部改动回读合并之后。同步版本的 <code>save()</code>（退出时刷写）上传之后再调用一次 <code>synchronize()</code>，尽量在进程结束前让改动落盘。编码超过 1 MB（1,048,576 字节，<code>SyncedDefaults</code> 的 <code>maximumDataLengthPerKey</code> 返回 <code>0x100000</code>）的分支不上传，每个分支每次运行记一次 fault 日志；正好等于上限照常上传。系统自己报配额超限时也记 fault 日志。</li>
     <li><strong>下载与合并</strong>：收到 <code>didChangeExternallyNotification</code> 后，先切到主线程处理：
       <ul>
-        <li><code>ServerChange</code> / <code>InitialSyncChange</code>：对 <code>ChangedKeys</code> 里属于同步分支的键逐个处理。解码云端数据；本机这个分支改过、还没写盘（编码和基准不同），就保留本机值，它写盘后会上传，服务器上后写的一方赢；否则写进当前对象。采纳的值要写进本机文件，所以这里<strong>不</strong>抑制观察，让它照常触发自动保存。采纳后把「上次上传或下载的值」设成云端数据，避免把刚下载的值又传回去。</li>
+        <li><code>ServerChange</code>：对 <code>ChangedKeys</code> 里属于同步分支的键逐个处理（<code>InitialSyncChange</code> 与 <code>AccountChange</code> 一样做全量对账，见下一条与第 7 条）。解码云端数据；本机这个分支改过、还没写盘（编码和基准不同），就保留本机值，它写盘后会上传，服务器上后写的一方赢；否则写进当前对象。采纳的值要写进本机文件，所以这里<strong>不</strong>抑制观察，让它照常触发自动保存。采纳后把「上次上传或下载的值」设成采纳值用本版本重新编码的结果（不存云端原始字节，否则字段不同的两个版本会互相改写），避免把刚下载的值又传回去。采纳的值写盘之前，这个分支不上传文件里的旧基准（<code>adoptedEncodingsAwaitingWrite</code>），否则一次外部文件合并或进行中的保存会把旧值传上去盖掉别的设备的改动；判断「本机改过」时，当前编码既不等于基准、也不等于等待写盘的采纳值才算。云端值与本机当前编码相同只做记录，不写进对象。保存暂停期间除配额超限外的变更都先不处理，恢复保存后做一次全量对账。</li>
         <li><code>AccountChange</code>：换了账号，云端内容整个换了，对所有同步分支做全量对账：云端有这个键就按上一条处理，没有就上传本机值。</li>
         <li><code>QuotaViolationChange</code>：记 fault 日志，不做别的。</li>
-        <li>云端数据解码失败（多半是新版本 App 写的、这一版读不懂的格式）：跳过这个键，记日志，并且这次运行期间不再上传这个分支，免得把新格式的数据换回旧格式。这与本机读不懂设置文件时暂停保存是同一个原则。</li>
+        <li>原因值不认识或缺少原因键：当作一次全量对账（第 7 条）。对账可重复执行，Apple 以后加的原因多半也意味着值变了，丢掉反而可能漏掉改动。</li>
+        <li>云端数据解码失败（多半是新版本 App 写的、这一版读不懂的格式）：跳过这个键，记日志，并且这次运行期间不再上传这个分支，免得把新格式的数据换回旧格式。这与本机读不懂设置文件时暂停保存是同一个原则。本机改过、还没写盘的分支也要试解码云端值（<code>PersistedProperty.canDecode</code>，只判断不赋值），读不懂同样标记。之后只要见到这个分支能解码的云端值（采纳、相同，或因本机未写盘的改动而没采纳），或者全量对账时云端已没有这个键，就解除标记：挡上传的理由是保护读不懂的云端值，它没了，理由也就没了。</li>
       </ul>
     </li>
-    <li><strong>全量对账</strong>（启动、换账号时）：对每个同步分支，云端没有这个键就上传本机值；有且和本机编码不同，就按第 6 条采纳云端值；相同就什么都不做。也就是说，第一次在一台已有自定义设置的设备上打开同步时，云端已有的值优先。使用指南写明这一点。</li>
+    <li><strong>全量对账</strong>（启动、换账号、首次下载 <code>InitialSyncChange</code>、不认识的原因时）：云端有这个键，就按第 6 条逐键处理（相等时解除「读不懂」标记，比较对象是内存值与等待写盘的采纳值）；云端没有这个键，只有本机基准真的来自磁盘（读到了能解码的文件、写过盘或合并过）、并且内存值等于已写盘的值时才上传本机值（内存已超前于文件的，清掉记录，等它自己写盘后上传），否则把默认值记成已同步、不上传，等用户真改了再传。也就是说，第一次在一台已有自定义设置的设备上打开同步时，云端已有的值优先；新设备不会把默认值传上去盖掉别的设备。使用指南写明这一点。</li>
     <li><strong>测试注入</strong>：内部定义一个最小的键值存储协议（读、写、<code>synchronize()</code>、变更通知），<code>NSUbiquitousKeyValueStore</code> 遵循它，测试里用内存替身。对外的 <code>keyValueStore(_:keyPrefix:)</code> 只接受 <code>NSUbiquitousKeyValueStore</code>，不公开这个协议，公开接口保持最小。</li>
   </ol>
   <h3>非目标</h3>
@@ -451,7 +467,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 }
 
 <span class="token-keyword">struct</span> <span class="token-type">CloudKeyValueStoreChange</span>: <span class="token-type">Sendable</span> {
-    <span class="token-keyword">enum</span> <span class="token-type">Reason</span>: <span class="token-type">Sendable</span> { <span class="token-keyword">case</span> serverChange, initialSyncChange, quotaViolation, accountChange }
+    <span class="token-keyword">enum</span> <span class="token-type">Reason</span>: <span class="token-type">Sendable</span>, <span class="token-type">Equatable</span> { <span class="token-keyword">case</span> serverChange, initialSyncChange, quotaViolation, accountChange, unrecognized(rawValue: <span class="token-type">Int</span>?) }
     <span class="token-keyword">var</span> reason: <span class="token-type">Reason</span>
     <span class="token-keyword">var</span> changedKeys: [<span class="token-type">String</span>]
 }
@@ -460,10 +476,11 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <span class="token-keyword">final class</span> <span class="token-type">SettingsCloudSynchronizer</span>&lt;Value: <span class="token-type">SettingsModel</span>&gt; {
     <span class="token-keyword">init</span>(keyValueStore: <span class="token-keyword">any</span> <span class="token-type">CloudKeyValueStore</span>, keyPrefix: <span class="token-type">String</span>, properties: [<span class="token-type">PersistedProperty</span>&lt;<span class="token-type">Value</span>&gt;])
     <span class="token-keyword">func</span> start(store: <span class="token-type">SettingsStore</span>&lt;<span class="token-type">Value</span>&gt;)
-    <span class="token-keyword">func</span> branchesDidSettle(in value: <span class="token-type">Value</span>)          <span class="token-comment">// after a write to disk or a reload merge</span>
+    <span class="token-keyword">func</span> branchesDidSettle()                         <span class="token-comment">// after a write to disk or a reload merge; uploads from store.persistedBaseline</span>
+    <span class="token-keyword">func</span> synchronizeIfStarted()                      <span class="token-comment">// the synchronous save() calls it after branchesDidSettle()</span>
 }</code></pre>
       <ul>
-        <li><code>NSUbiquitousKeyValueStore</code> 遵循 <code>CloudKeyValueStore</code> 时，用 <code>NotificationCenter.default.notifications(named: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: store)</code> 转出变更流，原因和键从 <code>userInfo</code> 的两个键读出。</li>
+        <li><code>NSUbiquitousKeyValueStore</code> 遵循 <code>CloudKeyValueStore</code> 时，用 <code>NotificationCenter.default.notifications(named: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: nil)</code> 转出变更流，按发送者的 <code>ObjectIdentifier</code> 过滤（<code>NSUbiquitousKeyValueStore</code> 不是 <code>Sendable</code>，不能交给 <code>object:</code>）；原因和键由 <code>CloudKeyValueStoreChange.init(userInfo:)</code> 从 <code>userInfo</code> 的两个键读出，转发逻辑是可测的 <code>externalChanges(postedBy:to:)</code>。</li>
         <li>判断「本机改过」用外部回读提案里的 <code>persistedBaseline</code>（同一个 store 持有），规则相同。</li>
         <li><code>keyPrefix</code> 为 <code>nil</code> 时用 <code>String(describing: Value.self) + "."</code>。</li>
         <li>编码用属性表的 <code>encodedValue</code>（带 <code>.sortedKeys</code>），解码写回用 <code>decodeValue</code>，两者都来自宏提案。</li>
@@ -518,78 +535,90 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="steps">
   <h2>落地步骤</h2>
   <details open>
-    <summary>6 步 + 2 个检查点</summary>
+    <summary>6 步 + 2 个检查点：全部完成，只剩 C2 里的真实跨设备同步</summary>
     <div class="details-body">
-      <h4>1. 同步标记进属性表 —— 改动地图第 1–6 行</h4>
+      <h4>1. 同步标记进属性表（已完成） —— 改动地图第 1–6 行</h4>
       <ul>
         <li>依赖：宏提案全部落地</li>
-        <li>行为：<code>cloudSynchronizedMarksTheTableEntry</code>；<code>unmarkedBranchIsNotSynchronized</code>；<code>ignoredAndSynchronizedTogetherIsAnError</code>；<code>handBuiltEntryCanBeSynchronized</code></li>
+        <li>行为：<code>cloudSynchronizedMarksTheTableEntry</code>；<code>unmarkedBranchIsNotSynchronized</code>；<code>ignoredAndSynchronizedTogetherIsAnError</code>；<code>handBuiltEntryCanBeSynchronized</code>；<code>synchronizedPropertyInsideIfConfigStillWarns</code>；<code>compiledTableCarriesTheSynchronizationMark</code></li>
         <li>验收：<code>swift test --traits Settings --filter SettingsModelMacroTests</code> 与 <code>--filter PersistedPropertyTests</code> 退出码 0（只有单元测试）</li>
-        <li>证据：</li>
+        <li>证据：先写测试时本机 <code>--build-tests</code> 退出码 1（<code>cannot find 'CloudSynchronizedMacro' in scope</code>）。<br>MacBook 上 <code>--filter "SettingsModelMacroTests|PersistedPropertyTests|SettingsModelMacroBehaviorTests"</code> → 退出码 0，<code>17 tests in 1 suite passed</code>、<code>12 tests in 2 suites passed</code>。</li>
       </ul>
-      <h4>2. 配置类型与内部协议 —— 第 7、8 行</h4>
+      <h4>2. 配置类型与内部协议（已完成） —— 第 7、8 行</h4>
       <ul>
         <li>依赖：步骤 1</li>
-        <li>行为：<code>disabledIsTheDefault</code>；<code>defaultKeyPrefixIsTheModelTypeName</code>；<code>ubiquitousStoreConformsToCloudKeyValueStore</code></li>
+        <li>行为：<code>disabledIsTheDefault</code>；<code>defaultKeyPrefixIsTheModelTypeName</code>；<code>ubiquitousStoreConformsToCloudKeyValueStore</code>；<code>changeReadsReasonAndKeysFromUserInfo</code>；<code>changeWithAnUnknownReasonIsDeliveredAsUnrecognized</code>；<code>changeWithoutAReasonIsDeliveredAsUnrecognized</code>；<code>externalChangeStreamRelaysEveryChangeTheObservedObjectPosts</code></li>
         <li>验收：<code>swift build --traits Settings</code> 退出码 0；上述测试通过（只有单元测试）</li>
-        <li>证据：</li>
+        <li>证据：先写测试时本机 <code>--build-tests</code> 退出码 1（<code>cannot find type 'CloudKeyValueStoreChange' in scope</code>）；<code>UIFoundationSettings</code> 对 iOS 17 模拟器交叉编译退出码 0。<br>MacBook 上 <code>--filter SettingsCloudSynchronizationTests</code> → 退出码 0，<code>✔ Test run with 9 tests in 1 suite passed</code>。</li>
       </ul>
-      <h4>3. 启动与上传 —— 第 9–12 行</h4>
+      <h4>3. 启动与上传（已完成） —— 第 9–12 行</h4>
       <ul>
         <li>依赖：步骤 2；外部回读提案的步骤 3（基准）</li>
-        <li>行为：<code>synchronizationStartsAfterASuccessfulLoad</code>；<code>synchronizationWaitsWhileSavingIsSuspended</code>；<code>missingCloudKeyUploadsTheLocalValue</code>；<code>savedChangeUploadsOnlyChangedBranches</code>；<code>unmarkedBranchIsNeverUploaded</code>；<code>terminationFlushSynchronizesAfterUploading</code>；<code>tooLongKeyStopsAtConstruction</code>；<code>enabledWithoutSynchronizedBranchesLogsOnce</code></li>
+        <li>行为：<code>synchronizationStartsAfterASuccessfulLoad</code>；<code>synchronizationWaitsWhileSavingIsSuspended</code>；<code>missingCloudKeyUploadsTheLocalValue</code>；<code>savedChangeUploadsOnlyChangedBranches</code>；<code>unmarkedBranchIsNeverUploaded</code>；<code>terminationFlushSynchronizesAfterUploading</code>；<code>tooLongKeyStopsAtConstruction</code>；<code>enabledWithoutSynchronizedBranchesLogsOnce</code>；<code>synchronousLoadStartsSynchronization</code>；<code>keyLengthLimitCountsUTF16CodeUnits</code>；<code>keyAtTheLimitConstructs</code>；<code>saveBeforeLoadUploadsNothing</code>；<code>branchAdoptedFromAnExternalFileChangeIsUploaded</code>（原列在第 4 步，这一步已实现）</li>
         <li>验收：<code>swift test --traits Settings --filter SettingsCloudSynchronizerTests</code> 退出码 0（只有单元测试，用内存替身）</li>
-        <li>证据：</li>
+        <li>证据：先写测试时本机 <code>--build-tests</code> 退出码 1（<code>extra argument 'cloudSynchronization' in call</code>）。<br>MacBook 上 <code>--filter "SettingsCloudSynchronizerTests|SettingsCloudSynchronizationTests|SettingsStoreExternalChangeTests|SettingsStoreTests"</code> 连跑 3 次退出码 0，<code>✔ Test run with 80 tests in 5 suites passed</code>；键超长由 exit test 证明进程终止。</li>
       </ul>
-      <h4>4. 下载与合并 —— 第 9–12 行</h4>
+      <h4>4. 下载与合并（已完成） —— 第 9–12 行</h4>
       <ul>
         <li>依赖：步骤 3；外部回读提案的步骤 4（逐分支合并）</li>
-        <li>行为：<code>serverChangeAdoptsACleanBranchAndSavesItLocally</code>；<code>serverChangeKeepsADirtyBranch</code>；<code>adoptedValueIsNotUploadedBack</code>；<code>initialSyncReconcilesEveryBranch</code>；<code>accountChangeReconcilesAndUploadsMissingKeys</code>；<code>branchAdoptedFromAnExternalFileChangeIsUploaded</code></li>
+        <li>行为：<code>serverChangeAdoptsACleanBranchAndSavesItLocally</code>；<code>serverChangeKeepsADirtyBranch</code>；<code>adoptedValueIsNotUploadedBack</code>；<code>initialSyncChangeReconcilesEveryBranch</code>；<code>accountChangeReconcilesAndUploadsMissingKeys</code>；<code>unrecognizedReasonReconcilesEveryBranch</code>；<code>startReconcileAdoptsADifferingCloudValue</code>；<code>secondServerChangeBeforeTheSaveIsAdopted</code>；<code>externalFileChangeWhileAnAdoptionAwaitsItsWriteUploadsNothingStale</code>；<code>serverChangeWhileSavingIsSuspendedWaitsForResumption</code>；<code>revertedLocalEditAfterAKeptCloudChangeIsUploaded</code>；<code>editAfterAnAdoptionDoesNotUploadTheFilesOlderValueOnAReload</code>；<code>reconcileWithAnEqualCloudValueClearsTheUnreadableMark</code>；<code>reconcileSeesARevertWhileAnAdoptionAwaitsItsWrite</code>；<code>newDeviceDoesNotUploadDefaultsAtStart</code>；<code>deviceWithAStoredFileUploadsMissingKeysAtStart</code>；<code>decodableCloudValueClearsTheMarkEvenWhenTheLocalChangeIsKept</code>；<code>reconcileDoesNotUploadAnOlderFileValueForAMissingKeyWhileAnEditIsUnwritten</code>；<code>reconcileDoesNotUploadThePreAdoptionValueForAMissingKeyWhileTheAdoptionIsUnwritten</code>；<code>laterLoadAfterAnAdoptionDoesNotUploadTheFilesOlderValue</code>（自审补充）（<code>branchAdoptedFromAnExternalFileChangeIsUploaded</code> 已在第 3 步完成）</li>
         <li>验收：同上过滤器，退出码 0（只有单元测试）</li>
-        <li>证据：</li>
+        <li>证据：只有测试时 MacBook 上退出码 1（<code>89 tests in 5 suites failed … with 32 issues</code>，10 个新测试全部失败）；反例（去掉「采纳后等写盘」的守卫）让两条竞态测试失败，随后 revert。<br>实现后同一过滤器连跑 3 次退出码 0，<code>✔ Test run with 89 tests in 5 suites passed</code>。</li>
       </ul>
-      <h4>5. 出错与限制 —— 第 9、11 行</h4>
+      <h4>5. 出错与限制（已完成） —— 第 9、11 行</h4>
       <ul>
         <li>依赖：步骤 4</li>
-        <li>行为：<code>undecodableCloudValueIsSkippedAndNeverOverwritten</code>；<code>quotaViolationIsLogged</code>；<code>branchOverOneMegabyteIsNotUploaded</code></li>
+        <li>行为：<code>undecodableCloudValueIsSkippedAndNeverOverwritten</code>；<code>quotaViolationIsLogged</code>；<code>branchOverOneMegabyteIsNotUploaded</code>；<code>dirtyBranchMeetingAnUndecodableCloudValueIsNotUploaded</code>；<code>dirtyBranchMeetingADecodableCloudValueIsNotMarked</code>；<code>canDecodeChecksWithoutAssigning</code></li>
         <li>验收：同上过滤器，退出码 0（只有单元测试）</li>
-        <li>证据：</li>
+        <li>证据：只有测试时 MacBook 上退出码 1（<code>92 tests in 5 suites failed … with 19 issues</code>；补本机改过分支那条时 <code>101 tests in 6 suites failed … with 5 issues</code>），失败的都只是新测试。<br>实现后同一组过滤器连跑 3 次退出码 0，<code>✔ Test run with 101 tests in 6 suites passed</code>。</li>
       </ul>
-      <h4>C1. 检查点：两台设备经同一个键值存储收敛 —— 依赖：步骤 3–5</h4>
+      <h4>C1. 检查点：两台设备经同一个键值存储收敛（已完成） —— 依赖：步骤 3–5</h4>
       <ul>
         <li>验收：一个测试里建两个 store（各自的临时文件），共用一个内存替身，替身把一方写入的键以 <code>ServerChange</code> 通知另一方：A 改 <code>appearance</code>、B 改 <code>general</code>，都保存后 → 两个 store 内存和文件里的两个分支都一致；没标记的 <code>windowState</code> 各自保留</li>
-        <li>证据：</li>
+        <li>证据：测试 <code>SettingsCloudSynchronizationTwoDeviceTests.twoDevicesConvergeThroughOneKeyValueStore</code>（两台设备各有真文件，共用一个模拟 iCloud 的替身，一方写入以 <code>serverChange</code> 通知另一方）。反例（永不采纳云端值）让它超时失败，随后 revert。<br>MacBook 上连跑 4 次退出码 0：两边内存与文件都含 <code>appearance</code>、<code>general</code> 两处改动，<code>windowState</code> 各自保留。</li>
       </ul>
-      <h4>6. 使用指南与插件 skill —— 第 13–15 行</h4>
+      <h4>6. 使用指南与插件 skill（已完成） —— 第 13–15 行</h4>
       <ul>
         <li>依赖：C1</li>
-        <li>行为：<code>guideDocumentsICloudSynchronization</code></li>
+        <li>行为：<code>guideDocumentsICloudSynchronization</code>（文档层面的事实，由下面的验收证明，没有同名测试）</li>
         <li>验收：<code>rg -n "iCloud synchronization" Documentations/SettingsWindow.md</code> 有结果；两个 <code>plugin.json</code> 版本号一致且已增加</li>
-        <li>证据：</li>
+        <li>证据：<code>rg -n "iCloud synchronization" Documentations/SettingsWindow.md</code> 有结果（写下时 3 行；自审修文档后为 7 行）；两个 <code>plugin.json</code> 都是 1.9.0，均能按 JSON 解析。</li>
       </ul>
-      <h4>C2. 检查点：全 trait 构建、整套设置测试、真实同步 —— 依赖：步骤 1–6</h4>
+      <h4>C2. 检查点：全 trait 构建、整套设置测试、真实同步（自动部分已完成） —— 依赖：步骤 1–6</h4>
       <ul>
         <li>验收：全 trait <code>swift build</code> 退出码 0；<code>swift test --traits Settings --filter Settings</code> 退出码 0 并有汇总行（测试按项目约定放到 MacBook 上跑）。</li>
+        <li>证据：本机全 trait <code>swift build</code> 退出码 0；MacBook 上 <code>--filter "Settings|FileSystemChangeMonitorTests"</code> 退出码 0，<code>✔ Test run with 194 tests in 21 suites passed</code>，宏测试 <code>17 tests in 1 suite passed</code>（自审三轮的修复之后重跑）。</li>
       </ul>
       <div class="callout callout-warning">
-        <p class="callout-title">真实跨设备同步：要你看</p>
+        <p class="callout-title">真实跨设备同步：要你看（未做）</p>
         <p>在一个下游 App 里打开同步、带权限签名，两台登录同一 Apple 账号的 Mac 上各开一份，在一台改一个标了标记的设置，几十秒内另一台的设置窗口里跟着变，没标记的设置不变。</p>
+        <p>真实跨设备同步未做：要你看（带权限的签名构建，两台登录同一 Apple 账号的 Mac）。</p>
       </div>
-      <ul>
-        <li>证据：</li>
-      </ul>
     </div>
   </details>
 </section>
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <p>最终验证（自审第 3 轮的修复之后，2026-12-16）：本机全 trait <code>swift build</code> 退出码 0；MacBook（macOS 27.2，Xcode 27.2）上 <code>swift test --traits Settings --filter "Settings|FileSystemChangeMonitorTests"</code> 退出码 0；<code>UIFoundationSettings</code> 对 iOS 17 模拟器交叉编译退出码 0。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>测试 target</th><th>套件</th><th>测试数</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td><code>UIFoundationTests</code></td><td>21 个，含新增的 <code>SettingsCloudSynchronizerTests</code>、<code>SettingsCloudSynchronizationTests</code>、<code>SettingsCloudSynchronizationTwoDeviceTests</code></td><td class="numeric">194</td><td>全部通过</td></tr>
+      <tr><td><code>UIFoundationSettingsMacrosTests</code></td><td><code>SettingsModelMacroTests</code></td><td class="numeric">17</td><td>全部通过</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="callout callout-note">
+    <p>没做的验证：真实的跨设备同步没有做，需要带 <code>com.apple.developer.ubiquity-kvstore-identifier</code> 权限的签名构建、两台登录同一 Apple 账号的设备（C2 里的「要你看」）；缺权限时系统是否在 Console 留一行提示没有实测。</p>
+  </div>
 </section>
 
 <section id="follow-ups">
   <h2>后续项</h2>
   <ul>
+    <li><strong><code>@CloudSynchronized</code> 贴在 <code>let</code>、<code>static</code> 或计算属性上没有诊断</strong>：这些属性本来就不进属性表，标记不起作用；目前没人这样写，需要时给宏加一条警告。</li>
     <li><strong>示例 App 演示同步</strong>：需要带权限的签名构建，示例 App 目前不签名；等有固定的开发者账号配置再加。</li>
   </ul>
 </section>
@@ -597,7 +626,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>10 条，最近一条：可选工序：用了带验收、做小实验，没用独立方案对比</summary>
+    <summary>32 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -613,6 +642,28 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-16</td><td>公开接口只接受 <code>NSUbiquitousKeyValueStore</code>，替身协议 internal</td><td>公开面最小；测试经 <code>@testable</code> 注入</td></tr>
           <tr><td class="numeric">2026-12-16</td><td>Developer ID 分发可用</td><td>Apple 能力支持表显示 Developer ID 支持 iCloud key-value storage，以它为准</td></tr>
           <tr><td class="numeric">2026-12-16</td><td>可选工序：用了带验收、做小实验，没用独立方案对比</td><td>用户选择；本提案的技术事实都能从文档查清，没有单独做实验</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>Accepted</td><td>用户批准，与另外三份设置提案一起认可；实现顺序为宏 → 外部回读 → iCloud，搜索可并行</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>叠在 <code>feature/settings-external-change-reload</code> 上实现</td><td>依赖宏提案的属性表与外部回读提案的基准、合并规则；两条分支都已在本地合进 <code>main</code>，还没推送</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>In Progress；实现方式：每步交给 subagent，照提案跑验收</td><td>用户为这一组设置提案选的实现方式</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>同步标记与任一排除标记同时出现时报错，落在 <code>@CloudSynchronized</code> 上</td><td>不持久化的东西没法同步；<code>#if</code> 里的冲突也报</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>不认识的变更原因当作全量对账，不丢弃</td><td>对账可重复执行；新原因多半也意味着值变了</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>变更流按发送者过滤，不把 store 交给 <code>object:</code></td><td><code>NSUbiquitousKeyValueStore</code> 在 27.2 SDK 里不是 <code>Sendable</code>；这样切到 Swift 6 模式也没有警告</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>上传取 store 的分支基准，不取内存值</td><td>上传的应是已写进文件的值；异步写盘期间的新编辑与合并时保留的未写分支不该提前出设备</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>打开同步但没有同步分支时不创建同步器</td><td>只报一次 fault；没有属性表的模型也走这条</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>「上次交换的值」记重新编码的结果</td><td>记云端原始字节时，字段不同的两个版本会为同一个值来回改写</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>采纳值写盘前不上传该分支的旧基准</td><td>实现中发现的竞态：外部文件合并或进行中的保存会把文件里的旧值传上去，盖掉别的设备的改动</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>保存暂停时先不处理云端变更，恢复后全量对账</td><td>与「保存暂停时不启动同步」一致：采纳的值此时存不进本机文件</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>1 MB 取 1,048,576 字节</td><td>文档只写 1 megabyte；<code>SyncedDefaults</code> 的 <code>maximumDataLengthPerKey</code> 返回 <code>0x100000</code></td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>本机改过的分支也试解码云端值，<code>PersistedProperty</code> 加只解码不赋值的 <code>canDecode</code></td><td>否则本机改动写盘后会用旧格式把新格式覆盖掉，正是第 5 条要防的情况</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td><code>AGENTS.md</code> 的 Settings 一行补上「没有权限时同步悄悄不发生」</td><td>那一行列的是会悄悄出错的陷阱</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>新设备启动时不上传默认值，并把默认值记成已同步</td><td>自审第 1 轮：Apple 说明首次下载期间的写入要延后；原方案只是把问题推迟到第一次写盘，修复时改成只上传真正改过的分支</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td><code>InitialSyncChange</code> 做全量对账</td><td>补做首次下载期间被丢弃的写入，并采纳云端值</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>只在内存值等于已写盘的值时上传；保留本机值时记下云端的新值</td><td>自审第 1 轮：前者防「采纳后又改」时传出文件里的旧值，后者防改回原值后两边永久不一致</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>见到能解码的云端值就解除「读不懂」标记</td><td>自审第 2 轮：本机改动被保留时标记原本不解除，本机后写的值一直不上传，下次启动反被云端旧值盖掉</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>对账补传缺失的键也要求内存值等于已写盘的值</td><td>自审第 2 轮：与平时上传同一规则，免得先传出文件里的旧值</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>同步启动后，读到新内容的 <code>load()</code> 做一次全量对账</td><td>自审第 3 轮：否则重新 load 后，挂着的自动保存会把文件里的旧值传上去，盖掉刚采纳的别的设备的值</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>缺权限时的说法改为「App 收不到错误，系统可能在 Console 留一行」</td><td>自审第 3 轮：系统镜像里有对应的提示字符串，不能断言没有日志</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>实现完成，待用户看过后收尾</td><td>6 个落地步骤与 C1、C2 的自动部分完成；自审三轮，修 1 条严重、6 条一般、9 条建议，3 条判为不修记进已裁决清单</td></tr>
         </tbody>
       </table>
       </div>

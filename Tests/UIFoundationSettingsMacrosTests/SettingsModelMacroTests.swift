@@ -11,6 +11,7 @@ import UIFoundationSettingsMacros
 private let macroSpecsForConformingClass: [String: MacroSpec] = [
     "SettingsModel": MacroSpec(type: SettingsModelMacro.self),
     "PersistenceIgnored": MacroSpec(type: PersistenceIgnoredMacro.self),
+    "CloudSynchronized": MacroSpec(type: CloudSynchronizedMacro.self),
 ]
 
 /// The macros as the compiler sees them for a class that does not conform to
@@ -21,6 +22,7 @@ private let macroSpecsForNonConformingClass: [String: MacroSpec] = [
         conformances: [TypeSyntax(IdentifierTypeSyntax(name: .identifier("SettingsModel")))]
     ),
     "PersistenceIgnored": MacroSpec(type: PersistenceIgnoredMacro.self),
+    "CloudSynchronized": MacroSpec(type: CloudSynchronizedMacro.self),
 ]
 
 /// `assertMacroExpansion` with its failures recorded as Swift Testing issues at
@@ -570,6 +572,181 @@ struct SettingsModelMacroTests {
                     message: "@SettingsModel found no stored 'var' to persist",
                     line: 1,
                     column: 1,
+                    severity: .warning
+                ),
+            ]
+        )
+    }
+
+    // MARK: - @CloudSynchronized
+
+    /// A marked property's table entry says so, under a qualified attribute name
+    /// and with a backticked name too. (A peer macro cannot be attached to a
+    /// declaration with several bindings, so there is no such case.)
+    @Test
+    func cloudSynchronizedMarksTheTableEntry() {
+        assertSettingsModelExpansion(
+            #"""
+            @SettingsModel
+            final class Settings: PersistentSettings {
+                @CloudSynchronized var appearance = Appearance()
+                @UIFoundationSettings.CloudSynchronized var general = General()
+                @CloudSynchronized var `default` = General()
+            }
+            """#,
+            expandedSource: #"""
+            final class Settings: PersistentSettings {
+                var appearance = Appearance()
+                @UIFoundationSettings.CloudSynchronized var general = General()
+                var `default` = General()
+
+                @MainActor func accessPersistedValues() {
+                    _ = appearance
+                    _ = general
+                    _ = `default`
+                }
+
+                @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
+                    [
+                        UIFoundationSettings.PersistedProperty(\Settings.appearance, name: "appearance", isCloudSynchronized: true),
+                        UIFoundationSettings.PersistedProperty(\Settings.general, name: "general", isCloudSynchronized: true),
+                        UIFoundationSettings.PersistedProperty(\Settings.`default`, name: "default", isCloudSynchronized: true),
+                    ]
+                }
+            }
+            """#
+        )
+    }
+
+    /// Only the marker turns synchronization on: an unmarked branch's entry is
+    /// written exactly as before, other attributes notwithstanding.
+    @Test
+    func unmarkedBranchIsNotSynchronized() {
+        assertSettingsModelExpansion(
+            #"""
+            @SettingsModel
+            final class Settings: PersistentSettings {
+                @CloudSynchronized @Default(Appearance.default) var appearance: Appearance = .default
+                @Default(WindowState.default) var windowState: WindowState = .default
+                var title = "Untitled"
+            }
+            """#,
+            expandedSource: #"""
+            final class Settings: PersistentSettings {
+                @Default(Appearance.default) var appearance: Appearance = .default
+                @Default(WindowState.default) var windowState: WindowState = .default
+                var title = "Untitled"
+
+                @MainActor func accessPersistedValues() {
+                    _ = appearance
+                    _ = windowState
+                    _ = title
+                }
+
+                @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
+                    [
+                        UIFoundationSettings.PersistedProperty(\Settings.appearance, name: "appearance", isCloudSynchronized: true),
+                        UIFoundationSettings.PersistedProperty(\Settings.windowState, name: "windowState"),
+                        UIFoundationSettings.PersistedProperty(\Settings.title, name: "title"),
+                    ]
+                }
+            }
+            """#
+        )
+    }
+
+    /// A property left out of persistence cannot be synchronized, so asking for
+    /// both is an error, in either attribute order and inside `#if` too. The
+    /// property stays out of the table.
+    @Test(arguments: [
+        (attribute: "PersistenceIgnored", keptAttribute: ""),
+        (attribute: "ObservationIgnored", keptAttribute: "@ObservationIgnored "),
+        (attribute: "IgnoreCoding", keptAttribute: "@IgnoreCoding "),
+        (attribute: "IgnoreEncoding", keptAttribute: "@IgnoreEncoding "),
+    ])
+    func ignoredAndSynchronizedTogetherIsAnError(attribute: String, keptAttribute: String) {
+        assertSettingsModelExpansion(
+            #"""
+            @SettingsModel
+            final class Settings: PersistentSettings {
+                var general = General()
+                @CloudSynchronized @\#(attribute) var lastOpenedPage = ""
+                #if DEBUG
+                @\#(attribute) @CloudSynchronized var debugOverlay = false
+                #endif
+            }
+            """#,
+            expandedSource: #"""
+            final class Settings: PersistentSettings {
+                var general = General()
+                \#(keptAttribute)var lastOpenedPage = ""
+                #if DEBUG
+                \#(keptAttribute)var debugOverlay = false
+                #endif
+
+                @MainActor func accessPersistedValues() {
+                    _ = general
+                }
+
+                @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
+                    [
+                        UIFoundationSettings.PersistedProperty(\Settings.general, name: "general"),
+                    ]
+                }
+            }
+            """#,
+            diagnostics: [
+                DiagnosticSpec(
+                    message: "@SettingsModel cannot synchronize 'lastOpenedPage', which @\(attribute) leaves out of persistence; remove @CloudSynchronized or @\(attribute)",
+                    line: 4,
+                    column: 5
+                ),
+                DiagnosticSpec(
+                    message: "@SettingsModel cannot synchronize 'debugOverlay', which @\(attribute) leaves out of persistence; remove @CloudSynchronized or @\(attribute)",
+                    line: 6,
+                    column: 5 + attribute.count + 2
+                ),
+            ]
+        )
+    }
+
+    /// The marker changes nothing about `#if`: a marked stored `var` inside one
+    /// is still left out, with the same warning.
+    @Test
+    func synchronizedPropertyInsideIfConfigStillWarns() {
+        assertSettingsModelExpansion(
+            #"""
+            @SettingsModel
+            final class Settings: PersistentSettings {
+                var general = General()
+                #if os(macOS)
+                @CloudSynchronized var touchBar = false
+                #endif
+            }
+            """#,
+            expandedSource: #"""
+            final class Settings: PersistentSettings {
+                var general = General()
+                #if os(macOS)
+                var touchBar = false
+                #endif
+
+                @MainActor func accessPersistedValues() {
+                    _ = general
+                }
+
+                @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
+                    [
+                        UIFoundationSettings.PersistedProperty(\Settings.general, name: "general"),
+                    ]
+                }
+            }
+            """#,
+            diagnostics: [
+                DiagnosticSpec(
+                    message: "@SettingsModel does not persist 'touchBar' declared inside '#if'; move it out of the '#if' or mark it @PersistenceIgnored",
+                    line: 5,
+                    column: 28,
                     severity: .warning
                 ),
             ]

@@ -134,6 +134,18 @@ public final class SettingsStore<Value: SettingsModel> {
     @ObservationIgnored
     private var hasRecordedPersistedState = false
 
+    /// Whether ``persistedBaseline`` was taken from what storage really holds:
+    /// a load that decoded the stored data, a successful write, or a merged
+    /// read-back. `false` before any of them, and after a first load that
+    /// found nothing stored or could not read it — there the baseline is only
+    /// the default value in memory — until the first write.
+    ///
+    /// Cloud synchronization reads it before uploading a branch the cloud
+    /// store lacks: defaults that never came from storage must not go up
+    /// while iCloud's first download may still be on its way.
+    @ObservationIgnored
+    private(set) var persistedBaselineCameFromStorage = false
+
     /// Counts merges that wrote an external value into memory. The
     /// asynchronous ``save()`` compares it across its write: a merge made
     /// while the write was in flight left memory ahead of what the write put
@@ -159,21 +171,62 @@ public final class SettingsStore<Value: SettingsModel> {
     @ObservationIgnored
     private(set) var storageReportsExternalChanges = false
 
+    /// Whether a ``load()`` has recorded its outcome. Cloud synchronization
+    /// starts only after one has: until then the local file is not the
+    /// starting point yet.
+    @ObservationIgnored
+    private var hasRecordedLoadOutcome = false
+
+    /// Synchronizes the branches marked ``CloudSynchronized()``; `nil` when
+    /// synchronization is off, or on for a model with no such branch.
+    @ObservationIgnored
+    private(set) var cloudSynchronizer: SettingsCloudSynchronizer<Value>?
+
+    /// How many times this store reported that synchronization is on but the
+    /// model has no synchronized branch; tests read it instead of the log.
+    /// Counted rather than flagged, so a second report shows up.
+    @ObservationIgnored
+    private(set) var reportedMissingSynchronizedBranchCount = 0
+
     /// - Parameters:
     ///   - defaultValue: Used until ``load()`` replaces it, and kept as-is if
     ///     there is nothing stored.
     ///   - storage: Where to persist.
     ///   - autoSaveDelay: How long to wait after the last change before
     ///     writing. Changes inside one delay window collapse into one write.
+    ///   - cloudSynchronization: Whether the branches marked
+    ///     ``CloudSynchronized()`` are synchronized between devices. Starts
+    ///     after the first ``load()`` that reads the stored settings or finds
+    ///     none, and not while saving is suspended. A key longer than 128
+    ///     UTF-16 code units — prefix and branch name — stops the process
+    ///     here.
     public init(
         defaultValue: Value,
         storage: any SettingsStorage,
-        autoSaveDelay: Duration = .seconds(1)
+        autoSaveDelay: Duration = .seconds(1),
+        cloudSynchronization: SettingsCloudSynchronization = .disabled
     ) {
         value = defaultValue
         self.storage = storage
         self.autoSaveDelay = autoSaveDelay
+        var reportsMissingSynchronizedBranch = false
+        if let cloudKeyValueStore = cloudSynchronization.cloudKeyValueStore {
+            let properties = Value.persistedProperties
+            if properties.contains(where: \.isCloudSynchronized) {
+                cloudSynchronizer = SettingsCloudSynchronizer(
+                    keyValueStore: cloudKeyValueStore,
+                    keyPrefix: cloudSynchronization.keyPrefix ?? SettingsCloudSynchronization.defaultKeyPrefix(for: Value.self),
+                    properties: properties
+                )
+            } else {
+                reportsMissingSynchronizedBranch = true
+            }
+        }
         armPersistenceObservation()
+        if reportsMissingSynchronizedBranch {
+            reportedMissingSynchronizedBranchCount += 1
+            #log(.fault, "iCloud synchronization is on for \(String(describing: Value.self), privacy: .public), but no branch is marked @CloudSynchronized — or the model has no property table — so nothing is synchronized.")
+        }
     }
 
     deinit {
@@ -196,6 +249,12 @@ public final class SettingsStore<Value: SettingsModel> {
     /// The first call asks for the stream before it reads, so a write landing
     /// during the read is reported too; reports are handled only after the
     /// call returns.
+    ///
+    /// A later call that decodes the stored settings while cloud
+    /// synchronization runs reconciles every synchronized branch with iCloud
+    /// again, as the first one did: a value adopted from another device and
+    /// not yet written is taken from iCloud anew rather than lost to the
+    /// file's older one.
     @discardableResult
     public func load() async -> LoadOutcome {
         let externalChanges = makeExternalChangeStreamOnFirstLoad()
@@ -241,21 +300,45 @@ public final class SettingsStore<Value: SettingsModel> {
     /// by itself: a read-back that finds a decodable payload, or finds the
     /// data deleted, resumes saving on its own. Does nothing when saving is
     /// not suspended.
+    ///
+    /// Starts cloud synchronization if a failed load held it back, and
+    /// reconciles a cloud change that arrived while saving was suspended.
     public func resumeSaving() {
         isSavingSuspended = false
+        startCloudSynchronizationIfReady()
     }
 
     /// Suspends saving after a failed load, so the defaults never land on
-    /// top of data this build could not read; any other outcome resumes it.
+    /// top of data this build could not read; any other outcome resumes it,
+    /// and starts cloud synchronization if it has not started.
+    ///
+    /// Called for a load's outcome and for a read-back's, which only runs
+    /// after a load.
     private func recordOutcome(_ outcome: LoadOutcome) -> LoadOutcome {
+        hasRecordedLoadOutcome = true
         if case .failed = outcome {
             autoSaveTask?.cancel()
             autoSaveTask = nil
             isSavingSuspended = true
         } else {
             isSavingSuspended = false
+            startCloudSynchronizationIfReady()
         }
         return outcome
+    }
+
+    /// Starts cloud synchronization once a load has run and saving is not
+    /// suspended: a value adopted from the cloud has to be writable to the
+    /// local file. Once started, tells it saving is possible, so it can
+    /// reconcile a cloud change it held back while saving was suspended.
+    /// Does nothing when synchronization is off.
+    private func startCloudSynchronizationIfReady() {
+        guard hasRecordedLoadOutcome, !isSavingSuspended, let cloudSynchronizer else { return }
+        if cloudSynchronizer.isStarted {
+            cloudSynchronizer.savingDidResume()
+        } else {
+            cloudSynchronizer.start(store: self)
+        }
     }
 
     /// Nothing stored is not a failure: the default value simply stays.
@@ -273,10 +356,17 @@ public final class SettingsStore<Value: SettingsModel> {
     }
 
     /// Decodes a stored payload and makes it the current value.
+    ///
+    /// With cloud synchronization already started, the synchronizer is told:
+    /// the value it adopted from iCloud and was waiting to see written may
+    /// just have been replaced by the file's older one. It reconciles every
+    /// branch — at once, or once saving resumes, which the outcome this load
+    /// records does when saving was suspended.
     private func adopt(_ data: Data) -> LoadOutcome {
         do {
             replaceValue(with: try JSONDecoder().decode(Value.self, from: data))
-            recordPersisted(data, encodings: currentEncodings())
+            recordPersisted(data, encodings: currentEncodings(), cameFromStorage: true)
+            cloudSynchronizer?.storeDidLoadStoredValue()
             return .loaded
         } catch {
             // The bytes stay on record even though they could not be read; see
@@ -300,7 +390,7 @@ public final class SettingsStore<Value: SettingsModel> {
         if hasRecordedPersistedState {
             lastPersistedData = data
         } else {
-            recordPersisted(data, encodings: currentEncodings())
+            recordPersisted(data, encodings: currentEncodings(), cameFromStorage: false)
         }
     }
 
@@ -429,8 +519,11 @@ public final class SettingsStore<Value: SettingsModel> {
             return .undecodable
         }
         let mergeResult = merge(incoming)
-        recordPersisted(data, encodings: mergeResult.baseline)
+        recordPersisted(data, encodings: mergeResult.baseline, cameFromStorage: true)
         _ = recordOutcome(.loaded)
+        // The branches taken from storage have settled; the ones kept here
+        // settle when their save writes them.
+        cloudSynchronizer?.branchesDidSettle()
         return .merged(leavesUnwrittenChange: mergeResult.leavesUnwrittenChange)
     }
 
@@ -583,8 +676,13 @@ public final class SettingsStore<Value: SettingsModel> {
 
     /// Records what storage now holds: its bytes, and the encodings taken
     /// when those bytes were produced.
-    private func recordPersisted(_ data: Data?, encodings: Encodings) {
+    ///
+    /// - Parameter cameFromStorage: Whether `encodings` describe what storage
+    ///   holds, rather than the default value standing in for it; see
+    ///   ``persistedBaselineCameFromStorage``.
+    private func recordPersisted(_ data: Data?, encodings: Encodings, cameFromStorage: Bool) {
         hasRecordedPersistedState = true
+        persistedBaselineCameFromStorage = cameFromStorage
         lastPersistedData = data
         persistedBaseline = encodings.branches
         persistedValueEncoding = encodings.value
@@ -596,6 +694,9 @@ public final class SettingsStore<Value: SettingsModel> {
     /// When the storage reports external changes, storage is read first and
     /// anything changed there is merged in before the write, so a change
     /// whose report has not arrived yet is not overwritten.
+    ///
+    /// With cloud synchronization started, the synchronized branches this
+    /// write changed are uploaded once it succeeds; auto-saves take this path.
     ///
     /// Throws ``SaveError/storedDataNotLoaded`` and writes nothing while
     /// ``isSavingSuspended`` is `true`, or when that read finds bytes this
@@ -614,7 +715,8 @@ public final class SettingsStore<Value: SettingsModel> {
         try await storage.save(data)
         // Storage holds what this write put there, so that is what is
         // recorded, merge or no merge.
-        recordPersisted(data, encodings: encodings)
+        recordPersisted(data, encodings: encodings, cameFromStorage: true)
+        cloudSynchronizer?.branchesDidSettle()
         // A merge made meanwhile left memory ahead of storage, and this write
         // may have replaced the external value it merged. The branches it
         // took now differ from the baseline just recorded; write them back.
@@ -633,6 +735,10 @@ public final class SettingsStore<Value: SettingsModel> {
     ///
     /// Reads storage first, as the asynchronous overload does.
     ///
+    /// With cloud synchronization started, uploads the branches the write
+    /// settled and then asks iCloud to synchronize, so the change has its
+    /// best chance of leaving before the process ends.
+    ///
     /// Throws ``SaveError/storedDataNotLoaded`` and writes nothing while
     /// ``isSavingSuspended`` is `true`, or when that read finds bytes this
     /// build cannot decode.
@@ -645,7 +751,9 @@ public final class SettingsStore<Value: SettingsModel> {
         // anything in between; the asynchronous overload has to check.
         let encodings = currentEncodings()
         try storage.save(data)
-        recordPersisted(data, encodings: encodings)
+        recordPersisted(data, encodings: encodings, cameFromStorage: true)
+        cloudSynchronizer?.branchesDidSettle()
+        cloudSynchronizer?.synchronizeIfStarted()
     }
 
     /// A property mutation may have fired Observation's callback but not yet

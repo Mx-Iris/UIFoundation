@@ -22,7 +22,19 @@ extension SettingsModelMacro: MemberMacro {
             return []
         }
 
-        let propertyNames = collectPersistedPropertyNames(in: classDeclaration)
+        let persistedProperties = collectPersistedProperties(in: classDeclaration)
+        let propertyNames = persistedProperties.map(\.name)
+        for conflict in collectCloudSynchronizedConflicts(in: classDeclaration) {
+            context.diagnose(
+                Diagnostic(
+                    node: conflict.cloudSynchronizedAttribute,
+                    message: SettingsModelDiagnostic.cloudSynchronizedPropertyIsExcluded(
+                        names: conflict.propertyNames,
+                        excludingAttributeName: conflict.excludingAttributeName
+                    )
+                )
+            )
+        }
         for identifierPattern in collectStoredPropertiesInsideIfConfig(in: classDeclaration) {
             context.diagnose(
                 Diagnostic(
@@ -68,7 +80,7 @@ extension SettingsModelMacro: MemberMacro {
         return [
             observationList,
             makePersistedProperties(
-                propertyNames: propertyNames,
+                persistedProperties: persistedProperties,
                 className: classDeclaration.name.trimmed.text,
                 accessModifier: memberAccessModifier
             ),
@@ -113,17 +125,79 @@ extension SettingsModelMacro: ExtensionMacro {
 // MARK: - Collecting properties
 
 extension SettingsModelMacro {
-    /// The names of the instance stored `var`s declared directly in the class
-    /// body, in declaration order, minus those carrying one of
+    /// One property the macro persists.
+    struct PersistedPropertyDeclaration: Equatable {
+        /// The name as written in source, backticks included.
+        var name: String
+        /// Whether the declaration carries ``cloudSynchronizedAttributeName``.
+        var isCloudSynchronized: Bool
+    }
+
+    /// A declaration that asks to be synchronized and left out at once.
+    struct CloudSynchronizedConflict {
+        var cloudSynchronizedAttribute: AttributeSyntax
+        /// The declaration's identifiers, without backticks.
+        var propertyNames: [String]
+        /// The first excluding attribute, by its last name component.
+        var excludingAttributeName: String
+    }
+
+    /// The instance stored `var`s declared directly in the class body, in
+    /// declaration order, minus those carrying one of
     /// ``excludingAttributeNames``. Properties with `willSet` / `didSet` count.
     /// Members inside `#if` are not mirrored; see
     /// ``collectStoredPropertiesInsideIfConfig(in:)``.
-    static func collectPersistedPropertyNames(in classDeclaration: ClassDeclSyntax) -> [String] {
-        classDeclaration.memberBlock.members.flatMap { member -> [String] in
+    static func collectPersistedProperties(in classDeclaration: ClassDeclSyntax) -> [PersistedPropertyDeclaration] {
+        classDeclaration.memberBlock.members.flatMap { member -> [PersistedPropertyDeclaration] in
             guard let variableDeclaration = member.decl.as(VariableDeclSyntax.self) else {
                 return []
             }
-            return persistedIdentifiers(of: variableDeclaration).map { $0.identifier.trimmed.text }
+            let isCloudSynchronized = cloudSynchronizedAttribute(of: variableDeclaration) != nil
+            return persistedIdentifiers(of: variableDeclaration).map { identifierPattern in
+                PersistedPropertyDeclaration(
+                    name: identifierPattern.identifier.trimmed.text,
+                    isCloudSynchronized: isCloudSynchronized
+                )
+            }
+        }
+    }
+
+    /// Every variable declaration in the class body, `#if` clauses included,
+    /// that carries ``cloudSynchronizedAttributeName`` together with one of
+    /// ``excludingAttributeNames``, in source order.
+    static func collectCloudSynchronizedConflicts(in classDeclaration: ClassDeclSyntax) -> [CloudSynchronizedConflict] {
+        variableDeclarations(in: classDeclaration.memberBlock.members).compactMap { variableDeclaration in
+            guard let cloudSynchronizedAttribute = cloudSynchronizedAttribute(of: variableDeclaration),
+                  let excludingAttributeName = excludingAttributeName(of: variableDeclaration)
+            else {
+                return nil
+            }
+            return CloudSynchronizedConflict(
+                cloudSynchronizedAttribute: cloudSynchronizedAttribute,
+                propertyNames: variableDeclaration.bindings.compactMap { binding in
+                    binding.pattern.as(IdentifierPatternSyntax.self).map { unescapedName($0.identifier.trimmed.text) }
+                },
+                excludingAttributeName: excludingAttributeName
+            )
+        }
+    }
+
+    /// The variable declarations among the members and, recursively, inside
+    /// their `#if` clauses, in source order.
+    private static func variableDeclarations(in members: MemberBlockItemListSyntax) -> [VariableDeclSyntax] {
+        members.flatMap { member -> [VariableDeclSyntax] in
+            if let variableDeclaration = member.decl.as(VariableDeclSyntax.self) {
+                return [variableDeclaration]
+            }
+            guard let ifConfigDeclaration = member.decl.as(IfConfigDeclSyntax.self) else {
+                return []
+            }
+            return ifConfigDeclaration.clauses.flatMap { clause -> [VariableDeclSyntax] in
+                guard case .decls(let clauseMembers) = clause.elements else {
+                    return []
+                }
+                return variableDeclarations(in: clauseMembers)
+            }
         }
     }
 
@@ -167,6 +241,32 @@ extension SettingsModelMacro {
         "IgnoreEncoding",
     ]
 
+    /// The marker, by its last name component, that flags a property's table
+    /// entry as synchronized through iCloud.
+    static let cloudSynchronizedAttributeName = "CloudSynchronized"
+
+    private static func cloudSynchronizedAttribute(of variableDeclaration: VariableDeclSyntax) -> AttributeSyntax? {
+        for element in variableDeclaration.attributes {
+            if case .attribute(let attribute) = element,
+               lastNameComponent(of: attribute.attributeName) == cloudSynchronizedAttributeName {
+                return attribute
+            }
+        }
+        return nil
+    }
+
+    /// The last name component of the declaration's first excluding attribute.
+    private static func excludingAttributeName(of variableDeclaration: VariableDeclSyntax) -> String? {
+        for element in variableDeclaration.attributes {
+            guard case .attribute(let attribute) = element else { continue }
+            let attributeName = lastNameComponent(of: attribute.attributeName)
+            if excludingAttributeNames.contains(attributeName) {
+                return attributeName
+            }
+        }
+        return nil
+    }
+
     /// The bindings of one declaration that the macro persists: instance
     /// stored `var`s with a plain identifier, carrying none of
     /// ``excludingAttributeNames``.
@@ -180,11 +280,7 @@ extension SettingsModelMacro {
         if isTypeProperty {
             return []
         }
-        let isExcluded = variableDeclaration.attributes.contains { element in
-            guard case .attribute(let attribute) = element else { return false }
-            return excludingAttributeNames.contains(lastNameComponent(of: attribute.attributeName))
-        }
-        if isExcluded {
+        if excludingAttributeName(of: variableDeclaration) != nil {
             return []
         }
         return variableDeclaration.bindings.compactMap { binding in
@@ -235,17 +331,20 @@ extension SettingsModelMacro {
     }
 
     private static func makePersistedProperties(
-        propertyNames: [String],
+        persistedProperties: [PersistedPropertyDeclaration],
         className: String,
         accessModifier: String
     ) -> DeclSyntax {
         let tableType = "[UIFoundationSettings.PersistedProperty<\(className)>]"
         let table: String
-        if propertyNames.isEmpty {
+        if persistedProperties.isEmpty {
             table = "[]"
         } else {
-            let entries = propertyNames.map { propertyName in
-                "        UIFoundationSettings.PersistedProperty(\\\(className).\(propertyName), name: \"\(unescapedName(propertyName))\"),\n"
+            // An unmarked entry omits the argument, so its expansion is the
+            // same as before the marker existed.
+            let entries = persistedProperties.map { property in
+                let synchronizationArgument = property.isCloudSynchronized ? ", isCloudSynchronized: true" : ""
+                return "        UIFoundationSettings.PersistedProperty(\\\(className).\(property.name), name: \"\(unescapedName(property.name))\"\(synchronizationArgument)),\n"
             }
             table = "[\n\(entries.joined())    ]"
         }

@@ -8,6 +8,9 @@ enum SettingsModelDiagnostic: DiagnosticMessage {
     /// The macro does not mirror `#if` clauses, so a stored `var` inside one
     /// is neither observed nor in the table.
     case storedPropertyInsideIfConfig(name: String)
+    /// `@CloudSynchronized` on a property that one of the excluding attributes
+    /// leaves out of persistence: what is not persisted cannot be synchronized.
+    case cloudSynchronizedPropertyIsExcluded(names: [String], excludingAttributeName: String)
 
     var message: String {
         switch self {
@@ -19,6 +22,8 @@ enum SettingsModelDiagnostic: DiagnosticMessage {
             "@SettingsModel found no stored 'var' to persist"
         case .storedPropertyInsideIfConfig(let name):
             "@SettingsModel does not persist '\(name)' declared inside '#if'; move it out of the '#if' or mark it @PersistenceIgnored"
+        case .cloudSynchronizedPropertyIsExcluded(let names, let excludingAttributeName):
+            "@SettingsModel cannot synchronize \(names.map { "'\($0)'" }.joined(separator: ", ")), which @\(excludingAttributeName) leaves out of persistence; remove @CloudSynchronized or @\(excludingAttributeName)"
         }
     }
 
@@ -28,13 +33,14 @@ enum SettingsModelDiagnostic: DiagnosticMessage {
         case .notFinal: "notFinal"
         case .nothingToPersist: "nothingToPersist"
         case .storedPropertyInsideIfConfig: "storedPropertyInsideIfConfig"
+        case .cloudSynchronizedPropertyIsExcluded: "cloudSynchronizedPropertyIsExcluded"
         }
         return MessageID(domain: "UIFoundationSettingsMacros", id: identifier)
     }
 
     var severity: DiagnosticSeverity {
         switch self {
-        case .notAClass, .notFinal:
+        case .notAClass, .notFinal, .cloudSynchronizedPropertyIsExcluded:
             .error
         case .nothingToPersist, .storedPropertyInsideIfConfig:
             .warning
