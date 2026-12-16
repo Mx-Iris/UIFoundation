@@ -26,7 +26,7 @@ UIFoundation                     umbrella product — @_exported imports the mod
     └── UIFoundationCarbonInternal      private HIToolbox / NSMenu headers
 
 UIFoundationSettings             `Settings` trait, macOS 14+ / iOS 17+ / tvOS 17+ / watchOS 10+ / visionOS 1+; model layer
-└── UIFoundationSettingsMacros    `@SettingsModel` / `@PersistenceIgnored` plugin, on swift-syntax
+└── UIFoundationSettingsMacros    `@SettingsModel` / `@PersistenceIgnored` / `@CloudSynchronized` plugin, on swift-syntax
 UIFoundationSettingsUI           `Settings` trait; page building blocks macOS 14+ / iOS 17+ / visionOS 1+, window macOS only, list host iOS / visionOS
 UIFoundationComponent            frame-computing layout system ported from lkzhao/UIComponent
 UIFoundationWindowedRows         data layer for tables of millions of rows; depends on no target here
@@ -205,7 +205,10 @@ Opt-in traits (wiring in the trait block below):
   never schedules an auto-save: `@SettingsModel` writes the method, but not for a stored `var` inside
   `#if` (it warns), and a hand-written one must list every encoded property. Without the macro's
   property table, a change another process makes to the file replaces the whole value and drops
-  unsaved local edits.
+  unsaved local edits. `.keyValueStore()` synchronization fails silently without the
+  `com.apple.developer.ubiquity-kvstore-identifier` entitlement: nothing throws and the store reports
+  nothing, values just never leave the device. The system may log `… entitlement needed to use cloud
+  preferences` in Console — the clue to search for.
 - **SpotlightPanel** (`SpotlightPanel`, enables `AppleInternal` + `Navigation`) —
   `UIFoundationAppleInternal/SpotlightPanel/` — [SpotlightPanel.md](Documentations/SpotlightPanel.md).
   The window stays borderless: `.titled` draws a second platter 40 pt outside the real one.
