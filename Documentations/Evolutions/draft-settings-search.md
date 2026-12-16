@@ -772,7 +772,7 @@ C2. **检查点：全量**（已完成） —— 依赖：1 到 8
 
 最终验证（2026-12-16，功能分支末端）：
 
-- MacBook（macOS 27.2）上 `swift test --traits Settings --filter "Settings|FileSystemChangeMonitorTests"` → 退出码 0，`✔ Test run with 251 tests in 26 suites passed`；其中搜索的六组测试 68 个。
+- MacBook（macOS 27.2）上 `swift test --traits Settings --filter "Settings|FileSystemChangeMonitorTests"` → 退出码 0，`✔ Test run with 251 tests in 26 suites passed`。
 - Ultra 上的 macOS 26.6.2 虚拟机：`SettingsSearchRevealTests|SettingsSearchSidebarTests|SettingsWindowChromeTests` → 退出码 0，23 个测试通过（第 8 步，测的是当时的提交，之后的修复没有在 26 上重跑）。
 - 本机全 trait `swift build` 退出码 0；`UIFoundationSettingsUI` 交叉编译到 iOS 模拟器退出码 0（第 7 步时四个平台都通过）；示例 App 从名为 `UIFoundation` 的临时副本构建退出码 0。
 
@@ -832,4 +832,4 @@ C2. **检查点：全量**（已完成） —— 依赖：1 到 8
 | 2026-12-16 | 回车每次都打开第一条结果，经 `SettingsSearchSession.openFirstResult(in:with:)` | 只写选中项时，第一条已选中就不会再触发打开 |
 | 2026-12-16 | 匹配时查询与文字各按当前 locale 和不带 locale 折叠两次，任一能匹配就算 | 土耳其语 locale 下 `I` 折成无点的 `ı`，没本地化的英文标题会搜不到（实测） |
 | 2026-12-16 | 契约写明标记挂在 `if let`、`if / else`、`switch` 分支内的控件上可以找到 | 实测通过；标记挂在条件视图外的对照仍滚不到，两者都留作测试 |
-| 2026-12-16 | 实现完成，待用户看过后收尾 | 三轮自审：发现 13 条，修了 5 条（各带回归测试），文档改了 6 处，1 条登记为不修；默认动画滚动留给目测 |
+| 2026-12-16 | 实现完成，待用户看过后收尾 | 三轮自审共 13 条发现：3 条代码问题修复并各带回归测试，1 条补测试证实了指南的说法，8 条改文档或提案，1 条登记为不修；默认动画滚动留给目测 |
