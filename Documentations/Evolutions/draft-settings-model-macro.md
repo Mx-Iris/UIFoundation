@@ -311,9 +311,10 @@ C1. **检查点：宏可以替代手写列表**（已完成） —— 依赖：�
    - 证据：示例 App 先删手写方法、不加宏时构建退出码 65（`Type 'WorkbenchSettings' does not conform to protocol 'SettingsModel'`）；贴上 `@SettingsModel` 后从名为 `UIFoundation` 的临时副本构建 → 退出码 0，`** BUILD SUCCEEDED **`。
      `rg -n "accessPersistedValues" Documentations/SettingsWindow.md AgentPlugins/` 只剩机制说明、宏的生成结果与「不用宏时」的写法；两个 `plugin.json` 都是 1.7.0。
 
-C2. **检查点：全 trait 构建与整套设置测试** —— 依赖：步骤 1–6
+C2. **检查点：全 trait 构建与整套设置测试**（已完成） —— 依赖：步骤 1–6
    - 验收：CLAUDE.md 里的全 trait `swift build` 退出码 0；`swift test --traits Settings --filter Settings` 退出码 0，并有汇总行（测试按项目约定放到 MacBook 上跑）
-   - 证据：
+   - 证据：本机全 trait `queued-build swift build --traits AppKitPlus,…,WelcomePanel …` → 退出码 0，`Build complete!`。
+     `remote-build --host macbook -- queued-build swift test --traits Settings --filter Settings …` → 退出码 0：`✔ Test run with 103 tests in 15 suites passed`，宏测试 target `✔ Test run with 11 tests in 1 suite passed`。
 
 ## 实测结果
 
