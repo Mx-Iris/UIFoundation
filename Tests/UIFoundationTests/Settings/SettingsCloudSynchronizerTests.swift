@@ -773,6 +773,66 @@ struct SettingsCloudSynchronizerTests {
         #expect(keyValueStore.values[appearanceKey] == fileAppearanceData)
     }
 
+    @Test("a reconcile that finds a key missing while its branch holds an edit not yet written leaves the file's older value off iCloud; the edit uploads once saved")
+    func reconcileDoesNotUploadAnOlderFileValueForAMissingKeyWhileAnEditIsUnwritten() async throws {
+        let storage = SynchronizerTestStorage(initialData: try storedSettings())
+        let keyValueStore = InMemoryCloudKeyValueStore()
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore)
+        await store.load()
+
+        // Edited here; the store's auto-save delay is long, so it stays unwritten.
+        let editedAppearance = SynchronizedSettings.Appearance(theme: "edited here", fontSize: 14)
+        store.value.appearance = editedAppearance
+
+        // The new account's store lacks the edited branch's key.
+        let remoteGeneral = SynchronizedSettings.General(opensAtLogin: true)
+        keyValueStore.replaceValue(nil, forKey: appearanceKey)
+        keyValueStore.replaceValue(try cloudEncoding(of: remoteGeneral), forKey: generalKey)
+        keyValueStore.removeRecordedEvents()
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .accountChange, changedKeys: []))
+        // The other branch shows that the reconcile ran.
+        #expect(await waitUntil { store.value.general == remoteGeneral }, "the change was never handled")
+
+        #expect(store.value.appearance == editedAppearance)
+        #expect(!keyValueStore.writtenKeys.contains(appearanceKey), "the file's older value was uploaded while a newer edit was unwritten")
+
+        try await store.save()
+        #expect(
+            keyValueStore.events == [.set(key: appearanceKey, data: try cloudEncoding(of: editedAppearance))],
+            "the edit did not fill the missing key once written, or something else was uploaded"
+        )
+    }
+
+    @Test("a reconcile that finds a key missing while an adopted value awaits its write leaves the pre-adoption value off iCloud; the adopted value fills the key once written")
+    func reconcileDoesNotUploadThePreAdoptionValueForAMissingKeyWhileTheAdoptionIsUnwritten() async throws {
+        let storage = SynchronizerTestStorage(initialData: try storedSettings())
+        let keyValueStore = InMemoryCloudKeyValueStore()
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore)
+        await store.load()
+
+        let remoteAppearance = SynchronizedSettings.Appearance(theme: "from another device", fontSize: 21)
+        keyValueStore.replaceValue(try cloudEncoding(of: remoteAppearance), forKey: appearanceKey)
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .serverChange, changedKeys: [appearanceKey]))
+        #expect(await waitUntil { store.value.appearance == remoteAppearance })
+
+        // The adoption is still unwritten when the key disappears.
+        let remoteGeneral = SynchronizedSettings.General(opensAtLogin: true)
+        keyValueStore.replaceValue(nil, forKey: appearanceKey)
+        keyValueStore.replaceValue(try cloudEncoding(of: remoteGeneral), forKey: generalKey)
+        keyValueStore.removeRecordedEvents()
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .accountChange, changedKeys: []))
+        #expect(await waitUntil { store.value.general == remoteGeneral }, "the change was never handled")
+
+        #expect(store.value.appearance == remoteAppearance)
+        #expect(!keyValueStore.writtenKeys.contains(appearanceKey), "the file's pre-adoption value was uploaded while the adoption was unwritten")
+
+        try await store.save()
+        #expect(
+            keyValueStore.events == [.set(key: appearanceKey, data: try cloudEncoding(of: remoteAppearance))],
+            "the adopted value did not fill the missing key once written, or something else was uploaded"
+        )
+    }
+
     // MARK: - Errors and limits
 
     /// How an undecodable iCloud value reaches the store: each of the three
@@ -890,6 +950,38 @@ struct SettingsCloudSynchronizerTests {
         #expect(await waitUntil { store.value.general == remoteGeneral }, "the change was never handled")
         #expect(store.value.appearance == localAppearance)
         #expect(synchronizer.unreadableBranchNames.isEmpty, "a decodable value marked the branch unreadable")
+    }
+
+    @Test("a decodable iCloud value lifts the unreadable mark even when a local change not yet written is kept over it, so that change uploads once saved")
+    func decodableCloudValueClearsTheMarkEvenWhenTheLocalChangeIsKept() async throws {
+        let storage = SynchronizerTestStorage(initialData: try storedSettings())
+        let keyValueStore = InMemoryCloudKeyValueStore()
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore)
+        await store.load()
+        let synchronizer = try #require(store.cloudSynchronizer)
+
+        keyValueStore.replaceValue(undecodableData, forKey: appearanceKey)
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .serverChange, changedKeys: [appearanceKey]))
+        #expect(await waitUntil { synchronizer.unreadableBranchNames == ["appearance"] }, "the undecodable value was never noticed")
+
+        // Edited here; the store's auto-save delay is long, so it stays unwritten.
+        let localAppearance = SynchronizedSettings.Appearance(theme: "edited here", fontSize: 16)
+        store.value.appearance = localAppearance
+        let remoteGeneral = SynchronizedSettings.General(opensAtLogin: true)
+        keyValueStore.replaceValue(try cloudEncoding(of: SynchronizedSettings.Appearance(theme: "readable again", fontSize: 18)), forKey: appearanceKey)
+        keyValueStore.replaceValue(try cloudEncoding(of: remoteGeneral), forKey: generalKey)
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .serverChange, changedKeys: [appearanceKey, generalKey]))
+        // The clean branch in the same change shows that the change was handled.
+        #expect(await waitUntil { store.value.general == remoteGeneral }, "the change was never handled")
+
+        #expect(store.value.appearance == localAppearance, "an unsaved local edit was replaced")
+        #expect(synchronizer.unreadableBranchNames.isEmpty, "a decodable iCloud value left the mark on a branch changed here")
+
+        try await store.save()
+        #expect(
+            keyValueStore.values[appearanceKey] == (try cloudEncoding(of: localAppearance)),
+            "the local edit stayed off iCloud after the cloud value became readable again"
+        )
     }
 
     @Test("a quota violation is reported, even while saving is suspended, and changes nothing")
