@@ -24,7 +24,7 @@
   `SettingsScene`，后者可由 macOS 26 AppKit 通过 `NSHostingSceneRepresentation` 注册；改
   `SettingsConfiguration.style` 即可换成工具栏标签式的经典设置窗口，窗口高度随每页伸缩；另带一个会自己
   持久化的 `@Observable` 设置模型。**含一条踩了就静默漏存的契约**：`accessPersistedValues()` 必须读取
-  每个编码属性。另有 section 级失效粒度、为什么 `AppSettings` 不遵守 `DynamicProperty`、`@Observable`
+  每个编码属性——贴上 `@SettingsModel` 就由宏生成，只剩 `#if` 里的属性要留意（宏会警告）。另有 section 级失效粒度、为什么 `AppSettings` 不遵守 `DynamicProperty`、`@Observable`
   与 Codable 的配合方式，以及侧栏禁折叠为何不需要 swizzle 的实测结论。
 
 - [Navigation](Navigation.md) —— 视图控制器导航栈与推入/弹出转场，移植自 macOS App Store 自己那套。

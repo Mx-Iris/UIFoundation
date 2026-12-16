@@ -2,6 +2,7 @@
 
 import Foundation
 import Observation
+import OSToolbox
 
 /// Holds an observable settings object and persists it.
 ///
@@ -12,14 +13,10 @@ import Observation
 ///
 /// ```swift
 /// @Observable
+/// @SettingsModel        // writes accessPersistedValues() for you
 /// final class Settings: PersistentSettings {
 ///     var general = General()
 ///     var appearance = Appearance()
-///
-///     func accessPersistedValues() {
-///         _ = general
-///         _ = appearance
-///     }
 ///
 ///     @MainActor
 ///     static let store = SettingsStore(
@@ -83,6 +80,17 @@ public final class SettingsStore<Value: SettingsModel> {
     /// newer registration makes callbacks from a replaced model harmless.
     @ObservationIgnored
     private var observationGeneration = 0
+
+    /// Whether the first arming has checked the property table, so later
+    /// re-arms — after a load, after an explicit save — stay quiet.
+    @ObservationIgnored
+    private var hasCheckedReferenceTypeBranches = false
+
+    /// Every branch name reported as a reference type, one entry per report;
+    /// tests read it instead of the log. Appended to rather than assigned, so
+    /// a second report shows up as a duplicate.
+    @ObservationIgnored
+    private(set) var reportedReferenceTypeBranchNames: [String] = []
 
     /// - Parameters:
     ///   - defaultValue: Used until ``load()`` replaces it, and kept as-is if
@@ -222,6 +230,7 @@ public final class SettingsStore<Value: SettingsModel> {
     }
 
     private func armPersistenceObservation() {
+        reportReferenceTypeBranchesIfNeeded()
         observationGeneration += 1
         let armedGeneration = observationGeneration
 
@@ -243,6 +252,31 @@ public final class SettingsStore<Value: SettingsModel> {
         }
     }
 
+    /// The names of the model's branches that hold a class instance.
+    ///
+    /// Observation sees such a branch only when it is replaced: editing the
+    /// instance in place schedules no save. A class wrapped in an optional or
+    /// an array is not counted — following it would make the rule complicated
+    /// and noisy. Empty for a model without a property table.
+    static func referenceTypeBranchNames() -> [String] {
+        Value.persistedProperties
+            .filter(\.valueIsReferenceType)
+            .map(\.name)
+    }
+
+    /// Reports reference-type branches once per store, on its first arming.
+    ///
+    /// A fault rather than a trap: replacing such a branch as a whole still
+    /// saves, and a host may rely on exactly that.
+    private func reportReferenceTypeBranchesIfNeeded() {
+        guard !hasCheckedReferenceTypeBranches else { return }
+        hasCheckedReferenceTypeBranches = true
+        for branchName in Self.referenceTypeBranchNames() {
+            reportedReferenceTypeBranchNames.append(branchName)
+            #log(.fault, "Settings branch '\(branchName, privacy: .public)' of \(String(describing: Value.self), privacy: .public) is a reference type: editing it in place does not schedule a save; replace the whole value instead.")
+        }
+    }
+
     private func scheduleAutoSave() {
         autoSaveTask?.cancel()
         autoSaveTask = Task { [autoSaveDelay] in
@@ -252,5 +286,18 @@ public final class SettingsStore<Value: SettingsModel> {
         }
     }
 }
+
+/// Carries the store's logger.
+///
+/// `@Loggable` sits here rather than on ``SettingsStore`` because its members
+/// are marked available from macOS 11, and on a class marked available from
+/// macOS 14 that is an error ("cannot be more available than enclosing
+/// scope"). On a protocol the members are default implementations with no
+/// enclosing availability to exceed.
+@Loggable(subsystem: "UIFoundationSettings", category: "SettingsStore")
+protocol SettingsStoreLogging {}
+
+@available(macOS 14.0, iOS 17.0, macCatalyst 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *)
+extension SettingsStore: SettingsStoreLogging {}
 
 #endif
