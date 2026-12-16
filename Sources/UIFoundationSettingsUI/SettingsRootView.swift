@@ -102,7 +102,9 @@ public struct SettingsRootView: View {
         self.showsNavigationControls = configuration.showsNavigationControls
         let searchIndex = SettingsSearchIndex(pages: resolvedPages)
         self.searchIndex = searchIndex
-        self.showsSearchField = false // temporary probe
+        self.showsSearchField = configuration.showsSearchField(
+            hasDeclaredSearchEntries: searchIndex.hasDeclaredSearchEntries
+        )
         self.providedNavigator = navigator
         self.providedSearchSession = searchSession
         _ownNavigator = State(initialValue: SettingsNavigator(initialPageID: resolvedPages.first?.id))
