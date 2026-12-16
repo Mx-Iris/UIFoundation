@@ -736,11 +736,12 @@ C1. **检查点：macOS 上能用**（自动部分已完成） —— 依赖：4
    - 验收：自动部分由步骤 4、5 的测试覆盖。要你看——打开 Settings Window demo 的侧栏样式窗口（要点击才能打开，截图做不到）：输入「font」看结果与第二行页名；选中后切页、滚动、高亮的观感与时长；后退回到原页；回车打开第一条；无结果画面；清空后的选中项；深浅色；macOS 26 起侧栏搜索框的玻璃外观
    - 证据：自动部分：步骤 4、5 的测试通过（`40 tests in 5 suites`、`17 tests in 2 suites`）。目测部分未做——要你看（打开窗口要点击、搜索要输入）。
 
-7. **iOS、Mac Catalyst、visionOS 的列表宿主** —— 第 17、18 行
+7. **iOS、Mac Catalyst、visionOS 的列表宿主**（已完成） —— 第 17、18 行
    - 依赖：2、3
    - 行为：`navigationStackShowsTheSearchFieldPerVisibility`、`nonEmptyQueryListsResultsInsteadOfPages`、`itemResultPushesThePageAndRevealsTheItem`、`pageResultPushesThePageOnly`、`settingsViewControllerPassesVisibilityThrough`。测试 target 在这些平台上不链接 `UIFoundationSettingsUI`，这些行为测不到（0043 同样如此），由下面的验收覆盖
    - 验收：交叉编译到 iOS 模拟器、iOS 真机、Mac Catalyst、visionOS 模拟器，退出码都是 0。要你看——在 iOS 模拟器或真机上点开结果，看滚动与高亮（开模拟器要用户另行授权；屏幕外的行能否被滚到是这里最大的未知）
-   - 证据：（实现时填）
+   - 证据：`UIFoundationSettingsUI` 交叉编译到 iOS 模拟器、iOS 真机、Mac Catalyst、visionOS 模拟器均退出码 0，四份产物都含新的列表视图与 `init(title:onDone:searchFieldVisibility:pages:)`。可测的部分抽进平台无关的 `SettingsSearchListContent`，MacBook 上 `--filter "SettingsSearch|SettingsConfigurationTests"` 退出码 0，`54 tests in 6 suites passed`。
+     界面效果未看——要你看（不启动模拟器）。
 8. **在 macOS 26 上复测滚动与搜索框** —— 不改代码
    - 依赖：3、4、5
    - 验收：在 Ultra 上的 macOS 26 虚拟机（`xcode-build-and-test` skill 的「macOS 26 环境」，Xcode 26.6）跑 `--filter "SettingsSearchRevealTests|SettingsSearchSidebarTests|SettingsWindowChromeTests"`，全部通过。macOS 14、15 不复测，作为已知风险写进使用指南的「Search」一节
@@ -799,3 +800,4 @@ C2. **检查点：全量** —— 依赖：1 到 8
 | 2026-12-16 | 端到端揭示只让出一次主线程，不用退路 | 实测导航后让出一次即可滚到目标 |
 | 2026-12-16 | 第 5 步不改源码，只补三个入口的测试 | 搜索框挂在 `SettingsRootView` 的侧栏里，三个入口都经它构建 |
 | 2026-12-16 | 示例里工作区单项的标题带上工作区名 | 单项不按所在页的标题匹配，不带名字时搜工作区名只会列出那一页 |
+| 2026-12-16 | `SettingsSearchDestination` 与列表内容的判定放进共用文件 `SettingsSearchListContent.swift` | 测试 target 在 iOS 上不链接 `UIFoundationSettingsUI`，抽成平台无关的逻辑才能在 macOS 上测；macOS 的 `showsSearchField` 也改用同一条规则 |
