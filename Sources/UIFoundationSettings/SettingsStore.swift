@@ -13,14 +13,10 @@ import OSToolbox
 ///
 /// ```swift
 /// @Observable
+/// @SettingsModel        // writes accessPersistedValues() for you
 /// final class Settings: PersistentSettings {
 ///     var general = General()
 ///     var appearance = Appearance()
-///
-///     func accessPersistedValues() {
-///         _ = general
-///         _ = appearance
-///     }
 ///
 ///     @MainActor
 ///     static let store = SettingsStore(

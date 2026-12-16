@@ -26,6 +26,7 @@ UIFoundation                     umbrella product — @_exported imports the mod
     └── UIFoundationCarbonInternal      private HIToolbox / NSMenu headers
 
 UIFoundationSettings             `Settings` trait, macOS 14+ / iOS 17+ / tvOS 17+ / watchOS 10+ / visionOS 1+; model layer
+└── UIFoundationSettingsMacros    `@SettingsModel` / `@PersistenceIgnored` plugin, on swift-syntax
 UIFoundationSettingsUI           `Settings` trait; page building blocks macOS 14+ / iOS 17+ / visionOS 1+, window macOS only, list host iOS / visionOS
 UIFoundationComponent            frame-computing layout system ported from lkzhao/UIComponent
 UIFoundationWindowedRows         data layer for tables of millions of rows; depends on no target here
@@ -45,6 +46,7 @@ AppKitPlus (binary)              linked into UIFoundationAppKit and UIFoundation
   so `import UIFoundation` still sees it on macOS. Contract: [WindowedRows.md](Documentations/WindowedRows.md).
 - `Tests/UIFoundationTests/` — the main test target; coverage is sparse. `Tests/UIFoundationWindowedRowsTests/`
   tests `UIFoundationWindowedRows` on its own, without building the AppKit layers.
+  `Tests/UIFoundationSettingsMacrosTests/` checks `@SettingsModel`'s expansion and diagnostics.
 - `UIFoundationExample-macOS/` — the demo browser app, plus the `ComponentLayoutExample` package.
 - `Documentations/` — one guide per component, indexed in `Documentations/README.md` (Chinese);
   decision records in `Documentations/Evolutions/`.

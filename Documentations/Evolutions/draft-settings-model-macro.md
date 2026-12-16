@@ -101,6 +101,9 @@ XCOrganizer 在这个方法上写了 15 行注释，专门警告另一个同样�
 | `Sources/UIFoundationSettingsMacros/SettingsModelDiagnostic.swift` · `SettingsModelDiagnostic` | 新增 | 四条诊断消息与 fix-it | 宏报错 | 3 |
 | `Tests/UIFoundationSettingsMacrosTests/SettingsModelMacroTests.swift` | 新增 | 展开快照：各种属性写法、两种顺序、诊断与 fix-it | 宏的契约 | 3 |
 | `Tests/UIFoundationTests/Settings/PersistedPropertyTests.swift` | 新增 | 手写表的四种操作 | 表的契约 | 2 |
+| `Tests/UIFoundationTests/Settings/SettingsStoreTests.swift` | 修改 | 引用类型分支只报一次、值类型不报的两个测试 | 第 5 步的行为 | 5 |
+| `Documentations/README.md` | 修改 | SettingsWindow 的介绍改成新约定 | 文档索引与指南一致 | 6 |
+| `Documentations/CodeReviewDecisions.md` | 修改 | 登记自审里判为不修的两条发现 | 已裁决清单 | 自审 |
 | `Tests/UIFoundationTests/Settings/SettingsModelMacroBehaviorTests.swift` | 新增 | 贴宏的模型接上 store：每个分支的修改都会保存，被排除的不保存，带 `didSet` 的照常 | 端到端行为 | 4 |
 | `Sources/UIFoundationSettings/SettingsStore.swift` · `SettingsStore` | 修改 | 第一次挂观察时检查属性表，对引用类型分支报一次日志；日志器来自 internal 协议 `SettingsStoreLogging`（标 `@Loggable`），store 遵循它 | 提议方案第 6 条 | 5 |
 | `UIFoundationExample-macOS/…/Demos/SettingsDemoViewController.swift` | 修改 | 示例模型改用 `@SettingsModel`，删掉手写的 `accessPersistedValues()`；手写 Codable 保留 | 演示新写法 | 6 |
