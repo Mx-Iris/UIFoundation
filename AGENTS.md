@@ -26,7 +26,7 @@ UIFoundation                     umbrella product — @_exported imports the mod
     └── UIFoundationCarbonInternal      private HIToolbox / NSMenu headers
 
 UIFoundationSettings             `Settings` trait, macOS 14+ / iOS 17+ / tvOS 17+ / watchOS 10+ / visionOS 1+; model layer
-└── UIFoundationSettingsMacros    `@SettingsModel` / `@PersistenceIgnored` plugin, on swift-syntax
+└── UIFoundationSettingsMacros    `@SettingsModel` / `@PersistenceIgnored` / `@CloudSynchronized` plugin, on swift-syntax
 UIFoundationSettingsUI           `Settings` trait; page building blocks macOS 14+ / iOS 17+ / visionOS 1+, window macOS only, list host iOS / visionOS
 UIFoundationComponent            frame-computing layout system ported from lkzhao/UIComponent
 UIFoundationWindowedRows         data layer for tables of millions of rows; depends on no target here
