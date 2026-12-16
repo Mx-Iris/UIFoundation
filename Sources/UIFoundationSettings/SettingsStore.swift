@@ -368,7 +368,6 @@ public final class SettingsStore<Value: SettingsModel> {
             autoSaveTask?.cancel()
             autoSaveTask = nil
         }
-        armPersistenceObservation()
         return MergeResult(baseline: baseline, keptLocalBranch: keptLocalBranch)
     }
 
