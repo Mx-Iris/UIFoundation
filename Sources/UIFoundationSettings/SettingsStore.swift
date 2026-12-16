@@ -37,8 +37,12 @@ public final class SettingsStore<Value: SettingsModel> {
         case noStoredData
         /// Something was stored but could not be read or decoded; the default
         /// value is still in effect and the stored data is left untouched.
-        /// Saving stays suspended until ``resumeSaving()`` or a later
-        /// successful ``load()``, so nothing is written over that data.
+        /// Saving is suspended so nothing is written over that data — the same
+        /// suspension that reading back an external change, or the read
+        /// before a save, imposes when it finds bytes this build cannot
+        /// decode. It lasts until ``resumeSaving()``, a later ``load()`` that
+        /// succeeds or finds nothing stored, or a read-back that finds a
+        /// decodable payload or the data deleted.
         case failed(any Error)
     }
 
@@ -58,7 +62,9 @@ public final class SettingsStore<Value: SettingsModel> {
     /// While this is `true`, edits stay in memory: no auto-save runs and
     /// ``save()`` throws ``SaveError/storedDataNotLoaded``. A later ``load()``
     /// that succeeds, or that finds nothing stored, clears it; so do a
-    /// decodable payload read back from storage and ``resumeSaving()``.
+    /// decodable payload read back from storage, a read-back that finds the
+    /// data deleted — an auto-save then writes the value in memory — and
+    /// ``resumeSaving()``.
     @ObservationIgnored
     public private(set) var isSavingSuspended = false
 
@@ -111,6 +117,13 @@ public final class SettingsStore<Value: SettingsModel> {
     /// that way. Empty for a model without a property table.
     @ObservationIgnored
     private(set) var persistedBaseline: [String: Data] = [:]
+
+    /// Counts merges that wrote an external value into memory. The
+    /// asynchronous ``save()`` compares it across its write: a merge made
+    /// while the write was in flight left memory ahead of what the write put
+    /// in storage.
+    @ObservationIgnored
+    private var memoryChangingMergeCount = 0
 
     /// Iterates the storage's external change stream; started by the first
     /// load, cancelled when the store goes away.
@@ -191,13 +204,16 @@ public final class SettingsStore<Value: SettingsModel> {
         return recordOutcome(adopt(data))
     }
 
-    /// Lets saving replace stored data that the last ``load()`` could not
-    /// read.
+    /// Lets saving replace stored data this build could not decode — found by
+    /// the last ``load()``, by reading back an external change, or by the
+    /// read before a save.
     ///
     /// For a host that has decided to give that data up — after telling the
     /// user, or after copying it aside. The next auto-save or ``save()``
-    /// writes the current value over it. Does nothing when saving is not
-    /// suspended.
+    /// writes the current value over it. Not needed when the data goes away
+    /// by itself: a read-back that finds a decodable payload, or finds the
+    /// data deleted, resumes saving on its own. Does nothing when saving is
+    /// not suspended.
     public func resumeSaving() {
         isSavingSuspended = false
     }
@@ -280,21 +296,30 @@ public final class SettingsStore<Value: SettingsModel> {
     /// Nothing stored, or a read that fails, leaves the value alone: the
     /// next save writes it again. Bytes that do not decode suspend saving,
     /// as a failed ``load()`` does, so nothing is written over them; a later
-    /// readable change resumes it.
+    /// readable change resumes it, and so does finding nothing stored, after
+    /// which an auto-save writes the value in memory.
     func reloadAfterExternalChange() {
-        // Storage now lacks the branches kept here; writing the merged value
-        // brings it level. With none kept, storage already holds the merged
-        // value, and writing would only echo it back to whoever changed it.
-        if case .merged(keptLocalBranch: true) = readBackAndMerge() {
+        switch readBackAndMerge() {
+        case .merged(keptLocalBranch: true), .storageEmptiedWhileSuspended:
+            // Storage now lacks the branches kept here — or everything, once
+            // the unreadable data is gone; writing the value brings it level.
             scheduleAutoSave()
+        case .merged(keptLocalBranch: false), .unchanged, .undecodable:
+            // With no branch kept, storage already holds the merged value,
+            // and writing would only echo it back to whoever changed it.
+            break
         }
     }
 
     /// What ``readBackAndMerge()`` found in storage.
     private enum ReadBackOutcome {
-        /// Nothing to merge: nothing stored, a read that failed, or the bytes
-        /// this store last read or wrote.
+        /// Nothing to merge: nothing stored while saving was not suspended, a
+        /// read that failed, or the bytes this store last read or wrote.
         case unchanged
+        /// Nothing stored while saving was suspended. The unreadable data is
+        /// gone, so there is nothing left to protect: saving is resumed, and
+        /// the value in memory has yet to be written.
+        case storageEmptiedWhileSuspended
         /// Bytes this build cannot decode. Saving is now suspended.
         case undecodable
         /// A changed payload, merged into the current value.
@@ -305,17 +330,27 @@ public final class SettingsStore<Value: SettingsModel> {
     /// store last read or wrote it — the shared half of
     /// ``reloadAfterExternalChange()`` and the read before a save.
     ///
-    /// Nothing stored, or a read that fails, changes nothing. Bytes that do
-    /// not decode are recorded and suspend saving, as a failed ``load()``
-    /// does. A payload that decodes is merged (see ``merge(_:)``), becomes the
-    /// baseline, and resumes saving.
+    /// Nothing stored, or a read that fails, changes nothing — except that
+    /// finding nothing stored while saving is suspended resumes it, as a
+    /// ``load()`` that finds nothing does. Bytes that do not decode are
+    /// recorded and suspend saving, as a failed ``load()`` does. A payload
+    /// that decodes is merged (see ``merge(_:)``), becomes the baseline, and
+    /// resumes saving.
     private func readBackAndMerge() -> ReadBackOutcome {
         let data: Data
         do {
             data = try storage.load()
         } catch FileSystemSettingsStorage.LoadError.noStoredData {
-            #log(.info, "Settings for \(String(describing: Value.self), privacy: .public) are not in storage; keeping the current value, the next save writes it again")
-            return .unchanged
+            guard isSavingSuspended else {
+                #log(.info, "Settings for \(String(describing: Value.self), privacy: .public) are not in storage; keeping the current value, the next save writes it again")
+                return .unchanged
+            }
+            #log(.info, "The undecodable settings for \(String(describing: Value.self), privacy: .public) were removed from storage; saving resumes and writes the current value")
+            // The baseline stays: edits made while suspended still count as
+            // changed here, should an external write arrive before the save.
+            lastPersistedData = nil
+            _ = recordOutcome(.noStoredData)
+            return .storageEmptiedWhileSuspended
         } catch {
             #log(.error, "Could not read back settings for \(String(describing: Value.self), privacy: .public): \(String(describing: error), privacy: .public)")
             return .unchanged
@@ -348,7 +383,9 @@ public final class SettingsStore<Value: SettingsModel> {
     /// Throws ``SaveError/storedDataNotLoaded`` when storage holds bytes this
     /// build cannot decode: saving is suspended then, as after a failed
     /// ``load()``, and nothing is written over them. Nothing stored, or a
-    /// read that fails, lets the save go ahead.
+    /// read that fails, lets the save go ahead. Both callers return early
+    /// while saving is suspended, so this read never finds storage emptied
+    /// under a suspension; only a reload does.
     private func readStorageBeforeSaving() throws {
         guard storageReportsExternalChanges else { return }
         if case .undecodable = readBackAndMerge() {
@@ -389,11 +426,13 @@ public final class SettingsStore<Value: SettingsModel> {
             autoSaveTask?.cancel()
             autoSaveTask = nil
             replaceValue(with: incoming)
+            memoryChangingMergeCount += 1
             return MergeResult(baseline: [:], keptLocalBranch: false)
         }
 
         var baseline = persistedBaseline
         var keptLocalBranch = false
+        var changedMemory = false
         for property in properties {
             let localEncoding = try? property.encodedValue(value)
             let incomingEncoding = try? property.encodedValue(incoming)
@@ -404,8 +443,12 @@ public final class SettingsStore<Value: SettingsModel> {
             }
             if localEncoding != incomingEncoding {
                 property.copyValue(incoming, value)
+                changedMemory = true
             }
             baseline[property.name] = incomingEncoding
+        }
+        if changedMemory {
+            memoryChangingMergeCount += 1
         }
         // Without a branch kept here, a save still pending would write storage's
         // own content back to it.
@@ -452,8 +495,19 @@ public final class SettingsStore<Value: SettingsModel> {
         // Taken before the write suspends, so an edit made meanwhile still
         // counts as unsaved.
         let branches = encodedBranches()
+        let mergeCountBeforeWrite = memoryChangingMergeCount
+        // The storage's asynchronous write may leave the main actor, and an
+        // external change can be read back and merged before it returns.
         try await storage.save(data)
+        // Storage holds what this write put there, so that is what is
+        // recorded, merge or no merge.
         recordPersisted(data, branches: branches)
+        // A merge made meanwhile left memory ahead of storage, and this write
+        // may have replaced the external value it merged. The branches it
+        // took now differ from the baseline just recorded; write them back.
+        if memoryChangingMergeCount != mergeCountBeforeWrite {
+            scheduleAutoSave()
+        }
     }
 
     /// Synchronous counterpart of ``save()`` — the same immediate write,
@@ -474,6 +528,8 @@ public final class SettingsStore<Value: SettingsModel> {
         guard !isSavingSuspended else { throw SaveError.storedDataNotLoaded }
         try readStorageBeforeSaving()
         let data = try JSONEncoder().encode(value)
+        // No suspension point from here to the record, so no reload can merge
+        // anything in between; the asynchronous overload has to check.
         let branches = encodedBranches()
         try storage.save(data)
         recordPersisted(data, branches: branches)

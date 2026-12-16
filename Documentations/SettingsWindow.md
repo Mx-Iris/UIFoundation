@@ -707,7 +707,7 @@ coalesced into one write; hosts never call save after ordinary edits.
 | Leaving the foreground (iOS and the other non-macOS platforms) | There is no `applicationShouldTerminate(_:)`, and a suspended app can be killed without another callback. Call the synchronous `save()` on `UIApplication.didEnterBackgroundNotification` and `willTerminateNotification` — the app-level notifications, not a scene's `sceneDidEnterBackground(_:)`, which fires while other scenes may still be in front. |
 | Loading | `await store.load()` once at launch. It replaces the object **without** triggering a save, then moves both business and persistence observation to the replacement before returning. A host that must have the stored settings in place before a launch callback returns calls the synchronous `load()` overload instead — the same read, finished before the call returns. On iOS that is `application(_:didFinishLaunchingWithOptions:)`: the first scene connects right after it returns, possibly before a task started there has run, and would read the default value. |
 | Missing file | Not an error: `load()` returns `.noStoredData` and the default value stays in effect. |
-| Corrupt file | `load()` returns `.failed(error)`, keeps the defaults, and **leaves the stored bytes alone** so a later build can still recover them — typically a newer build's format met by an older build after a downgrade. To keep that promise, saving is then suspended (`isSavingSuspended`): edits stay in memory, auto-save writes nothing, and `save()` — the termination flush included — throws `SaveError.storedDataNotLoaded` without writing. A later `load()` that succeeds or finds nothing stored resumes saving; a host that decides to give the data up calls `resumeSaving()`, and the next save replaces it. Before 2026-12, the next auto-save or termination flush wrote the defaults over the file. |
+| Corrupt file | `load()` returns `.failed(error)`, keeps the defaults, and **leaves the stored bytes alone** so a later build can still recover them — typically a newer build's format met by an older build after a downgrade. To keep that promise, saving is then suspended (`isSavingSuspended`): edits stay in memory, auto-save writes nothing, and `save()` — the termination flush included — throws `SaveError.storedDataNotLoaded` without writing. A later `load()` that succeeds or finds nothing stored resumes saving, and so does reading back the file after a change, once it holds a readable payload or has been deleted ([External changes](#external-changes)); a host that decides to give the data up calls `resumeSaving()`, and the next save replaces it. Before 2026-12, the next auto-save or termination flush wrote the defaults over the file. |
 | External changes | After the first `load()`, whatever it returned, the store reads the file back whenever someone else rewrites it — another process, an extension or helper, another instance of the app, a person in a text editor — and merges it **branch by branch**: a branch changed here and not yet written keeps the local value, every other branch takes the file's. Before every write it reads the file once more, so a change it has not heard about yet is merged rather than overwritten. Details and edge cases in [External changes](#external-changes). Before 2026-12, the file was read only at launch and the next save overwrote whatever someone else had written. |
 
 `load()`'s result is `@discardableResult`; take it when you want to log which of the three happened.
@@ -737,8 +737,8 @@ branch's encoding as of that moment. On a report it reads the file synchronously
 | The file now holds | The store |
 |---|---|
 | The bytes it last read or wrote | Does nothing. This is how its own writes, which come back as reports too, are told apart — by content, not by timing. |
-| Nothing (deleted) | Keeps the value in memory; the next save writes the file again. Other read errors are logged and ignored the same way. |
-| Bytes this build cannot decode | Suspends saving, as a corrupt file at launch does ([table above](#6-persistence)); the value in memory is unchanged. A later readable change, a successful `load()` or `resumeSaving()` resumes it. |
+| Nothing (deleted) | Keeps the value in memory; the next save writes the file again. If saving was suspended over bytes it could not decode, there is nothing left to protect: it resumes saving and schedules an auto-save, so edits held in memory meanwhile reach the new file. Other read errors are logged and ignored, suspended or not. |
+| Bytes this build cannot decode | Suspends saving, as a corrupt file at launch does ([table above](#6-persistence)); the value in memory is unchanged. A later readable change, the file's deletion, a successful `load()` or `resumeSaving()` resumes it. |
 | A readable payload that differs | Merges it, makes it the new baseline, and resumes saving if it was suspended. |
 
 **How it merges.** With a property table — `@SettingsModel` writes one
@@ -762,9 +762,17 @@ what that costs.
 flush all read the file first, and merge it as above if it changed. This covers a write whose report
 the store has not handled yet. If the file holds bytes this build cannot decode, saving is suspended
 and `save()` throws `SaveError.storedDataNotLoaded` without writing. A missing file or another read
-error lets the save go ahead. A few milliseconds between that read and the write remain unguarded;
+error lets the save go ahead. While saving is suspended, `save()` throws before this read, so only a
+report finds a deleted file and resumes saving; a termination flush between the deletion and its
+report (100 ms) still throws. A few milliseconds between the read and the write remain unguarded;
 closing them would need a lock across processes, and `NSFileCoordinator` helps only when every
 writer coordinates, which a person editing the file never does.
+
+**While an asynchronous write is in flight.** `await save()` — auto-save included — can leave the
+main actor while the storage writes, and a report handled meanwhile is merged into memory. The write
+then lands over the change just merged, so the store records what it wrote and, if that merge
+changed anything in memory, schedules an auto-save that writes the merged value back. The
+synchronous `save()` never suspends, so no report is handled during it.
 
 **The watch creates the directory.** A directory that does not exist cannot be watched, so the first
 `load()` creates `<Application Support>/<name>/` (or the directory of `init(fileURL:)`'s URL) even
