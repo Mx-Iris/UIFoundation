@@ -296,6 +296,8 @@ let package = Package(
             dependencies: [
                 "UIFoundationSettings",
                 .target(name: "UIFoundationAppKit", condition: .when(platforms: appkitPlatforms)),
+                // The logging macros, for the search index's duplicate-identifier report.
+                .product(name: "OSToolbox", package: "FrameworkToolbox"),
             ],
             // The module ships user-facing text of its own (the back / forward
             // buttons), so it needs a bundle to look strings up in. Without a

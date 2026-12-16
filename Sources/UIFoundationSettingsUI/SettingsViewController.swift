@@ -31,14 +31,24 @@ open class SettingsViewController: UIViewController {
     public let pages: [SettingsPage]
 
     private let settingsTitle: String
+    private let searchFieldVisibility: Visibility
 
     /// - Parameters:
     ///   - title: The list's navigation title. Localize this in the host
     ///     application.
+    ///   - searchFieldVisibility: Whether the list has a search field, as
+    ///     ``SettingsNavigationStack`` decides it: `.automatic`, the default,
+    ///     shows it once any page declares search keywords or items;
+    ///     `.visible` shows it for page titles alone; `.hidden` never shows it.
     ///   - pages: The list's rows, in order.
-    public init(title: String = "Settings", @SettingsPageBuilder pages: () -> [SettingsPage]) {
+    public init(
+        title: String = "Settings",
+        searchFieldVisibility: Visibility = .automatic,
+        @SettingsPageBuilder pages: () -> [SettingsPage]
+    ) {
         self.pages = pages()
         self.settingsTitle = title
+        self.searchFieldVisibility = searchFieldVisibility
         super.init(nibName: nil, bundle: nil)
         self.title = title
     }
@@ -50,10 +60,15 @@ open class SettingsViewController: UIViewController {
 
     override open func viewDidLoad() {
         super.viewDidLoad()
-        let navigationStack = SettingsNavigationStack(title: settingsTitle, onDone: { [weak self] in
-            guard let self else { return }
-            dismiss(animated: true)
-        }, pages: pages)
+        let navigationStack = SettingsNavigationStack(
+            title: settingsTitle,
+            onDone: { [weak self] in
+                guard let self else { return }
+                dismiss(animated: true)
+            },
+            searchFieldVisibility: searchFieldVisibility,
+            pages: pages
+        )
         let hostingController = UIHostingController(rootView: navigationStack)
         addChild(hostingController)
         let hostedView: UIView = hostingController.view

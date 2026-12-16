@@ -47,6 +47,20 @@ struct SettingsConfigurationTests {
         #expect(!controller.configuration.showsNavigationControls)
     }
 
+    @Test("the search field's visibility reaches every entry point")
+    func searchFieldVisibilityReachesEveryEntryPoint() {
+        let configuration = SettingsConfiguration(searchFieldVisibility: .visible)
+        let controller = SettingsWindowController(configuration: configuration) {
+            SettingsPage("General", symbol: "gearshape") { Text("general") }
+        }
+        let settingsScene = SettingsScene(configuration: configuration) {
+            SettingsPage("General", symbol: "gearshape") { Text("general") }
+        }
+
+        #expect(controller.configuration.searchFieldVisibility == .visible)
+        #expect(settingsScene.configuration.searchFieldVisibility == .visible)
+    }
+
     @Test("the default style is the sidebar")
     func defaultStyleIsSidebar() {
         #expect(SettingsConfiguration().style == .sidebar)
@@ -77,6 +91,47 @@ struct SettingsConfigurationTests {
     @Test("the settings style environment value defaults to the sidebar")
     func settingsStyleEnvironmentDefaultsToSidebar() {
         #expect(EnvironmentValues().settingsStyle == .sidebar)
+    }
+
+    // MARK: - Search field
+
+    @Test("the search field's visibility defaults to automatic")
+    func defaultSearchFieldVisibilityIsAutomatic() {
+        #expect(SettingsConfiguration().searchFieldVisibility == .automatic)
+        #expect(SettingsConfiguration(searchFieldVisibility: .hidden).searchFieldVisibility == .hidden)
+    }
+
+    @Test("automatic shows the field only once a page declares search keywords or items")
+    func automaticShowsTheFieldOnlyWithDeclarations() {
+        let configuration = SettingsConfiguration(searchFieldVisibility: .automatic)
+
+        #expect(configuration.showsSearchField(hasDeclaredSearchEntries: true))
+        #expect(!configuration.showsSearchField(hasDeclaredSearchEntries: false))
+    }
+
+    @Test("visible shows the field for page titles alone")
+    func visibleShowsTheFieldForPageTitlesAlone() {
+        let configuration = SettingsConfiguration(searchFieldVisibility: .visible)
+
+        #expect(configuration.showsSearchField(hasDeclaredSearchEntries: false))
+        #expect(configuration.showsSearchField(hasDeclaredSearchEntries: true))
+    }
+
+    @Test("hidden never shows the field")
+    func hiddenNeverShowsTheField() {
+        let configuration = SettingsConfiguration(searchFieldVisibility: .hidden)
+
+        #expect(!configuration.showsSearchField(hasDeclaredSearchEntries: false))
+        #expect(!configuration.showsSearchField(hasDeclaredSearchEntries: true))
+    }
+
+    @Test("the toolbar style never shows the field")
+    func toolbarStyleNeverShowsTheField() {
+        for visibility in [Visibility.automatic, .visible, .hidden] {
+            let configuration = SettingsConfiguration(style: .toolbar, searchFieldVisibility: visibility)
+            #expect(!configuration.showsSearchField(hasDeclaredSearchEntries: true), "\(visibility) showed the field in the toolbar style")
+            #expect(!configuration.showsSearchField(hasDeclaredSearchEntries: false), "\(visibility) showed the field in the toolbar style")
+        }
     }
 }
 

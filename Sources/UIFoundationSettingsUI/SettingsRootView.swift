@@ -29,6 +29,11 @@ import SwiftUI
 /// navigator is touched here, so navigating does not re-run the root at all: it
 /// re-runs the sidebar (selection moved), the detail pane (different page), and
 /// the toolbar controls (availability flipped), each on its own account.
+///
+/// In the sidebar style the page list can carry a search field — see
+/// ``SettingsConfiguration/searchFieldVisibility``. Its query and results live in an internal
+/// session the view keeps for itself; only the sidebar's search view reads the query, so typing
+/// re-runs that view alone.
 @available(macOS 14.0, *)
 public struct SettingsRootView: View {
     private let pages: [SettingsPage]
@@ -45,12 +50,22 @@ public struct SettingsRootView: View {
     private let sidebarIconSize: CGFloat
     private let showsNavigationControls: Bool
 
+    /// Built in `init`, like ``pageIdentifiers``: it folds every title and declaration once per
+    /// page list rather than once per keystroke.
+    private let searchIndex: SettingsSearchIndex
+    private let showsSearchField: Bool
+
     private let providedNavigator: SettingsNavigator?
+    private let providedSearchSession: SettingsSearchSession?
 
     /// Used when the caller does not supply a navigator. `@State` so it
     /// survives the view value being rebuilt — a plain `let` would hand out a
     /// fresh navigator, and an empty history, on every re-render.
     @State private var ownNavigator: SettingsNavigator
+
+    /// The search's query, selection and reveal request, kept like ``ownNavigator``. Tests pass
+    /// their own through the internal initializer to drive it without typing.
+    @State private var ownSearchSession = SettingsSearchSession()
 
     /// - Parameters:
     ///   - configuration: Window and sidebar customization. Embedded, this view
@@ -66,6 +81,17 @@ public struct SettingsRootView: View {
         navigator: SettingsNavigator? = nil,
         @SettingsPageBuilder pages: () -> [SettingsPage]
     ) {
+        self.init(configuration: configuration, navigator: navigator, searchSession: nil, pages: pages)
+    }
+
+    /// - Parameter searchSession: Drives the search. Defaults to one of the view's own.
+    @MainActor
+    init(
+        configuration: SettingsConfiguration,
+        navigator: SettingsNavigator?,
+        searchSession: SettingsSearchSession?,
+        @SettingsPageBuilder pages: () -> [SettingsPage]
+    ) {
         let resolvedPages = pages()
         self.pages = resolvedPages
         self.pageIdentifiers = resolvedPages.map(\.id)
@@ -74,11 +100,19 @@ public struct SettingsRootView: View {
         self.sidebarWidth = configuration.sidebarWidth
         self.sidebarIconSize = configuration.sidebarIconSize
         self.showsNavigationControls = configuration.showsNavigationControls
+        let searchIndex = SettingsSearchIndex(pages: resolvedPages)
+        self.searchIndex = searchIndex
+        self.showsSearchField = configuration.showsSearchField(
+            hasDeclaredSearchEntries: searchIndex.hasDeclaredSearchEntries
+        )
         self.providedNavigator = navigator
+        self.providedSearchSession = searchSession
         _ownNavigator = State(initialValue: SettingsNavigator(initialPageID: resolvedPages.first?.id))
     }
 
     private var navigator: SettingsNavigator { providedNavigator ?? ownNavigator }
+
+    private var searchSession: SettingsSearchSession { providedSearchSession ?? ownSearchSession }
 
     public var body: some View {
         Group {
@@ -87,7 +121,10 @@ public struct SettingsRootView: View {
                 NavigationSplitView {
                     SettingsSidebar(
                         pages: pages,
+                        searchIndex: searchIndex,
                         navigator: navigator,
+                        searchSession: searchSession,
+                        showsSearchField: showsSearchField,
                         width: sidebarWidth,
                         iconSize: sidebarIconSize
                     )
@@ -95,6 +132,7 @@ public struct SettingsRootView: View {
                     SettingsDetailPane(
                         pages: pages,
                         navigator: navigator,
+                        searchSession: searchSession,
                         showsNavigationControls: showsNavigationControls
                     )
                 }
@@ -149,27 +187,30 @@ private struct SettingsToolbarTabView: View {
     }
 }
 
-/// The page list.
+/// The sidebar column: the page list, or — with the search field shown — the search view
+/// around it.
 @available(macOS 14.0, *)
 private struct SettingsSidebar: View {
     let pages: [SettingsPage]
+    let searchIndex: SettingsSearchIndex
     let navigator: SettingsNavigator
+    let searchSession: SettingsSearchSession
+    let showsSearchField: Bool
     let width: CGFloat
     let iconSize: CGFloat
 
     var body: some View {
-        // A key-path binding into the navigator rather than a hand-written
-        // `Binding(get:set:)`: no closure is allocated per body evaluation, and
-        // the pair compares equal across updates.
-        @Bindable var boundNavigator = navigator
-
-        // `List(_:selection:)` tags each row with the element's `id` already,
-        // so no explicit `.tag` is needed.
-        List(pages, selection: $boundNavigator.currentPageID) { page in
-            Label {
-                Text(page.title)
-            } icon: {
-                SettingsPageIcon(page.icon, size: iconSize)
+        Group {
+            if showsSearchField {
+                SettingsSidebarSearchContent(
+                    pages: pages,
+                    searchIndex: searchIndex,
+                    navigator: navigator,
+                    searchSession: searchSession,
+                    iconSize: iconSize
+                )
+            } else {
+                SettingsSidebarPageList(pages: pages, navigator: navigator, iconSize: iconSize)
             }
         }
         // The sidebar cannot be collapsed (see `settingsWindowChrome()`), so the
@@ -194,8 +235,103 @@ private struct SettingsSidebar: View {
         // silently falls back to `NavigationSplitView`'s own minimum (measured:
         // 144pt against the 185 asked for), taking the detail pane's toolbar
         // items left with it. Applying the width last keeps it on the outside,
-        // where the split view still reads it.
+        // where the split view still reads it. The search field's `.searchable`
+        // sits inside `SettingsSidebarSearchContent`, within both.
         .navigationSplitViewColumnWidth(width)
+    }
+}
+
+/// The page list.
+@available(macOS 14.0, *)
+private struct SettingsSidebarPageList: View {
+    let pages: [SettingsPage]
+    let navigator: SettingsNavigator
+    let iconSize: CGFloat
+
+    var body: some View {
+        // A key-path binding into the navigator rather than a hand-written
+        // `Binding(get:set:)`: no closure is allocated per body evaluation, and
+        // the pair compares equal across updates.
+        @Bindable var boundNavigator = navigator
+
+        // `List(_:selection:)` tags each row with the element's `id` already,
+        // so no explicit `.tag` is needed.
+        List(pages, selection: $boundNavigator.currentPageID) { page in
+            Label {
+                Text(page.title)
+            } icon: {
+                SettingsPageIcon(page.icon, size: iconSize)
+            }
+        }
+    }
+}
+
+/// The search field above the page list, and the results that replace the list while the
+/// query is not empty.
+///
+/// The only view that reads the query, so typing re-runs this one and nothing else.
+@available(macOS 14.0, *)
+private struct SettingsSidebarSearchContent: View {
+    let pages: [SettingsPage]
+    let searchIndex: SettingsSearchIndex
+    let navigator: SettingsNavigator
+    let searchSession: SettingsSearchSession
+    let iconSize: CGFloat
+
+    var body: some View {
+        @Bindable var boundSession = searchSession
+        let query = searchSession.query
+
+        Group {
+            if query.allSatisfy(\.isWhitespace) {
+                SettingsSidebarPageList(pages: pages, navigator: navigator, iconSize: iconSize)
+            } else {
+                let results = searchIndex.results(for: query)
+                if results.isEmpty {
+                    ContentUnavailableView.search(text: query)
+                } else {
+                    SettingsSearchResultsList(
+                        pages: pages,
+                        results: results,
+                        navigator: navigator,
+                        searchSession: searchSession,
+                        iconSize: iconSize
+                    )
+                }
+            }
+        }
+        // The system's own prompt ("Search") and its own localization.
+        .searchable(text: $boundSession.query, placement: .sidebar)
+        // Return opens the first result.
+        .onSubmit(of: .search) {
+            searchSession.openFirstResult(in: searchIndex, with: navigator)
+        }
+    }
+}
+
+/// The results, best first. Selecting one opens it through the session.
+@available(macOS 14.0, *)
+private struct SettingsSearchResultsList: View {
+    let pages: [SettingsPage]
+    let results: [SettingsSearchResult]
+    let navigator: SettingsNavigator
+    let searchSession: SettingsSearchSession
+    let iconSize: CGFloat
+
+    var body: some View {
+        @Bindable var boundSession = searchSession
+
+        List(results, selection: $boundSession.selectedResultID) { result in
+            SettingsSearchResultLabel(
+                result: result,
+                pageIcon: pages.first { $0.id == result.id.pageID }?.icon,
+                iconSize: iconSize
+            )
+        }
+        .onChange(of: searchSession.selectedResultID) { _, selectedResultID in
+            guard let selectedResultID else { return }
+            searchSession.open(selectedResultID, with: navigator)
+        }
     }
 }
 
@@ -204,6 +340,7 @@ private struct SettingsSidebar: View {
 private struct SettingsDetailPane: View {
     let pages: [SettingsPage]
     let navigator: SettingsNavigator
+    let searchSession: SettingsSearchSession
     let showsNavigationControls: Bool
 
     var body: some View {
@@ -212,8 +349,15 @@ private struct SettingsDetailPane: View {
         // conditional, not one concrete view.
         Group {
             if let selectedPage {
-                selectedPage.content
-                    .navigationTitle(selectedPage.title)
+                // Reading the reveal request here re-runs the pane when a search result asks
+                // for one — only when the user picks a result, so the cost is acceptable.
+                SettingsSearchRevealContainer(
+                    pageID: selectedPage.id,
+                    content: selectedPage.content,
+                    request: searchSession.revealRequest,
+                    onReveal: { searchSession.markRevealed($0) }
+                )
+                .navigationTitle(selectedPage.title)
             }
         }
         .toolbar {

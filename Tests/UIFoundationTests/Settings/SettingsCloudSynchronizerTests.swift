@@ -163,9 +163,14 @@ private let longAutoSaveDelay = Duration.seconds(30)
 
 /// Polls instead of sleeping a fixed span: the store's work runs on the main
 /// actor, which other suites keep busy in a full run.
+///
+/// Generous for the reason given at `SettingsStoreExternalChangeTests`'
+/// `waitUntil`: the window suites keep the main thread rendering for most of a
+/// full run, and three seconds ran out there. A wait that succeeds returns as
+/// soon as its condition holds.
 @MainActor
 private func waitUntil(
-    timeLimit: Duration = .seconds(3),
+    timeLimit: Duration = .seconds(10),
     _ condition: @MainActor () -> Bool
 ) async -> Bool {
     let clock = ContinuousClock()

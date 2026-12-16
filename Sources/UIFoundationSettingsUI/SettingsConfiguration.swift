@@ -1,6 +1,7 @@
 #if Settings && os(macOS)
 
 import AppKit
+import SwiftUI
 
 /// The window and sidebar values a host can customize when constructing settings UI.
 ///
@@ -64,6 +65,15 @@ public struct SettingsConfiguration {
     /// Hiding the controls leaves the navigator working; only the buttons disappear.
     public var showsNavigationControls: Bool
 
+    /// Whether the page list has a search field. Sidebar style only; the toolbar style never
+    /// shows one.
+    ///
+    /// `.automatic`, the default, shows it once any page declares search keywords or items
+    /// (``SettingsPage/searchKeywords(_:)``, ``SettingsPage/searchItems(_:)``). `.visible` shows
+    /// it for page titles alone; `.hidden` never shows it. Read once, when the window, scene or
+    /// root view is created.
+    public var searchFieldVisibility: Visibility
+
     public init(
         title: String = "Settings",
         style: Style = .sidebar,
@@ -71,7 +81,8 @@ public struct SettingsConfiguration {
         minimumContentHeight: CGFloat = 400,
         sidebarWidth: CGFloat = 185,
         sidebarIconSize: CGFloat = 20,
-        showsNavigationControls: Bool = true
+        showsNavigationControls: Bool = true,
+        searchFieldVisibility: Visibility = .automatic
     ) {
         self.title = title
         self.style = style
@@ -80,6 +91,17 @@ public struct SettingsConfiguration {
         self.sidebarWidth = sidebarWidth
         self.sidebarIconSize = sidebarIconSize
         self.showsNavigationControls = showsNavigationControls
+        self.searchFieldVisibility = searchFieldVisibility
+    }
+
+    /// Sidebar style, and ``searchFieldVisibility`` is `.visible`, or `.automatic` with a page
+    /// that declares search keywords or items.
+    func showsSearchField(hasDeclaredSearchEntries: Bool) -> Bool {
+        guard style == .sidebar else { return false }
+        return SettingsSearchIndex.showsSearchField(
+            visibility: searchFieldVisibility,
+            hasDeclaredSearchEntries: hasDeclaredSearchEntries
+        )
     }
 
     /// The width a page gets in either style: the sidebar style's detail column.

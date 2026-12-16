@@ -42,6 +42,11 @@ public struct SettingsPage: Identifiable {
     public let title: String
     public let icon: Icon
 
+    /// Words besides the title that find this page, in the order they were declared.
+    private(set) var declaredSearchKeywords: [String] = []
+    /// Settings on this page that search can find, in the order they were declared.
+    private(set) var declaredSearchItems: [SettingsSearchItem] = []
+
     private let contentBuilder: @MainActor () -> AnyView
 
     public init<Content: View>(
@@ -79,6 +84,24 @@ public struct SettingsPage: Identifiable {
 
     @MainActor
     var content: AnyView { contentBuilder() }
+}
+
+@available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
+extension SettingsPage {
+    /// Words besides the title that find this page. Calling it again adds to the earlier words.
+    public func searchKeywords(_ keywords: [String]) -> SettingsPage {
+        var page = self
+        page.declaredSearchKeywords.append(contentsOf: keywords)
+        return page
+    }
+
+    /// Settings on this page that search can find, in the order results list them. Calling it
+    /// again adds to the earlier items.
+    public func searchItems(@SettingsSearchItemBuilder _ items: () -> [SettingsSearchItem]) -> SettingsPage {
+        var page = self
+        page.declaredSearchItems.append(contentsOf: items())
+        return page
+    }
 }
 
 /// Builds the settings window's page list.

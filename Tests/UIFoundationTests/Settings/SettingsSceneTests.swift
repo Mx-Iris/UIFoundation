@@ -155,6 +155,33 @@ struct SettingsSceneTests {
         Self.expectInOwnProcess(result)
     }
 
+    @available(macOS 26.0, *)
+    private static func searchSidebarSceneFailures() async -> [String] {
+        let settingsScene = SettingsScene {
+            SettingsSearchFieldInspector.searchablePages()
+        }
+        guard let window = await presentSettingsScene(settingsScene, until: {
+            $0.toolbarStyle == .unified && !SettingsSearchFieldInspector.searchFields(in: $0).isEmpty
+        }) else {
+            return ["the Settings scene did not present a window"]
+        }
+        defer { window.close() }
+
+        return SettingsSearchFieldInspector.sidebarSearchFieldFailures(in: window)
+    }
+
+    @Test("the sidebar-style scene shows the search field in its sidebar")
+    func sidebarSceneShowsTheSearchField() async {
+        guard #available(macOS 26.0, *) else { return }
+
+        let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
+            await MainActor.run {} // Hop once so the child's main actor is running.
+            let failures = await Self.searchSidebarSceneFailures()
+            Self.finishChildProcess(failures: failures)
+        }
+        Self.expectInOwnProcess(result)
+    }
+
     private static func formPage(_ title: String, id: String, rows: Int) -> SettingsPage {
         SettingsPage(title, id: id, plainSymbol: "gearshape") {
             SettingsForm {

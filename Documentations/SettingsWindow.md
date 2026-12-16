@@ -4,6 +4,8 @@
 > one configuration value, the classic toolbar tabs of a Safari-style settings window — grouped
 > forms, and a settings model that persists itself. The host writes an `@Observable` reference model
 > and a list of pages; saving, debouncing, loading and change notification come with the box.
+> A search field finds pages, and the settings a page declares, then opens the page, scrolls to the
+> setting and briefly outlines it ([§ Search](#search)).
 >
 > Ships behind the opt-in SPM trait `Settings`, in two modules — `UIFoundationSettings` (the model
 > layer) and `UIFoundationSettingsUI` (the presentation layer). The model layer builds on every
@@ -27,6 +29,7 @@
 - [4. Choosing a presentation](#4-choosing-a-presentation)
   - [Toolbar style](#toolbar-style)
 - [5. Page navigation](#5-page-navigation)
+  - [Search](#search)
 - [6. Persistence](#6-persistence)
   - [External changes](#external-changes)
   - [iCloud synchronization](#icloud-synchronization)
@@ -120,7 +123,7 @@ window. A module that only reads settings depends on `UIFoundationSettings` and 
 | Module | Contains |
 |---|---|
 | `UIFoundationSettings` | `SettingsStorage` / `FileSystemSettingsStorage`, `SettingsModel`, `SettingsStore`, `PersistentSettings`, the `@SettingsModel` / `@PersistenceIgnored` / `@CloudSynchronized` macros, `PersistedProperty`, and `SettingsCloudSynchronization`. Imports neither AppKit nor SwiftUI. |
-| `UIFoundationSettingsUI` | `SettingsWindowController` / `SettingsWindow`, `SettingsScene`, `SettingsRootView`, `SettingsConfiguration` (with its `Style`), `SettingsPage` + `@SettingsPageBuilder`, `SettingsForm`, `SettingsPageIcon`, `SettingsNavigator`, the `AppSettings` property wrapper, and the `settingsStyle` environment value. |
+| `UIFoundationSettingsUI` | `SettingsWindowController` / `SettingsWindow`, `SettingsScene`, `SettingsRootView`, `SettingsConfiguration` (with its `Style`), `SettingsPage` + `@SettingsPageBuilder`, `SettingsForm`, `SettingsPageIcon`, `SettingsNavigator`, the `AppSettings` property wrapper, the `settingsStyle` environment value, and search: `SettingsSearchItem` + `@SettingsSearchItemBuilder` and the `settingsSearchTarget(_:)` modifier. |
 
 Neither module joins the `UIFoundation` umbrella. That kept their macOS 14 floor off every consumer
 while the package deployed lower; the package floor is macOS 14 too now, and whether to fold them in
@@ -322,7 +325,7 @@ share one initializer shape, one public configuration and one public navigator.
 
 `SettingsConfiguration` is the single place for window and sidebar customization
 ([Evolution 0008](Evolutions/0008-top-level-settings-configuration.md)): window title, style and
-size, sidebar width and icon size, and navigation-control visibility.
+size, sidebar width and icon size, navigation-control visibility, and search-field visibility.
 The same value can be passed to all three entry points:
 
 ```swift
@@ -333,7 +336,8 @@ let configuration = SettingsConfiguration(
     minimumContentHeight: 400,
     sidebarWidth: 185,
     sidebarIconSize: 20,
-    showsNavigationControls: true
+    showsNavigationControls: true,
+    searchFieldVisibility: .automatic   // .visible / .hidden — see "Search" in §5
 )
 
 SettingsWindowController(configuration: configuration) {
@@ -344,8 +348,9 @@ SettingsWindowController(configuration: configuration) {
 }
 ```
 
-Those are all of the host-customizable window values; `minimumContentHeight`, `sidebarIconSize`
-and `showsNavigationControls` apply to the sidebar style only. `navigator` remains a separate initializer
+Those are all of the host-customizable window values; `minimumContentHeight`, `sidebarIconSize`,
+`showsNavigationControls` and `searchFieldVisibility` apply to the sidebar style only
+([§ Search](#search)). `navigator` remains a separate initializer
 argument because it is live selection and history state, not appearance, and the page builder stays
 separate because pages are content. `sidebarIconSize` applies uniformly to every page icon; the
 default is 20 pt. RuntimeViewer passes `sidebarIconSize: 15` to keep its pre-migration glyph size;
@@ -518,6 +523,8 @@ Things that differ from the sidebar style:
   then. See [§8](#8-contracts-and-limits).
 - **Many pages overflow.** A toolbar holds as many tabs as fit its width; the rest go to the
   toolbar's overflow menu, where the sidebar would simply scroll.
+- **No search field**, whatever `searchFieldVisibility` says: the toolbar belongs to the tabs, and
+  there is no sidebar to list results in ([§ Search](#search)).
 
 **Not supported in the toolbar style: drilling down inside a page.** Measured on macOS 27.2: in the
 window controller a page's `NavigationStack` gets no back button at all — the page's hosting
@@ -552,6 +559,8 @@ Settings app ([Evolution 0043](Evolutions/0043-settings-ui-on-ios.md)).
   needs a UIKit branch of its own.
 - Rows draw `SettingsPageIcon` at 29 points. A `plainSymbol` icon is a monochrome glyph there; use
   `.symbol(_, tint:)` for the system Settings app's tinted squares.
+- The list can carry a search field: both hosts take `searchFieldVisibility:`, and the pages declare
+  their searchable settings as on macOS ([Search on iOS, Mac Catalyst and visionOS](#search-on-ios-mac-catalyst-and-visionos)).
 - `SettingsConfiguration` (with its toolbar style and the `settingsStyle` environment value),
   `SettingsNavigator`, `SettingsScene` and `SettingsRootView` describe the window and stay
   macOS-only; `NavigationStack` keeps the history on iOS.
@@ -698,6 +707,217 @@ pages, not positions within a page. One pair of chevrons doing both, the way Sys
 would mean hoisting every page's stack path into the root view; see
 [Evolution 0003](Evolutions/0003-settings-navigation-history.md#替代方案考量) for why that was left
 out.
+
+### Search
+
+In the sidebar style the page list can carry a search field at its top, as System Settings does
+([settings search proposal](Evolutions/draft-settings-search.md)). Typing replaces the page list
+with results — pages, and settings declared on pages — and selecting one opens its page, scrolls to
+the setting and briefly outlines it. Page titles are searchable with nothing declared; a setting
+becomes searchable by being declared beside its page and marked inside it:
+
+```swift
+SettingsPage("Editor", id: "editor", symbol: "text.alignleft") {
+    EditorPage()
+}
+.searchKeywords(["typing", "code"])          // words besides the title that find the page
+.searchItems {
+    SettingsSearchItem("Font Size", id: "editor.fontSize", keywords: ["text size", "zoom"])
+    SettingsSearchItem("Tab Width", id: "editor.tabWidth")
+}
+
+struct EditorPage: View {
+    @Setting(\.editor) private var editor
+
+    var body: some View {
+        SettingsForm {
+            Section("Text") {
+                Stepper("Font Size", value: $editor.fontSize, in: 9 ... 24)
+                    .settingsSearchTarget("editor.fontSize")
+                Stepper("Tab Width", value: $editor.tabWidth, in: 2 ... 8)
+                    .settingsSearchTarget("editor.tabWidth")
+            }
+        }
+    }
+}
+```
+
+The demo's Workbench settings declare items on most pages (`workbenchSettingsPages` in
+`Demos/SettingsDemoViewController.swift`).
+
+#### Declaring and marking
+
+- **Items are declared beside the page, not collected from it.** A page that is not on screen is
+  never rendered, so search cannot find settings in its views. `searchItems { }` lists
+  `SettingsSearchItem`s — a title, an identifier, optional keywords — and its builder takes `if`,
+  `for` and `if #available`. `searchKeywords(_:)` adds words that find the page itself (synonyms,
+  old names). Both return a new page and add to what earlier calls declared; the page initializers
+  are unchanged.
+- **An item's identifier is explicit, and unique within its page.** It ties the declaration to the
+  marker inside the page, so it is never derived from the title, which gets localized. The same
+  identifier may appear on different pages — the demo's workspace pages all use
+  `workspace.isIndexed`. A page that repeats one keeps the first item with it and drops the rest,
+  logging a fault for each page and repeated identifier (subsystem `UIFoundationSettingsUI`,
+  category `SettingsSearchIndex`: `Settings page '…' declares the search item identifier '…' more
+  than once`); nothing traps. The fault is logged whenever the index is built — each time the
+  settings view is created — not once per run.
+- **`.settingsSearchTarget(_:)` marks the control**, given the item's identifier. It gives the view
+  a scroll identity of a type private to the library, so it never equals an `.id` of yours, and lays
+  an outline over it that stays transparent until the item is revealed. Put it on a view whose
+  identity does not change — the control itself, not a container rebuilt with its data.
+- **An item declared but marked nowhere still opens its page** when selected; it is just not
+  scrolled to or highlighted. Nothing reports the missing marker, so try each item once in the
+  running app.
+- **Strings are used as passed.** Titles and keywords are matched and shown exactly as the host gives
+  them, so pass localized ones. The library adds no strings: the field's prompt and the "no results"
+  screen are the system's own, localized by the system.
+
+**Mark a statically typed view.** Measured on macOS 27.2: in a grouped `Form`, scrolling finds a row
+that has not been rendered yet only when the view carrying the identity is part of the page's static
+type. Apply the marker to a view wrapped in `AnyView`, to an `if` / `else`, or to the result of a
+`@ViewBuilder` function that returns a conditional view, and the rows off screen cannot be scrolled
+to — silently. A plain `.id` behaves the same, so this is SwiftUI's rule, not the library's. Apply
+the marker directly to the control, or inside a custom `View` or `ViewModifier` of static type; when
+the control sits in a conditional branch — `if let`, `if` / `else`, `switch` — mark the control
+inside the branch:
+
+```swift
+if let workspaceIndex {
+    Section {
+        Toggle("Index This Workspace", isOn: $workspaces[workspaceIndex].isIndexed)
+            .settingsSearchTarget("workspace.isIndexed")      // found when off screen
+    }
+}
+
+// Not found once the row is off screen: the marker sits on a conditional view.
+indexToggle().settingsSearchTarget("workspace.isIndexed")
+
+@ViewBuilder
+func indexToggle() -> some View {
+    if let workspaceIndex {
+        Toggle("Index This Workspace", isOn: $workspaces[workspaceIndex].isIndexed)
+    }
+}
+```
+
+The page as a whole may be anything — the library itself hands it around as an `AnyView`; what
+matters is the static type between the page's body and the marked view.
+
+#### Matching
+
+- Query and candidate text are folded for case, diacritics and full-width forms, twice — with the
+  current locale's rules and with none — and a candidate matches if either folding does, at the
+  better tier. Under a Turkish locale `I` folds to a dotless `ı`, so with the locale's folding
+  alone an English title such as "Indexing" would no longer match "index". The query splits at
+  whitespace; an empty or whitespace-only query shows the page list.
+- Every word of the query has to match the same candidate.
+- A page is matched on its title and keywords; an item on its own title and keywords — **never on
+  its page's title**, or searching a page's name would list every item on it. An item meant to be
+  found by a name its page carries puts the name in its own title: the demo's workspace items are
+  titled "Index *name*" and "*name* Notes", so "Client" finds them as well as the page.
+- Six tiers, best first: the title is the query; the title begins with the query; every query word
+  begins a word of the title; every query word is inside the title; every query word begins a word
+  of the title or of a keyword; every query word is inside the title or a keyword. Words split at
+  every character that is neither a letter nor a number, so Chinese or Japanese text without spaces
+  is one word and matches through the prefix and substring tiers.
+- Within a tier, declaration order: pages in page-list order, each page before its own items, items
+  in the order they were declared.
+
+There is no fuzzy matching, spelling correction, pinyin or abbreviation matching, and no matching
+against a setting's current value.
+
+#### The search field
+
+`SettingsConfiguration.searchFieldVisibility`, a SwiftUI `Visibility`, decides whether the field
+exists:
+
+| Value | Search field |
+|---|---|
+| `.automatic` (default) | Shown once any page declares search keywords or items. A host that declares nothing looks exactly as before. |
+| `.visible` | Always — for page titles alone too. |
+| `.hidden` | Never. |
+
+It is read once, when the window, scene or root view is created. All three entry points honour it in
+the sidebar style, an embedded `SettingsRootView` included. **The toolbar style never shows a search
+field**, whatever the value: the toolbar belongs to the tabs, and there is no sidebar to list results
+in.
+
+#### Selecting a result
+
+- The field sits at the top of the sidebar (`.searchable(placement: .sidebar)`), not in the window's
+  toolbar, and the sidebar keeps its configured width. While the query is not empty the sidebar lists
+  the results: each row shows the icon of the page it opens and its title, and an item's row adds a
+  smaller, secondary line naming its page. With no results the sidebar shows
+  `ContentUnavailableView.search`.
+- Selecting a result navigates through the navigator: `navigate(to:)` records the visit, so back and
+  forward see it like any other. A result on the page already on screen records no visit. An item
+  result then reveals the item; a page result only opens the page.
+- Return in the field opens the first result, every time — also when it is selected already, as
+  after Return, back, Return.
+- Changing the query clears the result selection. Clearing the query brings the page list back, with
+  the page just opened selected.
+- Clicking the selected result again does nothing — `List` does not write back an unchanged
+  selection; select another and come back, or press Return when it is the first, to reveal it
+  again.
+- Going back or forward to a page after a reveal does not reveal it again.
+- The query is stored nowhere: it lives in the root view's state, as long as that view does.
+
+**Revealing.** The detail pane wraps the page in a `ScrollViewReader`. On a reveal it yields the main
+actor once, so a page just opened lays out first, then scrolls the target to the centre — animated,
+unless Reduce Motion is on. The target then gets an accent-coloured rounded outline (6 pt corner
+radius, 2 pt line, 4 pt outside the control), which fades in over 0.25 s, is cleared 2 s later and
+fades out over 0.25 s. Reduce Motion drops only the scroll animation; the outline's fade, an opacity
+change, stays. The outline takes no clicks and is hidden from accessibility; VoiceOver focus does not
+move to the target.
+
+**A control on a sub-page cannot be revealed.** The path of a `NavigationStack` inside a page
+([Sub-pages](#sub-pages)) belongs to the page, out of the library's reach. Point the item at the row
+that leads there.
+
+#### Search on iOS, Mac Catalyst and visionOS
+
+The list hosts take the same value, under the same rule:
+
+```swift
+SettingsNavigationStack(title: "Settings", searchFieldVisibility: .automatic) { … }
+SettingsViewController(title: "Settings", searchFieldVisibility: .automatic) { … }    // super.init in a subclass
+```
+
+- The field is the navigation bar's search bar. While the query is not empty the list shows the
+  results, in the same rows as on macOS; with none, `ContentUnavailableView.search`.
+- A page result pushes the page. An item result pushes the item's page, scrolled to the marked
+  control and highlighted, once per push: coming back to it from deeper in the stack does not reveal
+  it again.
+- Going back returns to the results, as `NavigationStack` and `.searchable` do on their own. There is
+  no navigator, so no history to record.
+- **Not verified on a device or a simulator.** The hosts are cross-compiled for all three platforms
+  and their list logic is tested on macOS, but neither the look nor the scrolling has been seen. The
+  open question is whether a grouped `Form` there, a UIKit list that creates rows on demand, lets an
+  off-screen row be scrolled to.
+
+#### Known limits
+
+- **macOS 14 and 15 are not re-tested.** The scrolling and the sidebar field were verified on
+  macOS 27.2 and 26.6.2 only.
+- A control that already carries an `.id` of the host's: which identity scrolling finds has not been
+  tested.
+- **The default, animated scroll has no automated check and has not been checked by eye yet.**
+  Every reveal test turns Reduce Motion on, because in a window off screen an animated `scrollTo`
+  never moves, and the end-to-end sidebar test lays the window out after each yield. Whether one
+  yield after navigating is enough in a real window, without that layout pass, is unmeasured.
+- No ⌘F to focus the field — `searchFocused(_:)` needs macOS 15. No recent searches, and no public
+  way for the host to open the window revealing an item.
+
+Tests: `SettingsSearchDeclarationTests`, `SettingsSearchIndexTests`, `SettingsSearchRevealTests`
+(a 48-row grouped `Form` in a window off screen, failing with `documentVisibleRect` before and after;
+`revealReachesATargetInsideAnIfLetBranch`, `…InsideAnIfElseBranch` and `…InsideASwitchCase` back
+the marker-inside-the-branch rule above, and `revealDoesNotReachATargetMarkedOutsideAConditional`
+keeps the failure it warns about reproduced),
+`SettingsSearchSidebarTests` (the window controller and an embedded root view), `SettingsSearchListHostTests`
+(the list hosts' logic, run on macOS because the test target links the presentation layer only
+there), and `sidebarSceneShowsTheSearchField` in `SettingsSceneTests`. They time the highlight
+through an internal environment clock, `settingsSearchHighlightClock`, set to one that returns at
+once.
 
 ---
 
@@ -995,6 +1215,15 @@ RuntimeViewer's Transformer, Theme and MCP listeners independent of one another.
 when leaf-level granularity is worth the added identity and coding complexity. The **Settings
 Window** demo shows the normal section-level behaviour with counters.
 
+**Typing in the search field re-runs the sidebar's search view alone.** The query lives in an
+internal `@Observable` session held by the root view, and only the sidebar's search view reads it —
+not the root view, not the detail pane, not the page on screen. The index is built once per page
+list, when the root view is created, so a keystroke folds the query and nothing else. The detail
+pane reads the session's reveal request, so it re-runs once more when a selected result asks it to
+reveal an item — only when the user picks a result. In the list hosts on iOS, Mac Catalyst and
+visionOS the list's root view owns the query, so typing re-runs neither the stack around it nor the
+pages pushed onto it ([§ Search](#search)).
+
 ---
 
 ## 8. Contracts and limits
@@ -1071,6 +1300,14 @@ abandons its old key.
 property table, so an external change to it is not adopted, and the next save writes the local value
 over it. Leave such a property out of the coding as well ([§2](#2-the-settings-model)).
 
+**A search target must sit on a statically typed view.** Applied to an `AnyView`, an `if` / `else`
+or a `@ViewBuilder` function returning a conditional view, `.settingsSearchTarget(_:)` cannot be
+scrolled to while its row is off screen in a grouped `Form`, and nothing says so. Mark the control
+itself, inside the branch when it is conditional ([§ Search](#search)). Search reaches only what is
+declared and marked: an item's identifier must be unique within its page (a repeat is dropped, with
+a fault), an item marked nowhere only opens its page, and a control on a page's sub-page cannot be
+revealed. The toolbar style has no search field.
+
 **The window is macOS-only; the rest is not.** The model layer builds wherever Observation does
 (iOS 17, Mac Catalyst 17, tvOS 17, watchOS 10, visionOS 1), and the page building blocks build on
 iOS, Mac Catalyst and visionOS, where `SettingsViewController` / `SettingsNavigationStack` host them.
@@ -1133,7 +1370,8 @@ getting it wrong fails silently. `toolbar(removing:)` wraps the list in a `Modif
 the width applied first the column-width preference does not survive the wrapping: the sidebar falls
 back to `NavigationSplitView`'s own minimum (measured: 144pt against the 185 asked for) and the
 detail pane's toolbar items slide left with it. Nothing throws and nothing logs. Apply the width
-last, so it sits outside.
+last, so it sits outside. The search field's `.searchable` sits inside both, on the sidebar's
+content, and the sidebar keeps its width with it (`SettingsSearchSidebarTests`).
 
 An **embedded** panel is the one case where the AppKit half has nothing to find: not being the
 window's `contentViewController`, SwiftUI owns no toolbar there and `window.toolbar` is `nil`. That

@@ -1,13 +1,13 @@
 # Draft - 设置界面搜索：找到页面与单项设置，打开、滚动并高亮
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-16
 - **最后更新**: 2026-12-16
 - **所属愿景**: 无
 - **关联提案**: [0002](0002-reusable-settings-window.md)（可复用设置窗口）、[0003](0003-settings-navigation-history.md)（`SettingsNavigator` 与页面历史）、[0043](0043-settings-ui-on-ios.md)（iOS 上的设置界面）、[0047](0047-settings-toolbar-style.md)（工具栏标签样式）
-- **实现分支 / PR**: 待定
-- **配套文档**: 待定 —— 预计写进使用指南 [`SettingsWindow.md`](../SettingsWindow.md) 新增的「Search」一节，落地时登记
+- **实现分支 / PR**: `feature/settings-search`（从本地 `main` 切，含另外三份设置提案的本地合并）
+- **配套文档**: 使用指南 [`SettingsWindow.md`](../SettingsWindow.md) 的「Search」一节（§5 之下）
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -86,7 +86,7 @@
 
 **匹配。** 纯函数，放在内部的 `SettingsSearchIndex` 里，跨平台：
 
-- 查询与候选文字都先折叠大小写、变音符号与全半角（`folding(options:locale:)`，取当前 locale）。查询按空白拆成若干词，首尾空白去掉后为空的查询不出结果。
+- 查询与候选文字都先折叠大小写、变音符号与全半角（`folding(options:locale:)`），各折叠两次：一次按当前 locale，一次不带 locale；两种折叠下任一能匹配就算，取较好的一档。只按当前 locale 折叠时，土耳其语 locale 会把 `I` 折成无点的 `ı`，没本地化的英文标题就搜不到。查询按空白拆成若干词，首尾空白去掉后为空的查询不出结果。
 - 页面的候选文字是标题与页面搜索词；单项的是它自己的标题与搜索词，**不含所在页的标题**——否则搜页名会把那页的每一项都列出来。
 - 查询里的每个词都要命中，候选才算匹配。命中质量从高到低分六档：标题与整个查询相同；标题以整个查询开头；每个词都是标题里某个单词的前缀；每个词都是标题的子串；每个词是标题或某个搜索词里单词的前缀；每个词是标题或某个搜索词的子串。单词按非字母、非数字的字符切分；中日韩文字没有空格，整段算一个单词，靠前缀与子串两档命中。
 - 结果按质量排序，同档按声明顺序：页面按页面列表的顺序，页面排在它自己的单项前面，单项按声明顺序。
@@ -116,7 +116,7 @@
 - 然后把这一项设为高亮。高亮经环境值传给页面里的 `settingsSearchTarget`：控件外圈一道强调色圆角描边，淡入、停留 2 秒、淡出。
 - 计时用环境里的时钟，测试注入一个立即返回的时钟，不用真实时间等待。
 - macOS 上揭示完成后清掉会话里的请求，之后经后退、前进回到这一页不会再揭示一次。
-- 只让出一次主线程够不够是推测，步骤 4 的端到端测试来定；不够时改为在下一次布局之后再滚一次（重复滚到同一个目标没有副作用），并记进决策日志。
+- 只让出一次主线程够不够，自动测试只能部分回答：端到端测试在每次让出后强制排一次版、并关掉动画时能滚到；真实窗口里不强制排版、带动画的默认路径没有自动检查，留给目测（见实测结果）。不够时改为在下一次布局之后再滚一次（重复滚到同一个目标没有副作用）。
 
 **iOS、Mac Catalyst、visionOS 的列表宿主。**
 
@@ -143,24 +143,28 @@
 | `Sources/UIFoundationSettingsUI/SettingsPage.swift` · `SettingsPage` | 修改 | 内部存储 `declaredSearchKeywords`、`declaredSearchItems`；公开修饰方法 `searchKeywords(_:)`、`searchItems(_:)` | 页面携带搜索声明；三个初始化器不动 | 1 |
 | `Tests/UIFoundationTests/Settings/SettingsSearchDeclarationTests.swift` | 新增 | 声明与 builder 的行为 | 步骤 1 的行为 | 1 |
 | `Sources/UIFoundationSettingsUI/SettingsSearchIndex.swift` · `SettingsSearchIndex`、`SettingsSearchResult`、`SettingsSearchMatchQuality` | 新增 | 从页面列表建索引；折叠、切词、六档匹配、排序；`hasDeclaredSearchEntries` | 匹配是纯函数，两个平台共用、可单测 | 2 |
+| `Package.swift`、`Package.resolved` | 修改 | `UIFoundationSettingsUI` 加 `OSToolbox` 依赖；`originHash` 随清单更新 | 索引用 `@Loggable` 记重复标识；照项目约定由用到的 target 自己声明 | 2 |
 | `Tests/UIFoundationTests/Settings/SettingsSearchIndexTests.swift` | 新增 | 匹配与排序 | 步骤 2 的行为 | 2 |
 | `Sources/UIFoundationSettingsUI/SettingsSearchTarget.swift` · `View.settingsSearchTarget(_:)`、`SettingsSearchTargetIdentifier`、`SettingsSearchTargetModifier`、`SettingsSearchHighlight`、`EnvironmentValues.settingsSearchHighlightedItemID`、`EnvironmentValues.settingsSearchHighlightClock` | 新增 | 公开的标记修饰符；内部的 id 包装类型、高亮层、两个环境值 | 页面里标出单项的位置并显示高亮 | 3 |
 | `Sources/UIFoundationSettingsUI/SettingsSearchRevealContainer.swift` · `SettingsSearchRevealRequest`、`SettingsSearchRevealContainer` | 新增 | `ScrollViewReader` 包页面；收到请求后滚动、高亮、计时结束高亮 | 两个平台共用的揭示逻辑 | 3 |
 | `Tests/UIFoundationTests/Settings/SettingsSearchRevealTests.swift` | 新增 | 屏幕外窗口里量滚动位置与高亮；测试内的立即时钟 | 步骤 3 的行为 | 3 |
 | `Sources/UIFoundationSettingsUI/SettingsConfiguration.swift` · `SettingsConfiguration` | 修改 | 加 `searchFieldVisibility` 与 `init` 参数；内部 `showsSearchField(hasDeclaredSearchEntries:)`；文件改为 `import SwiftUI`（`Visibility` 在那里） | macOS 上的开关 | 4 |
-| `Sources/UIFoundationSettingsUI/SettingsSearchSession.swift` · `SettingsSearchSession` | 新增 | macOS 的查询、结果选中、揭示请求；`open(_:with:)`、`markRevealed(_:)` | 侧栏与详情区之间的共享状态 | 4 |
+| `Sources/UIFoundationSettingsUI/SettingsSearchSession.swift` · `SettingsSearchSession` | 新增 | macOS 的查询、结果选中、揭示请求；`open(_:with:)`、`markRevealed(_:)` | 侧栏与详情区之间的共享状态；回车经 `openFirstResult(in:with:)` 每次都打开第一条 | 4 |
 | `Sources/UIFoundationSettingsUI/SettingsSearchResultLabel.swift` · `SettingsSearchResultLabel` | 新增 | 结果行：页面图标、标题、所在页 | 两个平台的结果行长得一样 | 4 |
 | `Sources/UIFoundationSettingsUI/SettingsRootView.swift` · `SettingsRootView`、`SettingsSidebar`、`SettingsDetailPane`，新增私有 `SettingsSidebarSearchContent`、`SettingsSidebarPageList`、`SettingsSearchResultsList` | 修改 | `init` 建索引；`@State` 持有会话；侧栏按开关挂搜索框、在页面列表与结果间切换；详情区用揭示容器包页面 | macOS 三个入口共用的实现 | 4 |
 | `Tests/UIFoundationTests/Settings/SettingsConfigurationTests.swift` | 修改 | 开关默认值与判定规则 | 步骤 4 的行为 | 4 |
 | `Tests/UIFoundationTests/Settings/SettingsSearchSidebarTests.swift` | 新增 | 搜索框的有无与位置、结果切换、打开结果与历史、端到端揭示；窗口控制器与嵌入两种宿主 | 步骤 4、5 的行为 | 4、5 |
 | `Tests/UIFoundationTests/Settings/SettingsSceneTests.swift` | 修改 | 新增一个在子进程里跑的 scene 测试：侧栏样式的 scene 有搜索框 | 步骤 5 的行为 | 5 |
 | `UIFoundationExample-macOS/UIFoundationExample-macOS/Demos/SettingsDemoViewController.swift` | 修改 | Workbench 各页声明搜索词与单项，页面里的控件标上 `settingsSearchTarget` | 演示与目测 | 6 |
-| `Sources/UIFoundationSettingsUI/SettingsNavigationStack.swift` · `SettingsNavigationStack`，新增内部 `SettingsSearchDestination` | 修改 | 加 `searchFieldVisibility` 参数；`.searchable`；列表在页面与结果间切换；单项结果的推入目标 | iOS、Catalyst、visionOS 的搜索 | 7 |
+| `Sources/UIFoundationSettingsUI/SettingsNavigationStack.swift` · `SettingsNavigationStack`，新增私有 `SettingsNavigationStackList`、`SettingsNavigationStackSearchable`、`SettingsSearchRevealedPage` | 修改 | 加 `searchFieldVisibility` 参数；`.searchable`；列表在页面与结果间切换；单项结果推入后揭示 | iOS、Catalyst、visionOS 的搜索 | 7 |
+| `Sources/UIFoundationSettingsUI/SettingsSearchListContent.swift` · `SettingsSearchListContent`、`SettingsSearchDestination`、`SettingsSearchIndex.listContent(for:)`、`showsSearchField(visibility:)` | 新增 | 查询映射成页面列表、结果或无结果；结果的推入目标；搜索框显示规则 | 平台无关，列表宿主的逻辑才能在 macOS 上测；macOS 的配置也用同一条规则 | 7 |
+| `Tests/UIFoundationTests/Settings/SettingsSearchListHostTests.swift` | 新增 | 列表内容、推入目标、显示规则 | 步骤 7 的行为 | 7 |
 | `Sources/UIFoundationSettingsUI/SettingsViewController.swift` · `SettingsViewController` | 修改 | 加 `searchFieldVisibility` 参数并转交 | 与 `SettingsNavigationStack` 对称 | 7 |
 | `Documentations/SettingsWindow.md` | 修改 | 新增「Search」一节；开头摘要、目录、§4 配置示例、§7 重算说明、§8 契约同步 | 组件指南与行为同批更新 | 9 |
 | `Documentations/Evolutions/README.md`、`Documentations/README.md` | 修改 | 登记本提案；设置窗口那一行提到搜索 | 索引 | 9 |
+| `AGENTS.md` | 修改 | Settings 一行补「标记挂在 `AnyView` 或条件视图上会悄悄滚不到」；依赖表写明 `UIFoundationSettingsUI` 用日志宏 | 项目索引列会悄悄出错的陷阱 | 9 |
 
-不改的：`SettingsWindowController.swift`、`SettingsScene.swift`（经根视图拿到搜索）、`UIFoundationSettings` 模型层、`Package.swift`、`Localizable.xcstrings`（搜索框提示与无结果画面都用系统自带的本地化文字）、插件 skill（`uifoundation-settings-layer` 只讲模型层，窗口与页面 API 指向 `SettingsWindow.md`）。
+不改的：`SettingsWindowController.swift`、`SettingsScene.swift`（经根视图拿到搜索）、`UIFoundationSettings` 模型层、`Localizable.xcstrings`（搜索框提示与无结果画面都用系统自带的本地化文字）、插件 skill（`uifoundation-settings-layer` 只讲模型层，窗口与页面 API 指向 `SettingsWindow.md`）。
 
 ## 架构图
 
@@ -529,7 +533,7 @@ enum SettingsSearchMatchQuality: Int, Comparable {
 }
 ```
 
-- 规范化：`text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: .current)`；建索引时对每个候选算一次，查询时对查询算一次。
+- 规范化：`text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale:)`，`locale` 取当前 locale 与 `nil` 各算一份；建索引时对每个候选算两份，查询时对查询算两份。同一种折叠的查询只和同一种折叠的候选比，「每个词都要命中」在每种折叠内部成立，两种折叠的结果取较好的一档。
 - 切词：按 `!character.isLetter && !character.isNumber` 切分，丢掉空段。
 - 「标题与整个查询相同」「以整个查询开头」比较的是规范化、并把连续空白压成一个空格之后的整个查询。
 - 排序键 `(matchQuality, declarationOrder)`。结果的图标不进索引，结果行按 `pageID` 回到页面列表里取。
@@ -584,12 +588,14 @@ struct SettingsSearchRevealContainer: View {
     var body: some View {
         ScrollViewReader { proxy in
             content
-                .environment(\.settingsSearchHighlightedItemID, highlightedRequest?.itemID)
+                .environment(\.settingsSearchHighlightedItemID, highlightedItemID)
                 .task(id: request) { await reveal(using: proxy) }
                 .task(id: highlightedRequest) { await endHighlightAfterDuration() }
         }
     }
 
+    // highlightedItemID: highlightedRequest?.itemID, only while highlightedRequest?.pageID == pageID —
+    //         item identifiers are unique per page only, so another page must not inherit the outline
     // reveal: guard request?.pageID == pageID; await Task.yield();
     //         scrollTo(SettingsSearchTargetIdentifier(itemID:), anchor: .center), animated unless reducesMotion;
     //         highlightedRequest = request; onReveal(request)
@@ -617,6 +623,10 @@ final class SettingsSearchSession {
     /// Clears the request once revealed, so coming back to the page through history does not
     /// reveal it again. Ignores a request that has already been replaced.
     func markRevealed(_ request: SettingsSearchRevealRequest)
+
+    /// Return in the search field. Opens the first result even when it is already selected;
+    /// otherwise selects it and lets the list's selection change open it.
+    func openFirstResult(in searchIndex: SettingsSearchIndex, with navigator: SettingsNavigator)
 }
 
 // SettingsConfiguration.swift — macOS
@@ -658,7 +668,7 @@ private struct SettingsSidebar: View {
 }
 ```
 
-- `SettingsSidebarSearchContent` 的 body：查询去空白后为空时放页面列表，否则放 `SettingsSearchResultsList` 或 `ContentUnavailableView.search(text:)`；挂 `.searchable(text: $boundSession.query, placement: .sidebar)`、`.onSubmit(of: .search)`（选中第一条结果）、`.onChange(of: searchSession.query)`（清掉结果选中）。
+- `SettingsSidebarSearchContent` 的 body：查询去空白后为空时放页面列表，否则放 `SettingsSearchResultsList` 或 `ContentUnavailableView.search(text:)`；挂 `.searchable(text: $boundSession.query, placement: .sidebar)`、`.onSubmit(of: .search)`（调用 `openFirstResult(in:with:)`，每次回车都打开第一条）。查询改变时清掉结果选中，放在会话 `query` 的 `didSet` 里（比较旧值）。
 - `SettingsSearchResultsList`：`List(results, selection: $boundSession.selectedResultID)`，`.onChange(of: searchSession.selectedResultID)` 里对非 `nil` 的值调用 `open(_:with:)`。选中绑定用 `@Bindable` 的 key path，不手写 `Binding(get:set:)`，与现有侧栏的写法一致。
 - `SettingsDetailPane` 把 `selectedPage.content` 换成 `SettingsSearchRevealContainer(pageID:content:request: searchSession.revealRequest, onReveal: searchSession.markRevealed)`。详情区因此在揭示请求变化时多重算一次；请求只在用户选中结果时出现，代价可以接受。
 
@@ -696,73 +706,92 @@ release note 写一句：设置界面新增搜索——`SettingsPage` 上声明 
 
 测试命令统一为 `queued-build swift test --traits Settings --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/UIFoundation-SettingsSearch --filter <套件>`，按项目记忆放在家里的 MacBook Pro 上跑（代码经 git 拉取）。「通过」指原始退出码为 0，输出以 `Test run with … tests` 汇总行结尾，且没有失败。窗口测试只用 `Task.yield()` 等待，不用真实时间；高亮计时用测试注入的立即时钟；不模拟点击，选中结果一律直接写会话状态或调用 `open(_:with:)`。
 
-1. **声明 API** —— 改动地图第 1、2、3 行
+1. **声明 API**（已完成） —— 改动地图第 1、2、3 行
    - 依赖：无
-   - 行为：`pageWithoutDeclarationsHasNoSearchEntries`、`searchKeywordsAppendAcrossCalls`、`searchItemsAppendAcrossCallsInDeclarationOrder`、`searchItemsBuilderSupportsIfForAndAvailability`、`existingPageInitializersStillCompileUnchanged`
+   - 行为：`pageWithoutDeclarationsHasNoSearchEntries`、`searchKeywordsAppendAcrossCalls`、`searchItemsAppendAcrossCallsInDeclarationOrder`、`searchItemsBuilderSupportsIfForAndAvailability`、`existingPageInitializersStillCompileUnchanged`、`itemIdentifierIsExplicit`
    - 验收：`--filter SettingsSearchDeclarationTests` 通过；`UIFoundationSettingsUI` 按 0043 的做法交叉编译到 iOS 模拟器、Mac Catalyst、visionOS 模拟器，退出码都是 0
-   - 证据：（实现时填）
-2. **匹配与排序** —— 第 4、5 行
+   - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'SettingsSearchItem' in scope`）；`UIFoundationSettingsUI` 交叉编译到 `arm64-apple-ios17.0-simulator`、`arm64-apple-ios17.0-macabi`、`arm64-apple-xros1.0-simulator` 均退出码 0。
+     MacBook 上 `--filter SettingsSearchDeclarationTests` → 退出码 0，`✔ Test run with 6 tests in 1 suite passed`。
+2. **匹配与排序**（已完成） —— 第 4、5 行
    - 依赖：1
-   - 行为：`emptyOrWhitespaceQueryHasNoResults`、`pageTitlesMatchWithoutDeclarations`、`matchingIgnoresCaseDiacriticsAndWidth`、`wordPrefixMatchesInsideTitles`、`substringMatchesInsideWords`、`everyQueryWordMustMatch`、`keywordsFindWhatTitlesDoNot`、`itemsDoNotMatchOnTheirPageTitle`、`betterTiersRankFirst`、`tiesKeepDeclarationOrderWithPagesBeforeTheirItems`、`chineseTitlesMatchByPrefixAndSubstring`、`hasDeclaredSearchEntriesOnlyWithKeywordsOrItems`
+   - 行为：`emptyOrWhitespaceQueryHasNoResults`、`pageTitlesMatchWithoutDeclarations`、`matchingIgnoresCaseDiacriticsAndWidth`、`wordPrefixMatchesInsideTitles`、`substringMatchesInsideWords`、`everyQueryWordMustMatch`、`keywordsFindWhatTitlesDoNot`、`itemsDoNotMatchOnTheirPageTitle`、`betterTiersRankFirst`、`tiesKeepDeclarationOrderWithPagesBeforeTheirItems`、`chineseTitlesMatchByPrefixAndSubstring`、`hasDeclaredSearchEntriesOnlyWithKeywordsOrItems`、`duplicateItemIdentifiersOnAPageKeepTheFirst`、`englishTitleMatchesUnderATurkishLocale`、`turkishTitleMatchesUnderATurkishLocale`
    - 验收：`--filter SettingsSearchIndexTests` 通过
-   - 证据：（实现时填）
-3. **滚动与高亮** —— 第 6、7、8 行
+   - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'SettingsSearchIndex' in scope`）；去重的测试先在 MacBook 上失败（`13 tests in 1 suite failed … with 5 issues`）。
+     MacBook 上 `--filter "SettingsSearchIndexTests|SettingsSearchDeclarationTests"` → 退出码 0；`UIFoundationSettingsUI` 交叉编译到 iOS 17 模拟器退出码 0。
+3. **滚动与高亮**（已完成） —— 第 6、7、8 行
    - 依赖：1
-   - 行为：`revealScrollsTheFormToTheTarget`（屏幕外窗口里 48 行的分组 `Form`，照小实验的形状，揭示后目标在可见范围内）、`revealReachesATargetInsideAChildView`、`revealOfAnUnmarkedItemLeavesTheFormWhereItIs`、`revealIgnoresARequestForAnotherPage`、`onlyTheRequestedTargetIsHighlighted`（页面里放一个读环境值的探针视图）、`highlightEndsAfterItsDuration`（立即时钟）、`anotherRequestForTheSameItemRevealsAgain`
+   - 行为：`revealScrollsTheFormToTheTarget`（屏幕外窗口里 48 行的分组 `Form`，照小实验的形状，揭示后目标在可见范围内）、`revealReachesATargetInsideAChildView`、`revealOfAnUnmarkedItemLeavesTheFormWhereItIs`、`revealIgnoresARequestForAnotherPage`、`onlyTheRequestedTargetIsHighlighted`（页面里放一个读环境值的探针视图）、`highlightEndsAfterItsDuration`（立即时钟）、`anotherRequestForTheSameItemRevealsAgain`、`highlightDoesNotFollowItsItemIdentifierToAnotherPage`、`revealReachesATargetInsideAnIfLetBranch`、`revealReachesATargetInsideAnIfElseBranch`、`revealReachesATargetInsideASwitchCase`、`revealDoesNotReachATargetMarkedOutsideAConditional`（对照：标记挂在条件视图上滚不到）
    - 验收：`--filter SettingsSearchRevealTests` 通过；失败信息带揭示前后的 `documentVisibleRect`
-   - 证据：（实现时填）
-4. **macOS 侧栏：搜索框、结果、打开结果** —— 第 9 到 14 行
+   - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'SettingsSearchRevealContainer' in scope`）；第一次 MacBook 运行失败时信息带揭示前后的 `documentVisibleRect`，修正测试的布局与修饰符写法后通过。
+     MacBook 上 `--filter "SettingsSearchRevealTests|SettingsSearchIndexTests|SettingsSearchDeclarationTests"` → 退出码 0；`UIFoundationSettingsUI` 交叉编译到 iOS 17 模拟器退出码 0。
+4. **macOS 侧栏：搜索框、结果、打开结果**（已完成） —— 第 9 到 14 行
    - 依赖：2、3
-   - 行为：`defaultSearchFieldVisibilityIsAutomatic`、`automaticShowsTheFieldOnlyWithDeclarations`、`visibleShowsTheFieldForPageTitlesAlone`、`hiddenNeverShowsTheField`、`toolbarStyleNeverShowsTheField`、`searchFieldSitsInTheSidebarNotTheToolbar`（窗口里找到的 `NSSearchField` 在侧栏一栏之内，工具栏项与改动前相同）、`nonEmptyQueryShowsResultsInsteadOfPages`（侧栏列表的行数等于结果数）、`openingAResultOnAnotherPageRecordsOneVisit`、`openingAResultOnTheCurrentPageAddsNoVisitButReveals`、`openingAPageResultMakesNoRevealRequest`、`changingTheQueryClearsTheResultSelection`、`clearingTheQueryRestoresThePageListAndSelection`、`goingBackAfterARevealDoesNotRevealAgain`、`revealRunsRightAfterNavigatingToAnotherPage`（端到端：从 General 打开 Editor 页的单项，目标进入可见范围）
+   - 行为：`defaultSearchFieldVisibilityIsAutomatic`、`automaticShowsTheFieldOnlyWithDeclarations`、`visibleShowsTheFieldForPageTitlesAlone`、`hiddenNeverShowsTheField`、`toolbarStyleNeverShowsTheField`、`searchFieldSitsInTheSidebarNotTheToolbar`（窗口里找到的 `NSSearchField` 在侧栏一栏之内，工具栏项与改动前相同）、`nonEmptyQueryShowsResultsInsteadOfPages`（侧栏列表的行数等于结果数）、`openingAResultOnAnotherPageRecordsOneVisit`、`openingAResultOnTheCurrentPageAddsNoVisitButReveals`、`openingAPageResultMakesNoRevealRequest`、`changingTheQueryClearsTheResultSelection`、`clearingTheQueryRestoresThePageListAndSelection`、`goingBackAfterARevealDoesNotRevealAgain`、`submittingTwiceOpensTheFirstResultTwice`、`revealRunsRightAfterNavigatingToAnotherPage`（端到端：从 General 打开 Editor 页的单项，目标进入可见范围）、`searchFieldVisibilityReachesEveryEntryPoint`
    - 验收：`--filter "SettingsSearchSidebarTests|SettingsConfigurationTests"` 通过；`SettingsWindowChromeTests`（侧栏 185 pt、收起按钮被移除）与 `SettingsNavigationControlsTests` 仍然通过。`revealRunsRightAfterNavigatingToAnotherPage` 失败时按方案「揭示」一节的退路改实现并记决策日志，不改测试
-   - 证据：（实现时填）
-5. **三个 macOS 宿主都有搜索** —— 第 14、15 行
+   - 证据：空壳实现时 MacBook 上退出码 1（`40 tests in 5 suites failed … with 13 issues`）；反例（`markRevealed` 不做事）让 3 条揭示测试失败，随后 revert。
+     实现后同一过滤器连跑 3 次退出码 0，`✔ Test run with 40 tests in 5 suites passed`；端到端揭示（夹具每次让出后强制排版、关掉动画）只让出一次即落地，没有用到退路。
+5. **三个 macOS 宿主都有搜索**（已完成） —— 第 14、15 行
    - 依赖：4
    - 行为：`windowControllerShowsTheSearchField`、`embeddedRootViewShowsTheSearchField`（`NSHostingView` 嵌在宿主自己的视图里，窗口没有 SwiftUI 工具栏）、`sidebarSceneShowsTheSearchField`（退出测试，子进程结尾打印 `DONE`，照 `SettingsSceneTests` 现有写法）
    - 验收：`--filter "SettingsSearchSidebarTests|SettingsSceneTests"` 通过（scene 测试要 macOS 26 及以上）
-   - 证据：（实现时填）
-6. **示例 App：Workbench 设置可搜** —— 第 16 行
+   - 证据：三个入口经第 4 步已自然带上搜索框，这一步只补测试；反例（`showsSearchField` 恒为假）让 3 条新测试全部失败（scene 子进程输出 `FAILURE: expected one search field, found 0`），随后 revert。
+     MacBook（27.2.1）上 `--filter "SettingsSearchSidebarTests|SettingsSceneTests"` 连跑 3 次退出码 0，`✔ Test run with 17 tests in 2 suites passed`。
+6. **示例 App：Workbench 设置可搜**（已完成） —— 第 16 行
    - 依赖：4
    - 行为：General、Appearance、Editor、Updates、Advanced 各声明两三个单项，对应控件标上 `settingsSearchTarget`；Appearance 加页面搜索词；工作区页按工作区名生成单项
    - 验收：按项目说明把树 rsync 到名为 `UIFoundation` 的临时目录，`swift-xcode-build build --project UIFoundationExample-macOS/UIFoundationExample-macOS.xcodeproj --scheme UIFoundationExample-macOS -- CODE_SIGNING_ALLOWED=NO` 退出码 0
-   - 证据：（实现时填）
+   - 证据：从名为 `UIFoundation` 的临时副本构建示例 App → 退出码 0，`** BUILD SUCCEEDED **`（复跑一次同样通过）。General、Appearance、Editor、Updates、Advanced 各声明 3 个单项，Appearance 有页面搜索词，工作区页生成「Index <名字>」「<名字> Notes」；Indexing、About 只靠页面标题。
 
-C1. **检查点：macOS 上能用** —— 依赖：4、5、6
+C1. **检查点：macOS 上能用**（自动部分已完成） —— 依赖：4、5、6
    - 验收：自动部分由步骤 4、5 的测试覆盖。要你看——打开 Settings Window demo 的侧栏样式窗口（要点击才能打开，截图做不到）：输入「font」看结果与第二行页名；选中后切页、滚动、高亮的观感与时长；后退回到原页；回车打开第一条；无结果画面；清空后的选中项；深浅色；macOS 26 起侧栏搜索框的玻璃外观
-   - 证据：（实现时填）
+   - 证据：自动部分：步骤 4、5 的测试通过（`40 tests in 5 suites`、`17 tests in 2 suites`）。目测部分未做——要你看（打开窗口要点击、搜索要输入）。
 
-7. **iOS、Mac Catalyst、visionOS 的列表宿主** —— 第 17、18 行
+7. **iOS、Mac Catalyst、visionOS 的列表宿主**（已完成） —— 第 17、18 行
    - 依赖：2、3
-   - 行为：`navigationStackShowsTheSearchFieldPerVisibility`、`nonEmptyQueryListsResultsInsteadOfPages`、`itemResultPushesThePageAndRevealsTheItem`、`pageResultPushesThePageOnly`、`settingsViewControllerPassesVisibilityThrough`。测试 target 在这些平台上不链接 `UIFoundationSettingsUI`，这些行为测不到（0043 同样如此），由下面的验收覆盖
+   - 行为：`navigationStackShowsTheSearchFieldPerVisibility`、`nonEmptyQueryListsResultsInsteadOfPages`、`itemResultPushesThePageAndRevealsTheItem`、`pageResultPushesThePageOnly`、`settingsViewControllerPassesVisibilityThrough`。测试 target 在这些平台上不链接 `UIFoundationSettingsUI`；前四条的逻辑抽进平台无关的 `SettingsSearchListContent`，以同名测试在 macOS 上测，`settingsViewControllerPassesVisibilityThrough` 只由下面的交叉编译覆盖
    - 验收：交叉编译到 iOS 模拟器、iOS 真机、Mac Catalyst、visionOS 模拟器，退出码都是 0。要你看——在 iOS 模拟器或真机上点开结果，看滚动与高亮（开模拟器要用户另行授权；屏幕外的行能否被滚到是这里最大的未知）
-   - 证据：（实现时填）
-8. **在 macOS 26 上复测滚动与搜索框** —— 不改代码
+   - 证据：`UIFoundationSettingsUI` 交叉编译到 iOS 模拟器、iOS 真机、Mac Catalyst、visionOS 模拟器均退出码 0，四份产物都含新的列表视图与 `init(title:onDone:searchFieldVisibility:pages:)`。可测的部分抽进平台无关的 `SettingsSearchListContent`，MacBook 上 `--filter "SettingsSearch|SettingsConfigurationTests"` 退出码 0，`54 tests in 6 suites passed`。
+     界面效果未看——要你看（不启动模拟器）。
+8. **在 macOS 26 上复测滚动与搜索框**（已完成） —— 不改代码
    - 依赖：3、4、5
    - 验收：在 Ultra 上的 macOS 26 虚拟机（`xcode-build-and-test` skill 的「macOS 26 环境」，Xcode 26.6）跑 `--filter "SettingsSearchRevealTests|SettingsSearchSidebarTests|SettingsWindowChromeTests"`，全部通过。macOS 14、15 不复测，作为已知风险写进使用指南的「Search」一节
-   - 证据：（实现时填）
+   - 证据：Ultra 上的虚拟机（macOS 26.6.2、Xcode 26.6、Swift 6.3.3），代码经共享目录里的 `git bundle` 送入（虚拟机没有 GitHub SSH 访问），测的提交是 `268c7d0`。
+     `swift test --traits Settings --filter "SettingsSearchRevealTests|SettingsSearchSidebarTests|SettingsWindowChromeTests"` → 退出码 0，`✔ Test run with 23 tests in 3 suites passed`。
 
-C2. **检查点：全量** —— 依赖：1 到 8
+C2. **检查点：全量**（已完成） —— 依赖：1 到 8
    - 验收：全 trait 构建（`swift build --traits AppKitPlus,AppleInternal,FilterUI,IDEIcons,Navigation,NSAttributedStringBuilder,QuickActionBar,Settings,SpotlightPanel,StatusItemController,SystemHUD,TabBar,WelcomePanel`）退出码 0；`--filter Settings` 的全部设置测试通过；示例 App 构建退出码 0
-   - 证据：（实现时填）
+   - 证据：本机全 trait `swift build` 退出码 0；示例 App 构建退出码 0（第 6 步）。MacBook 上 `--filter "Settings|FileSystemChangeMonitorTests"` 第一次退出码 1（22 处「等自动保存」超时），定位为搜索窗口测试的真实渲染占满主线程，外部回读与 iCloud 两组测试的等待上限从 3 秒放宽到 10 秒后，连跑 3 次退出码 0，`✔ Test run with 243 tests in 26 suites passed`。
 
-9. **文档** —— 第 19、20 行
+9. **文档**（已完成） —— 第 19、20 行
    - 依赖：C2
    - 行为：`SettingsWindow.md` 新增「Search」一节：声明单项与标记控件、匹配规则、开关的三个取值、选中后发生什么、iOS 上的样子；契约写明「声明了却没标出的单项只打开页面」「同页标识不能重复」「`settingsSearchTarget` 给控件一个自己的标识」「工具栏样式没有搜索」；开头摘要、目录、§4 配置示例（加 `searchFieldVisibility`）、§7 重算说明同步；索引登记
    - 验收：`rg -n "settingsSearchTarget|searchFieldVisibility|searchItems" Documentations/SettingsWindow.md` 有结果；新加的相对链接逐个能打开
-   - 证据：（实现时填）
+   - 证据：`rg -n "settingsSearchTarget|searchFieldVisibility|searchItems" Documentations/SettingsWindow.md` 命中 16 行；脚本检查全部相对链接与锚点，无断链；改了源码注释后本机 `swift build --traits Settings` 退出码 0。插件 skill 不描述设置界面 API，未改，版本仍是 1.9.0。
 
 ## 实测结果
 
-实现后填写。
+最终验证（2026-12-16，功能分支末端）：
+
+- MacBook（macOS 27.2）上 `swift test --traits Settings --filter "Settings|FileSystemChangeMonitorTests"` → 退出码 0，`✔ Test run with 251 tests in 26 suites passed`。
+- Ultra 上的 macOS 26.6.2 虚拟机：`SettingsSearchRevealTests|SettingsSearchSidebarTests|SettingsWindowChromeTests` → 退出码 0，23 个测试通过（第 8 步，测的是当时的提交，之后的修复没有在 26 上重跑）。
+- 本机全 trait `swift build` 退出码 0；`UIFoundationSettingsUI` 交叉编译到 iOS 模拟器退出码 0（第 7 步时四个平台都通过）；示例 App 从名为 `UIFoundation` 的临时副本构建退出码 0。
+
+没做的验证：
+
+- **目测（检查点 C1）**：打开窗口要点击、搜索要输入，没有授权交互式操作。要看的：在示例 App 的设置窗口里，「减少动态效果」关着时，从 General 搜「font」、选 Editor 页的 Font Size，页面要滚到那一行并亮起描边；这条默认路径没有任何自动检查。
+- iOS、Mac Catalyst、visionOS 的界面效果（没有启动模拟器）。
+- macOS 14、15（见后续项）。
 
 ## 后续项
 
+- **`SettingsNavigationControlsTests.keyboardShortcutsWork` 会让测试进程被悄悄结束**：它发 ⌘[ 时 AppKit 走 `performClick`，之后进程可能被系统以退出码 0 结束，排在它后面的测试不跑、没有汇总行。`main` 上就有，与本提案无关；可照 `SettingsSceneTests` 放进子进程跑。
 - **工具栏样式的搜索。** 那里的工具栏归标签所有：AppKit 那套里 `NSTabViewController` 是工具栏的 delegate，SwiftUI 那套由 `Settings` scene 的私有标签样式生成工具栏，都没有放搜索框的现成位置；而且没有侧栏可以列结果，要另设计弹出的结果列表。Safari、Mail 这类经典设置窗口本身也没有搜索。
 - **⌘F 聚焦搜索框。** 需要的 `searchFocused(_:)` 要 macOS 15、iOS 18，高于本包下限。
 - **公开深链**：`navigate(to:revealing:)` 之类，让宿主从菜单或通知直接打开到某一项；以及宿主可写的查询。目前没有调用点要它。
 - **最近搜索**：SettingsKit 在 macOS 上经 `searchSuggestions` 给最近搜索，等有人要再加。
 - **漏标的诊断。** 声明了却没标出的单项目前静默。iOS 的列表按需创建行，不能靠「渲染时登记」来判断目标存不存在，要另想办法。
 - **辅助功能。** 揭示后把 VoiceOver 焦点移到目标、或播报一句，这次没做。
+- **查询按空白切词，候选按非字母数字切词。** 对「Show Line Numbers」搜「line-numbers」没有结果。照方案保留：把查询也按标点切开会让「c++」之类的查询失去意义；有宿主反馈再议。
 - **macOS 14、15 上的复测。** 没有现成环境，用户决定暂不为此新建虚拟机；等有宿主在这两个版本上报告问题再补。
 
 ## 决策日志
@@ -783,3 +812,24 @@ C2. **检查点：全量** —— 依赖：1 到 8
 | 2026-12-16 | macOS 14、15 不复测，标为已知风险 | 用户决定：现有环境只有 macOS 26 虚拟机，不为此新建 macOS 14 虚拟机；步骤 8 改为在 macOS 26 上复测，风险写进使用指南。 |
 | 2026-12-16 | 揭示用 `ScrollViewReader` 包页面加库私有的 id 类型 | 小实验证实不透明页面能按 id 滚到任意深度的控件；私有类型不会与宿主自己的 `.id` 相等。导航后立刻滚动是否可行没验证，交给步骤 4 的测试。 |
 | 2026-12-16 | Accepted | 用户批准，与另外三份设置提案一起认可；实现顺序为宏 → 外部回读 → iCloud，搜索可并行 |
+| 2026-12-16 | 从本地 `main` 切，含另外三份设置提案的本地合并 | 本提案与它们没有代码依赖，但同改 `SettingsWindow.md`、插件 skill 与版本号；从远端 `main` 切会在这些文件上冲突 |
+| 2026-12-16 | In Progress；实现方式：每步交给 subagent，照提案跑验收 | 用户为这一组设置提案选的实现方式 |
+| 2026-12-16 | 同一页重复的单项标识：保留第一个，丢掉后面的，记一次 fault 日志 | 重复标识会让结果列表出现相同的 ID；断言会让测试和宿主崩溃，所以只去重加日志 |
+| 2026-12-16 | `.settingsSearchTarget` 必须挂在静态类型的视图上 | 实测（macOS 27.2）：分组 `Form` 里屏幕外的行，只有 `.id` 所在视图的结构是静态类型时才找得到；包进 `AnyView` 或条件分支就静默失效，普通 `.id` 也一样，是 SwiftUI 的行为。指南写进契约 |
+| 2026-12-16 | 高亮：强调色圆角描边（圆角 6、线宽 2、外扩 4 pt），0.25 秒淡入淡出，不挡点击，对辅助功能隐藏 | 起草时只定了「短暂高亮」，实现时定下外观 |
+| 2026-12-16 | `UIFoundationSettingsUI` 显式依赖 `OSToolbox` | 搜索索引用日志宏；照项目约定由用到的 target 自己声明 |
+| 2026-12-16 | 「查询改变时清掉选中」放在 `SettingsSearchSession.query` 的 `didSet` | 任何写查询的路径都管得到，也不依赖窗口 |
+| 2026-12-16 | `SettingsRootView` 加一个 internal 初始化器注入会话 | 测试要驱动会话；公开初始化器签名不变 |
+| 2026-12-16 | 端到端揭示只让出一次主线程，不用退路 | 测试夹具里（每次让出后强制排版、关掉动画）导航后让出一次即可滚到目标；真实窗口的默认动画路径留给目测 |
+| 2026-12-16 | 第 5 步不改源码，只补三个入口的测试 | 搜索框挂在 `SettingsRootView` 的侧栏里，三个入口都经它构建 |
+| 2026-12-16 | 示例里工作区单项的标题带上工作区名 | 单项不按所在页的标题匹配，不带名字时搜工作区名只会列出那一页 |
+| 2026-12-16 | `SettingsSearchDestination` 与列表内容的判定放进共用文件 `SettingsSearchListContent.swift` | 测试 target 在 iOS 上不链接 `UIFoundationSettingsUI`，抽成平台无关的逻辑才能在 macOS 上测；macOS 的 `showsSearchField` 也改用同一条规则 |
+| 2026-12-16 | 外部回读与 iCloud 测试的等待上限放宽到 10 秒 | 完整运行时搜索窗口测试的真实渲染占满主线程（实测一次让出 130–170 ms），串行化也压不住；肇事一方没有空转可删 |
+| 2026-12-16 | 「Search」放在 §5 之下，不新开顶层一节 | §6–§8 不用重新编号，已有的 §8 引用都有效 |
+| 2026-12-16 | 减少动态效果时只关滚动动画，保留高亮的淡入淡出 | Apple 的做法正是用淡入淡出代替位移动画 |
+| 2026-12-16 | `AGENTS.md` 的 Settings 一行补上「`settingsSearchTarget` 挂在 `AnyView` 或条件分支上会悄悄滚不到」 | 那一行列的是会悄悄出错的陷阱，宿主照常包控件就会踩到 |
+| 2026-12-16 | 高亮只在揭示请求所属的页面上生效 | 单项标识只要求页内唯一，换页后同名标识的控件不该被描边 |
+| 2026-12-16 | 回车每次都打开第一条结果，经 `SettingsSearchSession.openFirstResult(in:with:)` | 只写选中项时，第一条已选中就不会再触发打开 |
+| 2026-12-16 | 匹配时查询与文字各按当前 locale 和不带 locale 折叠两次，任一能匹配就算 | 土耳其语 locale 下 `I` 折成无点的 `ı`，没本地化的英文标题会搜不到（实测） |
+| 2026-12-16 | 契约写明标记挂在 `if let`、`if / else`、`switch` 分支内的控件上可以找到 | 实测通过；标记挂在条件视图外的对照仍滚不到，两者都留作测试 |
+| 2026-12-16 | 实现完成，待用户看过后收尾 | 三轮自审共 13 条发现：3 条代码问题修复并各带回归测试，1 条补测试证实了指南的说法，8 条改文档或提案，1 条登记为不修；默认动画滚动留给目测 |

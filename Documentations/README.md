@@ -27,6 +27,9 @@
   每个编码属性——贴上 `@SettingsModel` 就由宏生成，只剩 `#if` 里的属性要留意（宏会警告）。另有 section 级失效粒度、为什么 `AppSettings` 不遵守 `DynamicProperty`、`@Observable`
   与 Codable 的配合方式，以及侧栏禁折叠为何不需要 swizzle 的实测结论。标了 `@CloudSynchronized` 的分支可经
   iCloud 键值存储在设备间同步（缺少 `com.apple.developer.ubiquity-kvstore-identifier` 权限时不报错、只是不同步）。
+  侧栏样式与 iOS 列表宿主可带搜索框：页面用 `.searchItems { }` 声明可搜的单项、控件用
+  `.settingsSearchTarget(_:)` 标出位置，选中结果即打开那一页、滚到那项并高亮；标记挂在 `AnyView` 或条件分支上时，
+  屏幕外的行静默滚不到。
 
 - [Navigation](Navigation.md) —— 视图控制器导航栈与推入/弹出转场，移植自 macOS App Store 自己那套。
   含四条宿主必须知道的契约：**容器独占子视图 frame，禁止从外部给页面加约束**、
