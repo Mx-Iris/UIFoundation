@@ -265,9 +265,11 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
     ///
     /// A value that does not decode is skipped, and marks the branch
     /// unreadable: it is not uploaded until a value that decodes arrives.
-    /// One that does lifts the mark. The check runs only when the value would
-    /// be adopted — a branch changed here keeps its value without decoding
-    /// the cloud's, and keeps whatever mark it had.
+    /// One that does lifts the mark when adopted. A branch changed here
+    /// keeps its value either way, but the cloud's is still test-decoded:
+    /// otherwise the local edit, once saved, would upload this build's older
+    /// format over a later build's value. A decodable one leaves the mark as
+    /// it was — it is not adopted.
     private func adoptCloudValue(_ cloudEncoding: Data, for branch: SynchronizedBranch) {
         guard let store else { return }
         let name = branch.property.name
@@ -279,12 +281,16 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
         }
         let isChangedHere = localEncoding == nil
             || (localEncoding != store.persistedBaseline[name] && localEncoding != adoptedEncodingsAwaitingWrite[name])
-        guard !isChangedHere else { return }
+        guard !isChangedHere else {
+            if !branch.property.canDecode(cloudEncoding) {
+                markUnreadable(branch, reason: "the data is not a value of the branch's type")
+            }
+            return
+        }
         do {
             try branch.property.decodeValue(cloudEncoding, store.value)
         } catch {
-            unreadableBranchNames.insert(name)
-            #log(.error, "The iCloud value of settings branch '\(name, privacy: .public)' of \(String(describing: Value.self), privacy: .public) does not decode — probably a later version's format; keeping the local value and not uploading the branch for the rest of this run: \(String(describing: error), privacy: .public)")
+            markUnreadable(branch, reason: String(describing: error))
             return
         }
         unreadableBranchNames.remove(name)
@@ -295,6 +301,14 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
         } else {
             adoptedEncodingsAwaitingWrite[name] = adoptedEncoding
         }
+    }
+
+    /// Notes that `branch`'s cloud value does not decode, so it is not
+    /// uploaded over.
+    private func markUnreadable(_ branch: SynchronizedBranch, reason: String) {
+        let name = branch.property.name
+        unreadableBranchNames.insert(name)
+        #log(.error, "The iCloud value of settings branch '\(name, privacy: .public)' of \(String(describing: Value.self), privacy: .public) does not decode — probably a later version's format; keeping the local value and not uploading the branch for the rest of this run: \(reason, privacy: .public)")
     }
 
     /// Writes `encoding` to `branch`'s key — unless the branch's cloud value

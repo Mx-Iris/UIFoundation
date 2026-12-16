@@ -72,7 +72,9 @@ public struct PersistedProperty<Model: SettingsModel> {
         decodeValue = { data, model in
             model[keyPath: keyPath] = try JSONDecoder().decode(Value.self, from: data)
         }
-        canDecode = { _ in true }
+        canDecode = { data in
+            (try? JSONDecoder().decode(Value.self, from: data)) != nil
+        }
     }
 }
 
