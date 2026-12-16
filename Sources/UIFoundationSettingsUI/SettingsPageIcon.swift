@@ -22,11 +22,18 @@ public struct SettingsPageIcon: View {
     public var body: some View {
         switch icon {
         case .plainSymbol(let name, let tint):
-            Self.image(named: name)
+            let glyph = Self.image(named: name)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .foregroundStyle(tint ?? .primary)
                 .frame(width: size, height: size)
+            if let tint {
+                glyph.foregroundStyle(tint)
+            } else {
+                // No style of its own: the sidebar tints a `Label`'s icon —
+                // the accent colour, or white in a selected row — as it does
+                // for Xcode's and Finder's settings sidebars.
+                glyph
+            }
         case .symbol,
              .text,
              .image:

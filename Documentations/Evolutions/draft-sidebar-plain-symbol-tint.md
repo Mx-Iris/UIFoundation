@@ -1,6 +1,6 @@
 # Draft - 设置侧栏的单色图标交给系统侧栏着色
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-16
 - **最后更新**: 2026-12-16
@@ -37,8 +37,9 @@
 - **谁在用 `.plainSymbol`**（检索本机各仓库）：XCOrganizer `XCOrganizer/Settings/SettingsWindow.swift` 4 处、LookInside
   `LookInside/Settings/SettingsPages.swift` 2 处，都不传 `tint`；LyricsX 只在工具栏样式的 6 个经典页用（走 `SettingsToolbarIcon`，不受影响）。
   RuntimeViewer、MachOKitUI、PrivateSymbols 不用。
-- **推测**：传了 `tint` 时选中行仍不反色，这次不改（见非目标）。系统给 `Label` 图标位置里的自定义视图着色、选中变白，按文档成立，
-  没有做小实验，由验收时在 LyricsX 里看。
+- **实现时量到的**（排在后面的测试窗口里）：系统自己的侧栏 `Label` 图标与新写法不传颜色的字形都画成暗灰（sRGB 约 0.1），旧写法是白色（约 0.9）；
+  非活动窗口里列表的 `listItemTint(.fixed(_:))` 不起作用。所以测试按「与不设样式的字形画得一样」来判断。
+- **推测**：传了 `tint` 时选中行仍不反色，这次不改（见非目标）。活动窗口里用强调色、选中变白，按文档成立，由用户在 LyricsX 里看。
 
 ## 提议方案
 
@@ -108,9 +109,10 @@ public var body: some View {
 }
 ```
 
-测试的做法：把 `List { Label { Text("General") } icon: { SettingsPageIcon(.plainSymbol("square.fill")) } }.listStyle(.sidebar)`
-放进一个不显示的窗口里的 `NSHostingView`，对列表设 `listItemTint(.fixed(.green))`，渲染成位图后取图标中心的像素：不传 `tint` 时是绿色，
-传 `.red` 时是红色。`listItemTint(.fixed(_:))` 让结果不依赖这台机器的强调色设置。
+测试的做法：把一行 `List { Label { Text("General") } icon: { … } }.listStyle(.sidebar)` 放进排在最后面的窗口里的 `NSHostingView`，
+`cacheDisplay` 成位图后统计各颜色的像素数。窗口不是活动窗口，系统侧栏把图标都画成灰色、不论 `listItemTint` 设了什么，所以不传 `tint` 的那条
+不找某个颜色，而是与同一侧栏里「同一字形、不设任何样式」的一行比较：两行的颜色分布完全相同，就说明图标没有自己的颜色、着色归侧栏；
+旧写法的白色字形会让两行不同。传了红色的那条与带底色方块的那条照常找红色像素，并确认列表设的绿色没有出现。
 
 ## 影响
 
@@ -133,7 +135,7 @@ public var body: some View {
 
 ## 落地步骤
 
-1. **不传颜色的单色图标交给侧栏着色，文档与测试同批** —— 改动地图全部各行
+1. **不传颜色的单色图标交给侧栏着色，文档与测试同批**（完成） —— 改动地图全部各行
    - 行为：plainSymbolWithoutTintTakesTheSidebarTint；plainSymbolWithTintKeepsItsColour；badgeIconsAreUnchanged
 
 ## 实测结果
@@ -149,3 +151,4 @@ public var body: some View {
 | 2026-12-16 | 可选工序：都没用（带验收、独立方案对比、做小实验） | 改动只有一个视图分支加测试与文档；界面效果由用户在 LyricsX 里看。 |
 | 2026-12-16 | 功能分支从已推送的 `main`（`ff88e7a`）切出，`0.55.0` 打在功能分支上 | 本机 `main` 上有另一会话等验收、未推送的本地合并，从它切出或在它上面发版会把那批改动一起发出去。 |
 | 2026-12-16 | 用户批准，开始实现 | 在当前会话里做，不带验收。 |
+| 2026-12-16 | 测试改为与「不设样式的字形」比较颜色分布，不找强调色 | 测试窗口不是活动窗口，系统侧栏把图标画成灰色、不理会 `listItemTint`；新写法与系统图标一致、旧写法是白色，测试在旧写法上失败。 |
