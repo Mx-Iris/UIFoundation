@@ -280,7 +280,7 @@ C1. **检查点：两个进程改同一份设置文件**（已完成） —— �
 
 6. **使用指南与插件 skill**（已完成） —— 第 8–10 行
    - 依赖：C1
-   - 行为：`guideDocumentsExternalChanges`
+   - 行为：`guideDocumentsExternalChanges`（文档层面的事实，由下面的验收证明，没有同名测试）
    - 验收：`rg -n "External changes" Documentations/SettingsWindow.md` 有结果；两个 `plugin.json` 版本号一致且已增加
    - 证据：`rg -n "External changes" Documentations/SettingsWindow.md` 5 处命中（目录、§6 表格两行、新小节、§8）；两个 `plugin.json` 都是 1.8.0；改了文档注释后本机 `swift build --traits Settings` 退出码 0。
 
