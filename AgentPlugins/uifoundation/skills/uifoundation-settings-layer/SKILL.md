@@ -72,6 +72,27 @@ without writing — `try? store.save()` in a termination flush swallows that, wh
 what you want. To give the data up instead, call `store.resumeSaving()`; the next save
 replaces it.
 
+The settings file may be rewritten while the app runs — by an extension or helper
+sharing it through an App Group, another instance, or a person editing it.
+`FileSystemSettingsStorage` watches it, and from the first `load()` on the store reads it
+back and merges branch by branch: a branch changed here and not yet saved keeps the
+local value, every other branch takes the file's. Every save reads the file first, so a
+change is merged rather than overwritten. Three consequences for the model:
+
+- The merge needs the property table `@SettingsModel` generates. A root without it adopts
+  an external change whole, losing up to one auto-save delay of local edits.
+- Granularity is the top-level branch: two processes editing the same branch — even
+  different fields of it — end with the local copy winning. Give each writer its own branch.
+- A `@PersistenceIgnored` property that is still encoded is never merged; one more reason
+  to leave it out of the coding.
+
+A custom `SettingsStorage` can report outside changes through
+`makeExternalChangeStream()`, an `AsyncStream<Void>` that yields when the payload may have
+changed; the store then reads back through the synchronous `load()` and ignores bytes it
+already knows, so spurious elements are harmless. The default implementation reports
+nothing — the store then never reloads and never reads before saving, as before — which
+is right for the in-memory test double below; it needs no code for it.
+
 The store calls its storage from more than one thread, so the data sits in a `Mutex`:
 FrameworkToolbox's, from its `OSToolbox` module. UIFoundation already depends on
 FrameworkToolbox, so linking the `OSToolbox` product adds no package, and unlike the

@@ -7,7 +7,7 @@
 - **所属愿景**: 无
 - **关联提案**: [0005 可观察的设置模型](0005-observable-settings-model.md)、[draft 用宏生成设置模型的持久化观察](draft-settings-model-macro.md)（本提案的逐分支合并依赖它的属性表）、[draft 设置分支经 iCloud 同步](draft-settings-icloud-sync.md)（复用本提案的合并规则）
 - **实现分支 / PR**: `feature/settings-external-change-reload`（叠在 `feature/settings-model-macro` 上）
-- **配套文档**: 待定 —— 落地时登记实现说明 / 使用指南的链接
+- **配套文档**: 使用指南 [`SettingsWindow.md`](../SettingsWindow.md) 的「External changes」一节
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -84,7 +84,8 @@
 | `Tests/UIFoundationTests/Settings/FileSystemChangeMonitorTests.swift` | 新增 | 真文件：原子写、普通写、删除重建、连续写合并、另一个进程（`Process` 跑 `/bin/sh`）写入 | 监听器的契约 | 2 |
 | `Documentations/SettingsWindow.md` | 修改 | §6 表格加「External changes」一行；§8 补合并粒度与「没有属性表时整体采纳」；`init(fileURL:)` 与 App Group 的说明 | 使用指南与行为同批改 | 6 |
 | `AgentPlugins/uifoundation/skills/uifoundation-settings-layer/SKILL.md` | 修改 | 讲保存行为的段落（第 32–41 行附近）补一句：文件被外部改动会按分支合并；自定义存储可实现新要求 | skill 描述的行为变了 | 6 |
-| `AgentPlugins/uifoundation/.claude-plugin/plugin.json`、`.codex-plugin/plugin.json` | 修改 | `version` 加一个小版本 | 插件只在版本号变化时更新 | 6 |
+| `AgentPlugins/uifoundation/.claude-plugin/plugin.json`、`.codex-plugin/plugin.json` | 修改 | `version` 1.7.0 → 1.8.0 | 插件只在版本号变化时更新 | 6 |
+| `Sources/UIFoundationSettings/SettingsStorage.swift` 的文档注释、`AGENTS.md` 的 Settings 一行 | 修改 | 目录在开始监听时就会创建、文件可经 App Group 共享；没有属性表时外部改动整体替换、丢掉未写盘的改动 | 注释与项目索引要和行为一致 | 6 |
 
 ## 架构图
 
@@ -277,11 +278,11 @@ C1. **检查点：两个进程改同一份设置文件**（已完成） —— �
    - 证据：测试 `SettingsStoreTwoProcessTests.externalProcessAndLocalEditMergeIntoOneFile`（真文件，`/bin/sh` 从另一个进程原子写入）。反例（`merge(_:)` 恒整体采纳）让第 144、153 行的断言失败，随后 revert。
      MacBook 上连跑 4 次退出码 0：内存里 A 是本机值、B 是外部值，随后磁盘文件同时含两者。
 
-6. **使用指南与插件 skill** —— 第 8–10 行
+6. **使用指南与插件 skill**（已完成） —— 第 8–10 行
    - 依赖：C1
    - 行为：`guideDocumentsExternalChanges`
    - 验收：`rg -n "External changes" Documentations/SettingsWindow.md` 有结果；两个 `plugin.json` 版本号一致且已增加
-   - 证据：
+   - 证据：`rg -n "External changes" Documentations/SettingsWindow.md` 5 处命中（目录、§6 表格两行、新小节、§8）；两个 `plugin.json` 都是 1.8.0；改了文档注释后本机 `swift build --traits Settings` 退出码 0。
 
 C2. **检查点：全 trait 构建与整套设置测试** —— 依赖：步骤 1–6
    - 验收：全 trait `swift build` 退出码 0；`swift test --traits Settings --filter Settings` 退出码 0 并有汇总行（测试按项目约定放到 MacBook 上跑）
@@ -321,3 +322,4 @@ C2. **检查点：全 trait 构建与整套设置测试** —— 依赖：步骤
 | 2026-12-16 | 标了 `@PersistenceIgnored` 却仍参与编码的属性不参与合并 | 它本来就不被跟踪；这种写法的后果在使用指南里写明，建议从编码里一并排除 |
 | 2026-12-16 | 写前读到读不懂的内容时暂停保存并抛 `storedDataNotLoaded` | 与 `load()` 失败时保护读不懂数据的规则一致，不把它覆盖掉 |
 | 2026-12-16 | 回读与写前读取共用 `readBackAndMerge()` | 两处的合并规则必须一致 |
+| 2026-12-16 | `AGENTS.md` 的 Settings 一行补上「没有属性表时外部改动整体替换」 | 那一行列的是会悄悄出错的陷阱，这一条正是 |

@@ -203,7 +203,9 @@ Opt-in traits (wiring in the trait block below):
 - **Settings window** (`Settings`) — `UIFoundationSettings/`, `UIFoundationSettingsUI/` —
   [SettingsWindow.md](Documentations/SettingsWindow.md). A property `accessPersistedValues()` skips
   never schedules an auto-save: `@SettingsModel` writes the method, but not for a stored `var` inside
-  `#if` (it warns), and a hand-written one must list every encoded property.
+  `#if` (it warns), and a hand-written one must list every encoded property. Without the macro's
+  property table, a change another process makes to the file replaces the whole value and drops
+  unsaved local edits.
 - **SpotlightPanel** (`SpotlightPanel`, enables `AppleInternal` + `Navigation`) —
   `UIFoundationAppleInternal/SpotlightPanel/` — [SpotlightPanel.md](Documentations/SpotlightPanel.md).
   The window stays borderless: `.titled` draws a second platter 40 pt outside the real one.

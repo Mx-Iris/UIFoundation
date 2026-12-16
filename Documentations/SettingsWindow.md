@@ -28,6 +28,7 @@
   - [Toolbar style](#toolbar-style)
 - [5. Page navigation](#5-page-navigation)
 - [6. Persistence](#6-persistence)
+  - [External changes](#external-changes)
 - [7. What redraws, and when](#7-what-redraws-and-when)
 - [8. Contracts and limits](#8-contracts-and-limits)
 
@@ -170,8 +171,8 @@ What the macro generates:
 - **`accessPersistedValues()`**, one plain `_ = property` read per persisted property — the same
   method you would write by hand.
 - **`persistedProperties`**, a table with one `PersistedProperty` per persisted property, in
-  declaration order. The store uses it for the reference-type check in [§8](#8-contracts-and-limits);
-  features that work branch by branch build on it.
+  declaration order. The store uses it for the reference-type check in [§8](#8-contracts-and-limits)
+  and to merge [external changes](#external-changes) branch by branch.
 - **Both members take the class's access level**: `public` for a `public` or `open` class, `package`
   for a `package` one, none otherwise — a `public` protocol's requirement needs a `public` witness.
 - **The `SettingsModel` conformance, only when the class does not declare one.** A class written
@@ -207,7 +208,8 @@ The macro reports, at compile time:
 keep it beside the coding keys — the rule in [§8](#8-contracts-and-limits) is then yours to keep.
 `persistedProperties` defaults to an empty table, which means only "this model provides no
 per-branch information": saving works the same, the reference-type check finds nothing to check,
-and per-branch features fall back as their own documentation describes. `PersistedProperty`'s
+and an external change to the file replaces the whole value instead of merging into it
+([§8](#8-contracts-and-limits)). `PersistedProperty`'s
 initializer is public, so a hand-written model can also return a table of its own:
 
 ```swift
@@ -699,13 +701,14 @@ coalesced into one write; hosts never call save after ordinary edits.
 
 | Concern | Behaviour |
 |---|---|
-| Where | `FileSystemSettingsStorage(applicationDirectoryName:)` → `<Application Support>/<name>/Settings.json`: `~/Library/Application Support` on macOS, the app container's `Library/Application Support` on the other platforms. `init(fileURL:)` writes anywhere else; conform `SettingsStorage` to persist somewhere other than a file. |
+| Where | `FileSystemSettingsStorage(applicationDirectoryName:)` → `<Application Support>/<name>/Settings.json`: `~/Library/Application Support` on macOS, the app container's `Library/Application Support` on the other platforms. `init(fileURL:)` writes anywhere else — a group container shared through an App Group with an extension or a helper, for one; every process sharing the file merges the others' writes ([External changes](#external-changes)). Conform `SettingsStorage` to persist somewhere other than a file. |
 | When | `autoSaveDelay` after the last change (default 1 s). `save()` writes immediately and cancels the pending write. |
 | Terminating | The synchronous `save()` overload — the same immediate write, finished before the call returns; the compiler picks it in synchronous contexts. Call it from `applicationShouldTerminate(_:)` and reply `.terminateNow`. Do **not** reply `.terminateLater` and `await save()` from a task: when `terminate(_:)` was itself invoked from a main-queue block, AppKit's nested wait-for-reply run loop cannot drain the main queue, the task never runs, and the app can only be force-quit. (`SettingsStorage` requirements come as the same async/sync overload pairs; a synchronous implementation witnesses both.) |
 | Leaving the foreground (iOS and the other non-macOS platforms) | There is no `applicationShouldTerminate(_:)`, and a suspended app can be killed without another callback. Call the synchronous `save()` on `UIApplication.didEnterBackgroundNotification` and `willTerminateNotification` — the app-level notifications, not a scene's `sceneDidEnterBackground(_:)`, which fires while other scenes may still be in front. |
 | Loading | `await store.load()` once at launch. It replaces the object **without** triggering a save, then moves both business and persistence observation to the replacement before returning. A host that must have the stored settings in place before a launch callback returns calls the synchronous `load()` overload instead — the same read, finished before the call returns. On iOS that is `application(_:didFinishLaunchingWithOptions:)`: the first scene connects right after it returns, possibly before a task started there has run, and would read the default value. |
 | Missing file | Not an error: `load()` returns `.noStoredData` and the default value stays in effect. |
 | Corrupt file | `load()` returns `.failed(error)`, keeps the defaults, and **leaves the stored bytes alone** so a later build can still recover them — typically a newer build's format met by an older build after a downgrade. To keep that promise, saving is then suspended (`isSavingSuspended`): edits stay in memory, auto-save writes nothing, and `save()` — the termination flush included — throws `SaveError.storedDataNotLoaded` without writing. A later `load()` that succeeds or finds nothing stored resumes saving; a host that decides to give the data up calls `resumeSaving()`, and the next save replaces it. Before 2026-12, the next auto-save or termination flush wrote the defaults over the file. |
+| External changes | After the first `load()`, whatever it returned, the store reads the file back whenever someone else rewrites it — another process, an extension or helper, another instance of the app, a person in a text editor — and merges it **branch by branch**: a branch changed here and not yet written keeps the local value, every other branch takes the file's. Before every write it reads the file once more, so a change it has not heard about yet is merged rather than overwritten. Details and edge cases in [External changes](#external-changes). Before 2026-12, the file was read only at launch and the next save overwrote whatever someone else had written. |
 
 `load()`'s result is `@discardableResult`; take it when you want to log which of the three happened.
 
@@ -716,6 +719,66 @@ normal path, so the migrated result saves itself:
 await Settings.store.load()
 migrateLegacyFontSizeIfNeeded()   // writes through Settings.current
 ```
+
+### External changes
+
+**What is watched.** `FileSystemSettingsStorage` watches the settings file's directory and the file
+itself, so an atomic replacement, a write in place, a deletion and a re-creation are all reported —
+whether the writer is another process, an editor, or this store. One write produces several
+file-system events; the storage reports once, after 100 ms without another.
+
+**When the store starts listening.** At the end of its first `load()`, whatever that returned, and
+only once. A store that has never loaded neither listens nor reads before saving: without a load it
+has nothing on disk to compare with.
+
+**What the store compares against.** It keeps the exact bytes it last read or wrote, and each
+branch's encoding as of that moment. On a report it reads the file synchronously, then:
+
+| The file now holds | The store |
+|---|---|
+| The bytes it last read or wrote | Does nothing. This is how its own writes, which come back as reports too, are told apart — by content, not by timing. |
+| Nothing (deleted) | Keeps the value in memory; the next save writes the file again. Other read errors are logged and ignored the same way. |
+| Bytes this build cannot decode | Suspends saving, as a corrupt file at launch does ([table above](#6-persistence)); the value in memory is unchanged. A later readable change, a successful `load()` or `resumeSaving()` resumes it. |
+| A readable payload that differs | Merges it, makes it the new baseline, and resumes saving if it was suspended. |
+
+**How it merges.** With a property table — `@SettingsModel` writes one
+([§2](#2-the-settings-model)) — branch by branch, comparing each branch's encoding:
+
+- A branch whose encoding differs from the baseline was changed here and not yet written. It keeps
+  the local value — unless the local value already equals the file's, in which case it counts as
+  written and needs no save. A branch that fails to encode counts as changed here.
+- Every other branch takes the file's value, written into the current object through its key path,
+  and only when the two differ. The object stays the same, so references to it stay valid, and only
+  the branches that really changed notify their observers.
+- These writes do not schedule a save. If a branch changed here was kept, the store schedules one,
+  so the file converges on the merged value; if none was, it writes nothing and drops a pending
+  auto-save, which would only echo the other process's write back to it.
+
+Without a table the branches cannot be told apart, and the file's value is taken whole, as `load()`
+does: `value` is replaced and a pending auto-save dropped. See [§8](#8-contracts-and-limits) for
+what that costs.
+
+**Before every write.** Auto-save, `save()` and the synchronous `save()` used for the termination
+flush all read the file first, and merge it as above if it changed. This covers a write whose report
+the store has not handled yet. If the file holds bytes this build cannot decode, saving is suspended
+and `save()` throws `SaveError.storedDataNotLoaded` without writing. A missing file or another read
+error lets the save go ahead. A few milliseconds between that read and the write remain unguarded;
+closing them would need a lock across processes, and `NSFileCoordinator` helps only when every
+writer coordinates, which a person editing the file never does.
+
+**The watch creates the directory.** A directory that does not exist cannot be watched, so the first
+`load()` creates `<Application Support>/<name>/` (or the directory of `init(fileURL:)`'s URL) even
+when nothing is ever saved. Saving would have created it anyway; a host that relied on its absence
+to mean "never launched" cannot any more.
+
+**Custom storage.** `SettingsStorage` has a requirement for this, `makeExternalChangeStream()`,
+returning an `AsyncStream<Void>` that yields whenever the payload may have been changed by someone
+else. Its default implementation returns a stream that finishes at once, which means "cannot tell":
+the store then neither reloads nor reads before saving, and behaves exactly as before. A storage
+that can tell — a shared container, a synced store — yields an element per change. Spurious elements
+are harmless, its own writes included: the store reads back through the synchronous `load()` and
+ignores bytes it already knows. Stop watching in the stream's `onTermination`; the store ends the
+stream when it is released. If the stream finishes later, the store stops reading before saving.
 
 ---
 
@@ -785,7 +848,22 @@ exports. Naming the model `Settings` (and aliasing the wrapper) avoids the colli
 
 **One store per model type.** The store is reached through the type, so a model type has exactly one
 store per process. For settings that is the point; a second, independent set of settings means a
-second model type.
+second model type. Two stores in one process sharing one file are not supported either; two
+*processes* sharing it are ([External changes](#external-changes)).
+
+**External changes merge one top-level branch at a time.** There is no merge inside a branch: when
+this process and another both changed `general` — different fields of it or the same one — the
+local `general` wins whole, and the other process's edit to it is overwritten by the next save.
+Split settings that different processes write into different branches.
+
+**Without a property table, an external change replaces the whole value.** A model with neither
+`@SettingsModel` nor a hand-written `persistedProperties` cannot be merged branch by branch, so the
+file's value is adopted whole, and a local edit not yet written — at most one `autoSaveDelay`'s worth,
+1 s by default — is lost. Attach `@SettingsModel` to any model whose file another process writes.
+
+**A `@PersistenceIgnored` property that is still encoded is never merged.** It is not in the
+property table, so an external change to it is not adopted, and the next save writes the local value
+over it. Leave such a property out of the coding as well ([§2](#2-the-settings-model)).
 
 **The window is macOS-only; the rest is not.** The model layer builds wherever Observation does
 (iOS 17, Mac Catalyst 17, tvOS 17, watchOS 10, visionOS 1), and the page building blocks build on

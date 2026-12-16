@@ -49,7 +49,12 @@ extension SettingsStorage {
 /// `<Application Support>/<applicationDirectoryName>/Settings.json`, where
 /// Application Support is `~/Library/Application Support` on macOS and the
 /// app container's `Library/Application Support` on the other platforms.
-/// Writes are atomic, and the enclosing directory is created on first save.
+/// Writes are atomic. The enclosing directory is created on first save, or
+/// earlier, when a store starts watching the file after its first load.
+///
+/// The file is watched for changes made by anyone else — see
+/// ``makeExternalChangeStream()`` — so several processes can share it: each
+/// store merges the others' writes instead of overwriting them.
 public struct FileSystemSettingsStorage: SettingsStorage {
     public enum LoadError: Error {
         /// Nothing has been written yet. Not a failure — the store keeps its
@@ -80,7 +85,8 @@ public struct FileSystemSettingsStorage: SettingsStorage {
     }
 
     /// Writes to an explicit location. Useful for tests, and for hosts that
-    /// keep settings inside a group container.
+    /// keep settings inside a group container shared with an extension or a
+    /// helper; each process's store merges the others' writes.
     public init(fileURL: URL) {
         self.fileURL = fileURL
     }
