@@ -49,6 +49,7 @@ private final class RecordingStorage: SettingsStorage {
 }
 
 @Observable
+@SettingsModel
 private final class DemoSettings: SettingsModel, Equatable {
     struct General: Codable, Sendable, Equatable {
         var depth = 3
@@ -61,12 +62,6 @@ private final class DemoSettings: SettingsModel, Equatable {
     init(general: General = General(), title: String = "untitled") {
         self.general = general
         self.title = title
-    }
-
-    @MainActor
-    func accessPersistedValues() {
-        _ = general
-        _ = title
     }
 
     static func == (left: DemoSettings, right: DemoSettings) -> Bool {
