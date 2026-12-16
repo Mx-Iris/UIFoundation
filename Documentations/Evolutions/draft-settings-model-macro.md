@@ -54,7 +54,9 @@ XCOrganizer 在这个方法上写了 15 行注释，专门警告另一个同样�
 
 1. **`@SettingsModel` 宏**贴在设置模型类上，与 `@Observable` 并用，顺序不限。它做两件事：
    - 成员部分：生成 `accessPersistedValues()`，逐个直接读取被持久化的属性（`_ = general`），和手写版完全一样，展开结果一眼能看懂；再生成 `static var persistedProperties`，即属性表。
-   - extension 部分：类还没有遵循 `SettingsModel` 时，补上这个遵循。类已经写了 `: PersistentSettings`（它细化自 `SettingsModel`）时，编译器不会要求宏再补，这一部分就不生成任何东西。
+   - extension 部分：类还没有遵循 `SettingsModel` 时，补上这个遵循，并照抄类上的 `@available`。类已经写了 `: PersistentSettings`（它细化自 `SettingsModel`）时，编译器不会要求宏再补，这一部分就不生成任何东西。
+   - 生成的两个成员跟随类的访问级别：`public` / `open` 的类生成 `public`，`package` 的生成 `package`，其余不加修饰。下游模型多是 `public` 类，`public` 协议的要求必须由 `public` 成员实现。
+   - 生成代码里的类型带模块前缀（`UIFoundationSettings.PersistedProperty`），宿主模块里有同名类型时也不会被遮蔽。
 2. **哪些属性算被持久化的**：类体内直接声明的实例存储 `var`，带 `willSet` / `didSet` 的也算。以下几类排除：
    - `let`：不会变，无需观察；
    - `static` / `class` 属性和计算属性；
@@ -70,6 +72,8 @@ XCOrganizer 在这个方法上写了 15 行注释，专门警告另一个同样�
    - 贴在非 class 上：报错。
    - 贴在非 `final` 的 class 上：报错，并给出加上 `final` 的 fix-it。属性表的类型是 `[PersistedProperty<Self>]`，生成代码里写的是具体类名，非 final 的类满足不了这个要求，与其让用户看到一串看不懂的类型错误，不如直接报出原因。
    - 一个被持久化的属性都没有：警告。
+   - `#if` 块里的存储 `var`（嵌套的 `#if` 也算）：宏不跟着 `#if` 生成代码，所以逐个警告，提示移出 `#if` 或标 `@PersistenceIgnored`；已经标了 `@PersistenceIgnored` 或 `@ObservationIgnored` 的不警告。
+   - 非 `final` 时只生成 `accessPersistedValues()`，属性表交给协议的默认实现，extension 部分不生成，让宏自己的那条错误是用户看到的唯一一条。
 8. **宏所在的位置**：新增宏 target `UIFoundationSettingsMacros`，`UIFoundationSettings` 依赖它。本包直接依赖 swift-syntax，版本约束与 FrameworkToolbox 一致（`"600.0.0" ..< "604.0.0"`），依赖图里不会多出新版本。宏的声明放在 `UIFoundationSettings` 里，和整个模块一样包在 `#if Settings` 之内。
 
 ### 非目标
@@ -129,9 +133,9 @@ XCOrganizer 在这个方法上写了 15 行注释，专门警告另一个同样�
       @PersistenceIgnored                +         _ = general
       var lastOpenedPage = ""            +         _ = appearance
       @ObservationIgnored                +     }
-      var relay: Relay?                  +     @MainActor static var persistedProperties: [PersistedProperty<Settings>] {
-      static let store = …               +         [PersistedProperty(\Settings.general, name: "general"),
-  }                                      +          PersistedProperty(\Settings.appearance, name: "appearance")]
+      var relay: Relay?                  +     @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
+      static let store = …               +         [UIFoundationSettings.PersistedProperty(\Settings.general, name: "general"),
+  }                                      +          UIFoundationSettings.PersistedProperty(\Settings.appearance, name: "appearance")]
                                          +     }
                                                static let store = …
                                            }
@@ -237,6 +241,7 @@ extension SettingsModel {
 | 不是 class | error | `@SettingsModel can only be applied to a class` | 无 |
 | class 不是 final | error | `@SettingsModel requires a final class` | 插入 `final` |
 | 没有被持久化的属性 | warning | `@SettingsModel found no stored 'var' to persist` | 无 |
+| `#if` 块里有存储 `var` | warning | `@SettingsModel does not persist '<name>' declared inside '#if'; move it out of the '#if' or mark it @PersistenceIgnored` | 无 |
 
 宏展开测试用 swift-syntax 自带的 `SwiftSyntaxMacrosGenericTestSupport.assertMacroExpansion(_:expandedSource:diagnostics:macroSpecs:failureHandler:)`，失败交给 Swift Testing 的 `Issue.record`。不引入 pointfreeco/swift-macro-testing，少一个依赖。
 
@@ -272,11 +277,12 @@ extension SettingsModel {
    - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find type 'PersistedProperty' in scope`）。
      `remote-build --host macbook -- queued-build swift test --traits Settings --filter PersistedPropertyTests …` → 退出码 0，`✔ Test run with 5 tests in 1 suite passed`。
 
-3. **宏实现与展开测试** —— 第 7–10 行
+3. **宏实现与展开测试**（已完成） —— 第 7–10 行
    - 依赖：步骤 2
-   - 行为：`collectsStoredVarsInDeclarationOrder`；`includesPropertiesWithObservers`；`skipsLetStaticComputedIgnoredAndObservationIgnored`；`expandsMultipleBindingsInOneDeclaration`；`addsConformanceOnlyWhenMissing`；`rejectsNonClass`；`rejectsNonFinalClassWithFixIt`；`warnsWhenNothingIsPersisted`
+   - 行为：`collectsStoredVarsInDeclarationOrder`；`includesPropertiesWithObservers`；`skipsLetStaticComputedIgnoredAndObservationIgnored`；`expandsMultipleBindingsInOneDeclaration`；`addsConformanceOnlyWhenMissing`；`rejectsNonClass`；`rejectsNonFinalClassWithFixIt`；`warnsWhenNothingIsPersisted`；`generatedMembersFollowTheClassAccessLevel`；`expandsTheSameOnEitherSideOfObservable`；`warnsAboutStoredVarsInsideIfConfig`
    - 验收：`swift test --traits Settings --filter SettingsModelMacroTests` 退出码 0（只有单元测试）
-   - 证据：
+   - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'SettingsModelMacro' in scope`）；`#if` 警告的测试先在 MacBook 上失败（`Expected 2 diagnostics but received 0`）。
+     `remote-build --host macbook -- queued-build swift test --traits Settings --filter SettingsModelMacroTests …` → 退出码 0，`✔ Test run with 11 tests in 1 suite passed`。
 
 4. **贴宏的模型接上 store 的行为** —— 第 12 行
    - 依赖：步骤 3
@@ -329,4 +335,8 @@ C2. **检查点：全 trait 构建与整套设置测试** —— 依赖：步骤
 | 2026-12-16 | 实现方式：每步交给 subagent，照提案跑验收 | 用户选择 |
 | 2026-12-16 | In Progress | 在 `feature/settings-model-macro` 上开始实现，基线为 `main` |
 | 2026-12-16 | 测试 target 推迟到第 3 步声明 | 没有源文件的测试 target 会让 manifest 报错；第 3 步有了展开测试再声明 |
+| 2026-12-16 | 生成成员跟随类的访问级别 | 下游模型多是 `public` 类，`public` 协议的要求要由 `public` 成员实现；提案初稿漏了这一条 |
+| 2026-12-16 | 生成代码带模块前缀 | 宿主模块里有同名类型时不会被遮蔽 |
+| 2026-12-16 | `#if` 里的存储 `var` 报警告，不跟着 `#if` 生成 | 跳过而不提示会悄悄不保存，正是本提案要消除的坑；跟着 `#if` 生成要把数组字面量拆成逐条追加，复杂度不值 |
+| 2026-12-16 | 非 `final` 时只生成观察列表 | 属性表交给默认实现、不补遵循，宏自己的错误就是唯一一条 |
 | 2026-12-16 | 实现者可以自己提交代码再跑测试 | 项目约定 `swift test` 放到 MacBook 上跑，`remote-build` 只接受已提交的改动；提案文件仍由主会话改 |
