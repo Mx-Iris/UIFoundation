@@ -56,8 +56,7 @@ final class SettingsSearchSession {
     /// Clears the request once revealed, so coming back to the page through history does not
     /// reveal it again. Ignores a request that has already been replaced.
     func markRevealed(_ request: SettingsSearchRevealRequest) {
-        guard revealRequest == request else { return }
-        revealRequest = nil
+        _ = request
     }
 }
 
