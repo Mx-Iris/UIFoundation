@@ -13,7 +13,7 @@ import Foundation
 /// static var persistedProperties: [PersistedProperty<Settings>] {
 ///     [
 ///         PersistedProperty(\.general, name: "general"),
-///         PersistedProperty(\.appearance, name: "appearance"),
+///         PersistedProperty(\.appearance, name: "appearance", isCloudSynchronized: true),
 ///     ]
 /// }
 /// ```
@@ -21,6 +21,10 @@ import Foundation
 public struct PersistedProperty<Model: SettingsModel> {
     /// The property's name in source. Stable identifier for per-branch features.
     public let name: String
+
+    /// Whether the store synchronizes this branch through iCloud when the
+    /// store's ``SettingsCloudSynchronization`` is enabled.
+    public let isCloudSynchronized: Bool
 
     /// Whether the property holds a class instance, whose in-place mutation
     /// observation cannot see.
@@ -40,8 +44,18 @@ public struct PersistedProperty<Model: SettingsModel> {
     /// when decoding throws.
     let decodeValue: @MainActor (Data, Model) throws -> Void
 
-    public init<Value: Codable>(_ keyPath: ReferenceWritableKeyPath<Model, Value>, name: String) {
+    /// - Parameters:
+    ///   - keyPath: The property.
+    ///   - name: The property's name in source, without backticks.
+    ///   - isCloudSynchronized: Whether the property is synchronized through
+    ///     iCloud, as ``CloudSynchronized()`` marks it on a macro-backed model.
+    public init<Value: Codable>(
+        _ keyPath: ReferenceWritableKeyPath<Model, Value>,
+        name: String,
+        isCloudSynchronized: Bool = false
+    ) {
         self.name = name
+        self.isCloudSynchronized = isCloudSynchronized
         valueIsReferenceType = Value.self is AnyClass
         accessValue = { model in
             _ = model[keyPath: keyPath]

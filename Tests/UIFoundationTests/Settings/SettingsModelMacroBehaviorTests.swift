@@ -179,6 +179,34 @@ private final class MacroBeforeObservableSettings {
 
 extension MacroBeforeObservableSettings: MacroBehaviorSettings {}
 
+/// A compiled model with one branch marked for synchronization, so the marker's
+/// declaration and the generated table type-check against the real library.
+@Observable
+@SettingsModel
+private final class CloudSynchronizedMacroSettings {
+    @CloudSynchronized var general = MacroBehaviorGeneral()
+    var title = "untitled"
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case general
+        case title
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        general = try container.decode(MacroBehaviorGeneral.self, forKey: .general)
+        title = try container.decode(String.self, forKey: .title)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(general, forKey: .general)
+        try container.encode(title, forKey: .title)
+    }
+}
+
 /// One edit to one persisted branch, and how to recognise it in what was saved.
 private struct BranchEdit<Settings: MacroBehaviorSettings> {
     let propertyName: String
@@ -317,6 +345,15 @@ struct SettingsModelMacroBehaviorTests {
         }
         model.lastOpenedPage = "appearance"
         #expect(changeRecorder.changeCount == 0, "a property outside the table was observed")
+    }
+
+    @Test("@CloudSynchronized marks its branch in the compiled table, and only that one")
+    func compiledTableCarriesTheSynchronizationMark() {
+        guard #available(macOS 14.0, iOS 17.0, macCatalyst 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *) else { return }
+        let table = CloudSynchronizedMacroSettings.persistedProperties
+        #expect(table.map(\.name) == ["general", "title"])
+        #expect(table.map(\.isCloudSynchronized) == [true, false])
+        #expect(MacroAfterObservableSettings.persistedProperties.allSatisfy { !$0.isCloudSynchronized })
     }
 
     /// Drives one model type through an ignored edit, then one store per
