@@ -61,7 +61,7 @@
    - **模型有属性表**（用了 `@SettingsModel`，或手写了表）：逐个分支比较。本机改过、还没写盘的分支保留本机值——除非本机值恰好和外部值相同，那就当作已写盘，基准改为外部值，不再写盘；其余分支，外部值和本机值不同就用 key path 写进当前对象。没有保留本机分支时，取消还没执行的自动保存。当前对象不换，只有真正变了的分支会通知观察者，界面里持有这个对象的地方照常工作。
    - **模型没有属性表**：分不出分支，只能整体采纳外部值，替换 `value`，和 `load()` 一样，并取消已经排好的自动保存。本机还没写盘的改动（最多一个自动保存间隔，默认 1 秒）会丢。使用指南写明这一点，并建议用宏。
    - 合并时写进去的值不能触发保存：写完立刻重新挂观察、换代，让写入引起的回调失效。需要保存时由第 5.4 步明确安排。
-7. **保存前先读一次。** 存储能报告外部改动时（流还没结束），`save()` 的两个重载在写之前先同步读一次存储。读到的内容和 `lastPersistedData` 不一样，就先按第 5、6 条合并，再编码写出。这样即使外部写入发生在本进程处理事件之前，也不会被覆盖。读和写之间仍有几毫秒的空档，本提案接受这个空档（见非目标）。不报告外部改动的存储不做这一步，行为和成本都不变。
+7. **保存前先读一次。** 存储能报告外部改动时（流还没结束），`save()` 的两个重载在写之前先同步读一次存储。读到的内容和 `lastPersistedData` 不一样，就先按第 5、6 条合并，再编码写出；读到读不懂的内容，照读失败处理：暂停保存，`save()` 抛 `SaveError.storedDataNotLoaded`，什么都不写；文件不存在或别的读取错误，照常写。这样即使外部写入发生在本进程处理事件之前，也不会被覆盖。读和写之间仍有几毫秒的空档，本提案接受这个空档（见非目标）。不报告外部改动的存储不做这一步，行为和成本都不变。
 
 ### 非目标
 
@@ -265,11 +265,12 @@ private func readStorageBeforeSaving()                     // save() prologue wh
    - 证据：只有测试时在 MacBook 上退出码 1（`53 tests in 4 suites failed … with 11 issues`）；反例（合并后不重新挂观察）让两条「不写盘」的测试失败，随后 revert。
      实现后 `--filter "SettingsStoreExternalChangeTests|SettingsStoreTests|FileSystemChangeMonitorTests"` 连跑 5 次退出码 0，`✔ Test run with 53 tests in 4 suites passed`。
 
-5. **写前读取** —— 第 4、6 行
+5. **写前读取**（已完成） —— 第 4、6 行
    - 依赖：步骤 4
-   - 行为：`saveMergesAnExternalWriteItHasNotSeenYet`；`synchronousSaveAlsoReadsFirst`；`storageWithoutChangeReportingSkipsTheRead`
+   - 行为：`saveMergesAnExternalWriteItHasNotSeenYet`；`synchronousSaveAlsoReadsFirst`；`storageWithoutChangeReportingSkipsTheRead`；`saveOverUndecodableExternalWriteSuspendsSaving`
    - 验收：同上过滤器，退出码 0（只有单元测试）
-   - 证据：
+   - 证据：只有测试时在 MacBook 上退出码 1（`57 tests in 4 suites failed … with 12 issues`，只有 4 个新测试失败）。
+     实现后同一过滤器连跑 3 次退出码 0（`57 tests in 4 suites passed`）；连同其余用到 store 的套件 `73 tests in 7 suites passed`。
 
 C1. **检查点：两个进程改同一份设置文件** —— 依赖：步骤 2–5
    - 验收：一个测试里用真文件建 store，`load()` 后在本进程改分支 A（不等自动保存），同时用 `Process` 从另一个进程原子写入「分支 B 改了」的文件，等待回读 → 内存里 A 是本机值、B 是外部值；之后磁盘文件同时含 A 和 B 的新值
@@ -317,3 +318,5 @@ C2. **检查点：全 trait 构建与整套设置测试** —— 依赖：步骤
 | 2026-12-16 | 整体采纳时取消已排好的自动保存；store 的 `deinit` 取消监听任务 | 被覆盖的本机改动已不在，那次保存只会原样写回外部值；只靠 `[weak self]` 时任务一直等在流上，监听不会结束 |
 | 2026-12-16 | 两边改成同一个值的分支不再写盘 | 否则两个进程会为同一个值来回重写 |
 | 2026-12-16 | 标了 `@PersistenceIgnored` 却仍参与编码的属性不参与合并 | 它本来就不被跟踪；这种写法的后果在使用指南里写明，建议从编码里一并排除 |
+| 2026-12-16 | 写前读到读不懂的内容时暂停保存并抛 `storedDataNotLoaded` | 与 `load()` 失败时保护读不懂数据的规则一致，不把它覆盖掉 |
+| 2026-12-16 | 回读与写前读取共用 `readBackAndMerge()` | 两处的合并规则必须一致 |
