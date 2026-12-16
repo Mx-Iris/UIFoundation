@@ -169,10 +169,15 @@ or an optional, and a hand-written root without a property table is not checked.
 
 **Symptom to recognise:** settings appear to work all session and reset on the next
 launch, and the stored file's modification time only ever advances when the app is
-quit normally. The termination flush writes unconditionally (unless the launch load
-failed — see above), so it masks the bug for
-anyone who always quits with ⌘Q — and never for anyone who stops the app from Xcode,
-which sends `SIGKILL` and skips `applicationShouldTerminate(_:)` entirely.
+quit normally. The termination flush writes what memory holds whether or not an edit
+scheduled a save, so it masks the bug for anyone who always quits with ⌘Q — and never
+for anyone who stops the app from Xcode, which sends `SIGKILL` and skips
+`applicationShouldTerminate(_:)` entirely. Its exceptions: it throws
+`storedDataNotLoaded` and writes nothing while saving is suspended (the launch load
+failed — see above) or when the file holds bytes this build cannot decode, whether an
+earlier read-back or the flush's own read before the write finds them; and for a root
+without a property table that read may adopt a changed file whole, dropping memory's
+edits before the write.
 
 **Pin it with a test** against a real store, not against a bare model. A round-trip
 `Codable` test passes either way and proves nothing:

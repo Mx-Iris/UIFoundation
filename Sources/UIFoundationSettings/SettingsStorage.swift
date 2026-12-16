@@ -50,7 +50,8 @@ extension SettingsStorage {
 /// Application Support is `~/Library/Application Support` on macOS and the
 /// app container's `Library/Application Support` on the other platforms.
 /// Writes are atomic. The enclosing directory is created on first save, or
-/// earlier, when a store starts watching the file after its first load.
+/// earlier, when a store asks for the file's change stream — at its first
+/// load, before that load reads.
 ///
 /// The file is watched for changes made by anyone else — see
 /// ``makeExternalChangeStream()`` — so several processes can share it: each
