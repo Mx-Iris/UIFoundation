@@ -918,7 +918,9 @@ the store's starting point came from storage: a `load()` that decoded the file, 
 or a merged read-back. A store whose first `load()` found no file, or failed and was resumed with
 `resumeSaving()`, holds nothing but defaults and uploads nothing at start; each branch goes up once
 an edit to it is written, and a branch never edited never goes up. Once the file has been written,
-a later reconcile (an account change) fills missing keys again.
+a later reconcile (an account change) fills missing keys again — except for a branch whose value in
+memory has moved past the file, an edit or an adopted iCloud value not yet written: the file's older
+value would undo it, so that branch fills its key with its own write instead.
 
 **The first download.** When the system reports the initial download
 (`NSUbiquitousKeyValueStoreInitialSyncChange`), every marked branch is reconciled, not only the keys
@@ -939,7 +941,8 @@ device, each changed key of a marked branch is handled on the main actor:
   removed key leaves the local value alone.
 - When a branch keeps its unwritten local edit over iCloud's value, iCloud's value is still noted
   as the last one exchanged: should the edit be undone before it is written, the branch now differs
-  from iCloud and its next write uploads it, instead of the two devices disagreeing for good.
+  from iCloud and its next write uploads it, instead of the two devices disagreeing for good. If
+  iCloud's value decodes, it also lifts an unreadable mark (table below), so the edit can upload.
 - While saving is suspended ([§6](#6-persistence)), changes from iCloud are held back; once saving
   resumes, every marked branch is reconciled.
 
@@ -950,7 +953,7 @@ device, each changed key of a marked branch is handled on the main actor:
 |---|---|
 | A branch encodes to more than 1,048,576 bytes (the per-key limit; exactly the limit is fine) | Not uploaded while it stays that large; one fault per branch per run. It still saves to the local file. |
 | The account's quota is exceeded (1,024 keys, about 1 MB for all values together) | The system drops the write and reports it; the store logs a fault and does nothing else. |
-| The iCloud value does not decode — most likely a later build's format | The key is skipped and the local value kept. For the rest of the run the branch is not uploaded either, so this build's older format never replaces the newer one on every device — the same principle as suspended saving for an unreadable file. It lifts when a later iCloud value is adopted or equals the local one, or when a reconcile finds the key gone. |
+| The iCloud value does not decode — most likely a later build's format | The key is skipped and the local value kept. For the rest of the run the branch is not uploaded either, so this build's older format never replaces the newer one on every device — the same principle as suspended saving for an unreadable file. The mark only guards a value this build cannot read, so it lifts as soon as iCloud holds one it can: a later iCloud value that decodes — adopted, equal to the local one, or kept out by a local edit not yet written — or a reconcile that finds the key gone. |
 | The system reports a change reason this build does not know, or none | Treated as an account change: every marked branch is reconciled, which is safe to repeat. |
 
 ---

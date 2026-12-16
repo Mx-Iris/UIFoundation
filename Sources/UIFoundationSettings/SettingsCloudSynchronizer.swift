@@ -25,7 +25,9 @@ import OSToolbox
 /// A device with no settings file, or one whose file could not be read,
 /// holds nothing but defaults, and iCloud's first download may not have
 /// arrived yet — uploading then would write the defaults over every other
-/// device's values. Its branches go up as they are edited and written.
+/// device's values. Its branches go up as they are edited and written. Nor is
+/// a key filled from storage while the branch's value in memory has moved
+/// past it, unwritten: the branch's own write fills it.
 ///
 /// Another device's value is adopted into the store's current value only
 /// when the branch holds no edit made here and not yet written; otherwise the
@@ -34,6 +36,10 @@ import OSToolbox
 /// store's ordinary auto-save, which it schedules like any edit; until that
 /// write the branch "awaits" it, and the file's older value is not uploaded
 /// in the meantime.
+///
+/// A cloud value this build cannot decode marks its branch unreadable, and
+/// the branch is not uploaded while the mark stands. The next value for the
+/// key that decodes lifts it, whether adopted or kept out by a local change.
 @available(macOS 14.0, iOS 17.0, macCatalyst 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *)
 @MainActor
 final class SettingsCloudSynchronizer<Value: SettingsModel> {
@@ -88,7 +94,8 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
     /// most likely a later build's format. Such a branch is not uploaded:
     /// its local value, in this build's older format, would replace the
     /// newer one on every device. Lifted when the key next holds a value
-    /// that decodes, or none at all; otherwise it lasts for the run, as the
+    /// that decodes — whether adopted or kept out by a local change — or
+    /// none at all; otherwise it lasts for the run, as the
     /// store's suspended saving does for a settings file it cannot read.
     private(set) var unreadableBranchNames: Set<String> = []
 
@@ -212,6 +219,12 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
     /// iCloud's first download is still on its way: those defaults are
     /// recorded as exchanged instead, so the branch goes up once an edit to it
     /// is written, and an untouched one never does.
+    ///
+    /// Even from storage, the settled value fills a missing key only while
+    /// the value in memory is still that one, as in ``branchesDidSettle()``:
+    /// an edit not yet written, or an adopted value the write has not caught
+    /// up with, is newer than the file. Such a branch is recorded as having
+    /// exchanged nothing, so its own write uploads whatever memory then holds.
     private func reconcileEveryBranch() {
         guard let store else { return }
         for branch in synchronizedBranches {
@@ -223,10 +236,15 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
             // Nothing there for an upload to replace.
             unreadableBranchNames.remove(name)
             guard let settledEncoding = store.persistedBaseline[name] else { continue }
-            if store.persistedBaselineCameFromStorage {
+            guard store.persistedBaselineCameFromStorage else {
+                lastSynchronizedEncodings[name] = settledEncoding
+                continue
+            }
+            let memoryEncoding = try? branch.property.encodedValue(store.value)
+            if memoryEncoding == settledEncoding {
                 upload(settledEncoding, for: branch)
             } else {
-                lastSynchronizedEncodings[name] = settledEncoding
+                lastSynchronizedEncodings[name] = nil
             }
         }
     }
@@ -287,13 +305,15 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
     ///
     /// A value that does not decode is skipped, and marks the branch
     /// unreadable: it is not uploaded until a value that decodes arrives.
-    /// One that does lifts the mark when adopted. A branch changed here
-    /// keeps its value either way, but the cloud's is still test-decoded:
-    /// otherwise the local edit, once saved, would upload this build's older
-    /// format over a later build's value. A decodable one leaves the mark as
-    /// it was — it is not adopted — and is recorded as exchanged: should the
-    /// edit be undone before it is written, the settled value then differs
-    /// from what the cloud holds and still goes up.
+    /// The mark exists only so that this build's older format is not
+    /// written over a value it cannot read, so any value that decodes lifts
+    /// it — adopted, equal to the local one, or kept out by a local change.
+    /// A branch changed here keeps its value either way, but the cloud's is
+    /// still test-decoded: otherwise the local edit, once saved, would upload
+    /// this build's older format over a later build's value. A decodable one
+    /// is recorded as exchanged: the edit uploads once written, and should it
+    /// be undone first, the settled value then differs from what the cloud
+    /// holds and still goes up.
     private func adoptCloudValue(_ cloudEncoding: Data, for branch: SynchronizedBranch) {
         guard let store else { return }
         let name = branch.property.name
@@ -307,6 +327,7 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
             || (localEncoding != store.persistedBaseline[name] && localEncoding != adoptedEncodingsAwaitingWrite[name])
         guard !isChangedHere else {
             if branch.property.canDecode(cloudEncoding) {
+                unreadableBranchNames.remove(name)
                 lastSynchronizedEncodings[name] = cloudEncoding
             } else {
                 markUnreadable(branch, reason: "the data is not a value of the branch's type")
