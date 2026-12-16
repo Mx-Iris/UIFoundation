@@ -512,6 +512,7 @@ struct SettingsStoreTests {
         let persisted = try storage.decodedValue(as: DemoSettings.self)
         #expect(persisted?.general.depth == 42)
     }
+
     @Test("a branch of class type is reported once, not again when a load re-arms observation")
     func referenceTypeBranchIsReportedOnce() async throws {
         guard #available(macOS 14.0, iOS 17.0, macCatalyst 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *) else { return }

@@ -90,8 +90,9 @@ public final class SettingsStore<Value: SettingsModel> {
     @ObservationIgnored
     private var hasCheckedReferenceTypeBranches = false
 
-    /// The branches reported as reference types. Filled at most once, by the
-    /// first arming; tests read it instead of the log.
+    /// Every branch name reported as a reference type, one entry per report;
+    /// tests read it instead of the log. Appended to rather than assigned, so
+    /// a second report shows up as a duplicate.
     @ObservationIgnored
     private(set) var reportedReferenceTypeBranchNames: [String] = []
 
@@ -274,8 +275,8 @@ public final class SettingsStore<Value: SettingsModel> {
     private func reportReferenceTypeBranchesIfNeeded() {
         guard !hasCheckedReferenceTypeBranches else { return }
         hasCheckedReferenceTypeBranches = true
-        reportedReferenceTypeBranchNames = Self.referenceTypeBranchNames()
-        for branchName in reportedReferenceTypeBranchNames {
+        for branchName in Self.referenceTypeBranchNames() {
+            reportedReferenceTypeBranchNames.append(branchName)
             #log(.fault, "Settings branch '\(branchName, privacy: .public)' of \(String(describing: Value.self), privacy: .public) is a reference type: editing it in place does not schedule a save; replace the whole value instead.")
         }
     }
