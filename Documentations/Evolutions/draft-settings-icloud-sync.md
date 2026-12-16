@@ -47,7 +47,7 @@
 4. **本机文件仍是启动时的依据。** 同步在第一次 `load()` 成功或得到 `.noStoredData` 之后启动；`load()` 失败、保存被暂停期间不启动，等保存恢复后再启动，否则采纳下来的云端值也存不进本机。启动时：注册 `didChangeExternallyNotification`，调用 `synchronize()`，然后做一次全量对账（第 7 条）。
 5. **上传**：某个同步分支的本机值「落定」之后（且内存值等于已写盘的值，正在等写盘的分支先不上传），它的编码和上次上传或下载的值不同，就 `set(_:forKey:)` 写进键值存储，系统负责之后的上传。上传的是已经写进文件的那份值（store 的分支基准），不是内存里的当前值：异步写盘期间的新编辑、合并时保留的本机未写分支，都要等写盘后才上传。第一次 `load()` 之前的保存不上传，留给启动时的对账。落定指自动保存或 `save()` 成功写盘，或者外部改动回读合并之后。同步版本的 `save()`（退出时刷写）上传之后再调用一次 `synchronize()`，尽量在进程结束前让改动落盘。编码超过 1 MB（1,048,576 字节，`SyncedDefaults` 的 `maximumDataLengthPerKey` 返回 `0x100000`）的分支不上传，每个分支每次运行记一次 fault 日志；正好等于上限照常上传。系统自己报配额超限时也记 fault 日志。
 6. **下载与合并**：收到 `didChangeExternallyNotification` 后，先切到主线程处理：
-   - `ServerChange` / `InitialSyncChange`：对 `ChangedKeys` 里属于同步分支的键逐个处理。解码云端数据；本机这个分支改过、还没写盘（编码和基准不同），就保留本机值，它写盘后会上传，服务器上后写的一方赢；否则写进当前对象。采纳的值要写进本机文件，所以这里**不**抑制观察，让它照常触发自动保存。采纳后把「上次上传或下载的值」设成采纳值用本版本重新编码的结果（不存云端原始字节，否则字段不同的两个版本会互相改写），避免把刚下载的值又传回去。采纳的值写盘之前，这个分支不上传文件里的旧基准（`adoptedEncodingsAwaitingWrite`），否则一次外部文件合并或进行中的保存会把旧值传上去盖掉别的设备的改动；判断「本机改过」时，当前编码既不等于基准、也不等于等待写盘的采纳值才算。云端值与本机当前编码相同只做记录，不写进对象。保存暂停期间除配额超限外的变更都先不处理，恢复保存后做一次全量对账。
+   - `ServerChange`：对 `ChangedKeys` 里属于同步分支的键逐个处理（`InitialSyncChange` 与 `AccountChange` 一样做全量对账，见下一条与第 7 条）。解码云端数据；本机这个分支改过、还没写盘（编码和基准不同），就保留本机值，它写盘后会上传，服务器上后写的一方赢；否则写进当前对象。采纳的值要写进本机文件，所以这里**不**抑制观察，让它照常触发自动保存。采纳后把「上次上传或下载的值」设成采纳值用本版本重新编码的结果（不存云端原始字节，否则字段不同的两个版本会互相改写），避免把刚下载的值又传回去。采纳的值写盘之前，这个分支不上传文件里的旧基准（`adoptedEncodingsAwaitingWrite`），否则一次外部文件合并或进行中的保存会把旧值传上去盖掉别的设备的改动；判断「本机改过」时，当前编码既不等于基准、也不等于等待写盘的采纳值才算。云端值与本机当前编码相同只做记录，不写进对象。保存暂停期间除配额超限外的变更都先不处理，恢复保存后做一次全量对账。
    - `AccountChange`：换了账号，云端内容整个换了，对所有同步分支做全量对账：云端有这个键就按上一条处理，没有就上传本机值。
    - `QuotaViolationChange`：记 fault 日志，不做别的。
    - 原因值不认识或缺少原因键：当作一次全量对账（第 7 条）。对账可重复执行，Apple 以后加的原因多半也意味着值变了，丢掉反而可能漏掉改动。
@@ -105,10 +105,10 @@
 +   cloudSynchronizer: SettingsCloudSynchronizer<Value>?
 + SettingsCloudSynchronization        .disabled | .keyValueStore(_:keyPrefix:)
 + SettingsCloudSynchronizer<Value>    @MainActor
-+   ├── keys: [propertyName: "<prefix><propertyName>"]
++   ├── synchronizedBranches: [SynchronizedBranch]   property + key "<prefix><propertyName>"
 +   ├── lastSynchronizedEncodings: [propertyName: Data]   last uploaded or downloaded
 +   ├── adoptedEncodingsAwaitingWrite: [propertyName: Data]
-+   ├── unreadableBranchNames: Set<String>         never uploaded this run
++   ├── unreadableBranchNames: Set<String>         not uploaded until a decodable cloud value is seen
 +   └── keyValueStore: any CloudKeyValueStore
 + CloudKeyValueStore (internal protocol)
 +   ├── NSUbiquitousKeyValueStore      (production)
@@ -119,15 +119,16 @@
 
 ```text
 launch
-  SettingsStore.load()  ─▶ .loaded / .noStoredData
-    └─▶ synchronizer.start()
+  SettingsStore.load()  ─▶ .loaded / .noStoredData           (not while saving is suspended)
+    └─▶ synchronizer.start(store:)
           ├── observe didChangeExternallyNotification
           ├── keyValueStore.synchronize()
-          └── reconcileAll()
+          └── reconcileEveryBranch()
                 for each synchronized branch:
-                  cloud missing        → upload local
-                  cloud == local       → nothing
-                  cloud != local       → adopt cloud (unless locally dirty) → auto-save to file
+                  cloud has a value → adoptCloudValue(_:for:)   (same rules as a ServerChange key)
+                  cloud missing     → baseline came from storage and memory == settled ?
+                                        yes → upload the settled value
+                                        no  → record defaults as synchronized / wait for its own write
 
 local edit
   appearance.usesLargeText = true
@@ -136,11 +137,15 @@ local edit
                 settled == memory and settled != lastSynchronizedEncodings ? → keyValueStore.set(data, forKey: "Settings.appearance")
 
 other device
-  didChangeExternallyNotification (ServerChange, changed keys)
-    └─▶ main actor: synchronizer.handle(changedKeys:)
-          decode fails      → skip, mark unreadable, log
-          locally dirty     → keep local (uploads after its save)
-          else              → copy into value → auto-save to file; lastSynchronizedEncodings = re-encoded adoption
+  didChangeExternallyNotification
+    └─▶ main actor: synchronizer.handleExternalChange(_:)
+          ServerChange (changed keys) → adoptCloudValue(_:for:) per key
+                decode fails      → skip, mark unreadable, log
+                locally dirty     → keep local (uploads after its save); record the cloud value
+                else              → copy into value → auto-save to file; lastSynchronizedEncodings = re-encoded adoption
+          InitialSyncChange / AccountChange / unrecognized → reconcileEveryBranch()
+          QuotaViolationChange → fault log
+          saving suspended → defer; reconcile when saving resumes
 ```
 
 ## 界面原型图
@@ -324,7 +329,7 @@ C1. **检查点：两台设备经同一个键值存储收敛**（已完成） �
    - 依赖：C1
    - 行为：`guideDocumentsICloudSynchronization`（文档层面的事实，由下面的验收证明，没有同名测试）
    - 验收：`rg -n "iCloud synchronization" Documentations/SettingsWindow.md` 有结果；两个 `plugin.json` 版本号一致且已增加
-   - 证据：`rg -n "iCloud synchronization" Documentations/SettingsWindow.md` 3 行命中（目录、新小节、§8）；两个 `plugin.json` 都是 1.9.0，均能按 JSON 解析。
+   - 证据：`rg -n "iCloud synchronization" Documentations/SettingsWindow.md` 有结果（写下时 3 行；自审修文档后为 7 行）；两个 `plugin.json` 都是 1.9.0，均能按 JSON 解析。
 
 C2. **检查点：全 trait 构建、整套设置测试、真实同步**（自动部分已完成） —— 依赖：步骤 1–6
    - 验收：全 trait `swift build` 退出码 0；`swift test --traits Settings --filter Settings` 退出码 0 并有汇总行（测试按项目约定放到 MacBook 上跑）。真实跨设备同步：要你看：在一个下游 App 里打开同步、带权限签名，两台登录同一 Apple 账号的 Mac 上各开一份，在一台改一个标了标记的设置，几十秒内另一台的设置窗口里跟着变，没标记的设置不变
