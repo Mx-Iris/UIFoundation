@@ -98,14 +98,10 @@ public struct SettingsConfiguration {
     /// that declares search keywords or items.
     func showsSearchField(hasDeclaredSearchEntries: Bool) -> Bool {
         guard style == .sidebar else { return false }
-        switch searchFieldVisibility {
-        case .automatic:
-            return hasDeclaredSearchEntries
-        case .visible:
-            return true
-        case .hidden:
-            return false
-        }
+        return SettingsSearchIndex.showsSearchField(
+            visibility: searchFieldVisibility,
+            hasDeclaredSearchEntries: hasDeclaredSearchEntries
+        )
     }
 
     /// The width a page gets in either style: the sidebar style's detail column.
