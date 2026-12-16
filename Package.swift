@@ -362,6 +362,18 @@ let package = Package(
                 "UIFoundationWindowedRows",
             ],
         ),
+
+        // Expansion tests for `@SettingsModel`, through swift-syntax's own generic test
+        // support with failures sent to Swift Testing -- no third-party assertion library.
+        .testTarget(
+            name: "UIFoundationSettingsMacrosTests",
+            dependencies: [
+                "UIFoundationSettingsMacros",
+                .product(name: "SwiftSyntax", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxMacrosGenericTestSupport", package: "swift-syntax"),
+            ],
+        ),
     ],
     swiftLanguageModes: [.v5],
 )

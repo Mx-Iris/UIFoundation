@@ -1,0 +1,435 @@
+import SwiftSyntax
+import SwiftSyntaxMacroExpansion
+import SwiftSyntaxMacrosGenericTestSupport
+import Testing
+
+import UIFoundationSettingsMacros
+
+/// The macros as the compiler sees them for a class that already conforms to
+/// `SettingsModel` (it declares `: PersistentSettings`): the extension role is
+/// asked for no conformance.
+private let macroSpecsForConformingClass: [String: MacroSpec] = [
+    "SettingsModel": MacroSpec(type: SettingsModelMacro.self),
+    "PersistenceIgnored": MacroSpec(type: PersistenceIgnoredMacro.self),
+]
+
+/// The macros as the compiler sees them for a class that does not conform to
+/// `SettingsModel` yet: the extension role is asked to add it.
+private let macroSpecsForNonConformingClass: [String: MacroSpec] = [
+    "SettingsModel": MacroSpec(
+        type: SettingsModelMacro.self,
+        conformances: [TypeSyntax(IdentifierTypeSyntax(name: .identifier("SettingsModel")))]
+    ),
+    "PersistenceIgnored": MacroSpec(type: PersistenceIgnoredMacro.self),
+]
+
+/// `assertMacroExpansion` with its failures recorded as Swift Testing issues at
+/// the location the assertion reports.
+private func assertSettingsModelExpansion(
+    _ originalSource: String,
+    expandedSource: String,
+    diagnostics: [DiagnosticSpec] = [],
+    macroSpecs: [String: MacroSpec] = macroSpecsForConformingClass,
+    applyFixIts: [String]? = nil,
+    fixedSource: String? = nil,
+    fileID: StaticString = #fileID,
+    filePath: StaticString = #filePath,
+    line: UInt = #line,
+    column: UInt = #column
+) {
+    assertMacroExpansion(
+        originalSource,
+        expandedSource: expandedSource,
+        diagnostics: diagnostics,
+        macroSpecs: macroSpecs,
+        applyFixIts: applyFixIts,
+        fixedSource: fixedSource,
+        failureHandler: { failure in
+            Issue.record(
+                Comment(rawValue: failure.message),
+                sourceLocation: SourceLocation(
+                    fileID: failure.location.fileID,
+                    filePath: failure.location.filePath,
+                    line: failure.location.line,
+                    column: failure.location.column
+                )
+            )
+        },
+        fileID: fileID,
+        filePath: filePath,
+        line: line,
+        column: column
+    )
+}
+
+@Suite
+struct SettingsModelMacroTests {
+    @Test
+    func collectsStoredVarsInDeclarationOrder() {
+        assertSettingsModelExpansion(
+            #"""
+            @SettingsModel
+            final class Settings: PersistentSettings {
+                var general = General()
+                var appearance = Appearance()
+                var shortcuts: [String: String] = [:]
+            }
+            """#,
+            expandedSource: #"""
+            final class Settings: PersistentSettings {
+                var general = General()
+                var appearance = Appearance()
+                var shortcuts: [String: String] = [:]
+
+                @MainActor func accessPersistedValues() {
+                    _ = general
+                    _ = appearance
+                    _ = shortcuts
+                }
+
+                @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
+                    [
+                        UIFoundationSettings.PersistedProperty(\Settings.general, name: "general"),
+                        UIFoundationSettings.PersistedProperty(\Settings.appearance, name: "appearance"),
+                        UIFoundationSettings.PersistedProperty(\Settings.shortcuts, name: "shortcuts"),
+                    ]
+                }
+            }
+            """#
+        )
+    }
+
+    @Test
+    func includesPropertiesWithObservers() {
+        assertSettingsModelExpansion(
+            #"""
+            @SettingsModel
+            final class Settings: PersistentSettings {
+                var general = General() {
+                    willSet { print(newValue) }
+                }
+                var appearance = Appearance() {
+                    willSet { print(newValue) }
+                    didSet { print(oldValue) }
+                }
+            }
+            """#,
+            expandedSource: #"""
+            final class Settings: PersistentSettings {
+                var general = General() {
+                    willSet { print(newValue) }
+                }
+                var appearance = Appearance() {
+                    willSet { print(newValue) }
+                    didSet { print(oldValue) }
+                }
+
+                @MainActor func accessPersistedValues() {
+                    _ = general
+                    _ = appearance
+                }
+
+                @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
+                    [
+                        UIFoundationSettings.PersistedProperty(\Settings.general, name: "general"),
+                        UIFoundationSettings.PersistedProperty(\Settings.appearance, name: "appearance"),
+                    ]
+                }
+            }
+            """#
+        )
+    }
+
+    @Test
+    func skipsLetStaticComputedIgnoredAndObservationIgnored() {
+        assertSettingsModelExpansion(
+            #"""
+            @SettingsModel
+            final class Settings: PersistentSettings {
+                let identifier = UUID()
+                static var shared = Settings()
+                class var defaultTitle: String { "Untitled" }
+                var summary: String { title.uppercased() }
+                var clampedDepth: Int {
+                    get { depth }
+                    set { depth = max(0, newValue) }
+                }
+                @ObservationIgnored var relay: Relay?
+                @Observation.ObservationIgnored var secondRelay: Relay?
+                @PersistenceIgnored var lastOpenedPage = ""
+                @UIFoundationSettings.PersistenceIgnored var lastSearch = ""
+                var (left, right) = (0, 0)
+                var title = "Untitled"
+                var depth = 0
+            }
+            """#,
+            expandedSource: #"""
+            final class Settings: PersistentSettings {
+                let identifier = UUID()
+                static var shared = Settings()
+                class var defaultTitle: String { "Untitled" }
+                var summary: String { title.uppercased() }
+                var clampedDepth: Int {
+                    get { depth }
+                    set { depth = max(0, newValue) }
+                }
+                @ObservationIgnored var relay: Relay?
+                @Observation.ObservationIgnored var secondRelay: Relay?
+                var lastOpenedPage = ""
+                @UIFoundationSettings.PersistenceIgnored var lastSearch = ""
+                var (left, right) = (0, 0)
+                var title = "Untitled"
+                var depth = 0
+
+                @MainActor func accessPersistedValues() {
+                    _ = title
+                    _ = depth
+                }
+
+                @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
+                    [
+                        UIFoundationSettings.PersistedProperty(\Settings.title, name: "title"),
+                        UIFoundationSettings.PersistedProperty(\Settings.depth, name: "depth"),
+                    ]
+                }
+            }
+            """#
+        )
+    }
+
+    @Test
+    func expandsMultipleBindingsInOneDeclaration() {
+        assertSettingsModelExpansion(
+            #"""
+            @SettingsModel
+            final class Settings: PersistentSettings {
+                var width = 640.0, height = 480.0
+            }
+            """#,
+            expandedSource: #"""
+            final class Settings: PersistentSettings {
+                var width = 640.0, height = 480.0
+
+                @MainActor func accessPersistedValues() {
+                    _ = width
+                    _ = height
+                }
+
+                @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
+                    [
+                        UIFoundationSettings.PersistedProperty(\Settings.width, name: "width"),
+                        UIFoundationSettings.PersistedProperty(\Settings.height, name: "height"),
+                    ]
+                }
+            }
+            """#
+        )
+    }
+
+    /// `@Observable` is not registered here, so it stays in the output: what
+    /// matters is that `@SettingsModel` generates the same members on either
+    /// side of it.
+    @Test(arguments: [
+        "@Observable\n@SettingsModel\nfinal class Settings: PersistentSettings {",
+        "@SettingsModel\n@Observable\nfinal class Settings: PersistentSettings {",
+    ])
+    func expandsTheSameOnEitherSideOfObservable(header: String) {
+        assertSettingsModelExpansion(
+            header + "\n    var general = General()\n}",
+            expandedSource: #"""
+            @Observable
+            final class Settings: PersistentSettings {
+                var general = General()
+
+                @MainActor func accessPersistedValues() {
+                    _ = general
+                }
+
+                @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
+                    [
+                        UIFoundationSettings.PersistedProperty(\Settings.general, name: "general"),
+                    ]
+                }
+            }
+            """#
+        )
+    }
+
+    @Test
+    func addsConformanceOnlyWhenMissing() {
+        let source = #"""
+            @available(macOS 14.0, *)
+            @SettingsModel
+            final class Settings {
+                var general = General()
+            }
+            """#
+        let classWithMembers = #"""
+            @available(macOS 14.0, *)
+            final class Settings {
+                var general = General()
+
+                @MainActor func accessPersistedValues() {
+                    _ = general
+                }
+
+                @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
+                    [
+                        UIFoundationSettings.PersistedProperty(\Settings.general, name: "general"),
+                    ]
+                }
+            }
+            """#
+
+        assertSettingsModelExpansion(
+            source,
+            expandedSource: classWithMembers + #"""
+
+
+            @available(macOS 14.0, *)
+            extension Settings: SettingsModel {
+            }
+            """#,
+            macroSpecs: macroSpecsForNonConformingClass
+        )
+
+        assertSettingsModelExpansion(
+            source,
+            expandedSource: classWithMembers,
+            macroSpecs: macroSpecsForConformingClass
+        )
+    }
+
+    /// A public model conforms to a public protocol, so the members that
+    /// witness its requirements must be at least as visible as the class.
+    @Test(arguments: [
+        (classModifier: "public ", memberModifier: "public "),
+        (classModifier: "package ", memberModifier: "package "),
+        (classModifier: "", memberModifier: ""),
+        (classModifier: "fileprivate ", memberModifier: ""),
+    ])
+    func generatedMembersFollowTheClassAccessLevel(classModifier: String, memberModifier: String) {
+        assertSettingsModelExpansion(
+            """
+            @SettingsModel
+            \(classModifier)final class Settings: PersistentSettings {
+                var general = General()
+            }
+            """,
+            expandedSource: #"""
+            \#(classModifier)final class Settings: PersistentSettings {
+                var general = General()
+
+                @MainActor \#(memberModifier)func accessPersistedValues() {
+                    _ = general
+                }
+
+                @MainActor \#(memberModifier)static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
+                    [
+                        UIFoundationSettings.PersistedProperty(\Settings.general, name: "general"),
+                    ]
+                }
+            }
+            """#
+        )
+    }
+
+    @Test(arguments: ["struct", "enum", "actor"])
+    func rejectsNonClass(keyword: String) {
+        assertSettingsModelExpansion(
+            """
+            @SettingsModel
+            \(keyword) Settings {
+                var general = General()
+            }
+            """,
+            expandedSource: """
+            \(keyword) Settings {
+                var general = General()
+            }
+            """,
+            diagnostics: [
+                DiagnosticSpec(message: "@SettingsModel can only be applied to a class", line: 1, column: 1),
+            ],
+            macroSpecs: macroSpecsForNonConformingClass
+        )
+    }
+
+    /// The table's type is `[PersistedProperty<Self>]`, which a non-final class
+    /// cannot satisfy with its own name. Only the observation list is
+    /// generated, so the macro's error is the one the user reads.
+    @Test(arguments: [
+        (classModifier: "", fixedModifier: "final "),
+        (classModifier: "public ", fixedModifier: "public final "),
+    ])
+    func rejectsNonFinalClassWithFixIt(classModifier: String, fixedModifier: String) {
+        let accessModifier = classModifier
+        assertSettingsModelExpansion(
+            """
+            @SettingsModel
+            \(classModifier)class Settings: PersistentSettings {
+                var general = General()
+            }
+            """,
+            expandedSource: """
+            \(classModifier)class Settings: PersistentSettings {
+                var general = General()
+
+                @MainActor \(accessModifier)func accessPersistedValues() {
+                    _ = general
+                }
+            }
+            """,
+            diagnostics: [
+                DiagnosticSpec(
+                    message: "@SettingsModel requires a final class",
+                    line: 2,
+                    column: 1 + classModifier.count,
+                    fixIts: [FixItSpec(message: "Insert 'final'")]
+                ),
+            ],
+            macroSpecs: macroSpecsForNonConformingClass,
+            applyFixIts: ["Insert 'final'"],
+            fixedSource: """
+            @SettingsModel
+            \(fixedModifier)class Settings: PersistentSettings {
+                var general = General()
+            }
+            """
+        )
+    }
+
+    @Test
+    func warnsWhenNothingIsPersisted() {
+        assertSettingsModelExpansion(
+            #"""
+            @SettingsModel
+            final class Settings: PersistentSettings {
+                let identifier = UUID()
+                @PersistenceIgnored var lastOpenedPage = ""
+            }
+            """#,
+            expandedSource: #"""
+            final class Settings: PersistentSettings {
+                let identifier = UUID()
+                var lastOpenedPage = ""
+
+                @MainActor func accessPersistedValues() {
+                }
+
+                @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
+                    []
+                }
+            }
+            """#,
+            diagnostics: [
+                DiagnosticSpec(
+                    message: "@SettingsModel found no stored 'var' to persist",
+                    line: 1,
+                    column: 1,
+                    severity: .warning
+                ),
+            ]
+        )
+    }
+}
