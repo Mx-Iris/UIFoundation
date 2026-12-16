@@ -50,6 +50,7 @@
    - `ServerChange` / `InitialSyncChange`：对 `ChangedKeys` 里属于同步分支的键逐个处理。解码云端数据；本机这个分支改过、还没写盘（编码和基准不同），就保留本机值，它写盘后会上传，服务器上后写的一方赢；否则写进当前对象。采纳的值要写进本机文件，所以这里**不**抑制观察，让它照常触发自动保存。采纳后把「上次上传或下载的值」设成云端数据，避免把刚下载的值又传回去。
    - `AccountChange`：换了账号，云端内容整个换了，对所有同步分支做全量对账：云端有这个键就按上一条处理，没有就上传本机值。
    - `QuotaViolationChange`：记 fault 日志，不做别的。
+   - 原因值不认识或缺少原因键：当作一次全量对账（第 7 条）。对账可重复执行，Apple 以后加的原因多半也意味着值变了，丢掉反而可能漏掉改动。
    - 云端数据解码失败（多半是新版本 App 写的、这一版读不懂的格式）：跳过这个键，记日志，并且这次运行期间不再上传这个分支，免得把新格式的数据换回旧格式。这与本机读不懂设置文件时暂停保存是同一个原则。
 7. **全量对账**（启动、换账号时）：对每个同步分支，云端没有这个键就上传本机值；有且和本机编码不同，就按第 6 条采纳云端值；相同就什么都不做。也就是说，第一次在一台已有自定义设置的设备上打开同步时，云端已有的值优先。使用指南写明这一点。
 8. **测试注入**：内部定义一个最小的键值存储协议（读、写、`synchronize()`、变更通知），`NSUbiquitousKeyValueStore` 遵循它，测试里用内存替身。对外的 `keyValueStore(_:keyPrefix:)` 只接受 `NSUbiquitousKeyValueStore`，不公开这个协议，公开接口保持最小。
@@ -239,7 +240,7 @@ protocol CloudKeyValueStore: AnyObject {
 }
 
 struct CloudKeyValueStoreChange: Sendable {
-    enum Reason: Sendable { case serverChange, initialSyncChange, quotaViolation, accountChange }
+    enum Reason: Sendable, Equatable { case serverChange, initialSyncChange, quotaViolation, accountChange, unrecognized(rawValue: Int?) }
     var reason: Reason
     var changedKeys: [String]
 }
@@ -252,7 +253,7 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
 }
 ```
 
-- `NSUbiquitousKeyValueStore` 遵循 `CloudKeyValueStore` 时，用 `NotificationCenter.default.notifications(named: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: store)` 转出变更流，原因和键从 `userInfo` 的两个键读出。
+- `NSUbiquitousKeyValueStore` 遵循 `CloudKeyValueStore` 时，用 `NotificationCenter.default.notifications(named: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: nil)` 转出变更流，按发送者的 `ObjectIdentifier` 过滤（`NSUbiquitousKeyValueStore` 不是 `Sendable`，不能交给 `object:`）；原因和键由 `CloudKeyValueStoreChange.init(userInfo:)` 从 `userInfo` 的两个键读出，转发逻辑是可测的 `externalChanges(postedBy:to:)`。
 - 判断「本机改过」用外部回读提案里的 `persistedBaseline`（同一个 store 持有），规则相同。
 - `keyPrefix` 为 `nil` 时用 `String(describing: Value.self) + "."`。
 - 编码用属性表的 `encodedValue`（带 `.sortedKeys`），解码写回用 `decodeValue`，两者都来自宏提案。
@@ -281,11 +282,12 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
    - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'CloudSynchronizedMacro' in scope`）。
      MacBook 上 `--filter "SettingsModelMacroTests|PersistedPropertyTests|SettingsModelMacroBehaviorTests"` → 退出码 0，`17 tests in 1 suite passed`、`12 tests in 2 suites passed`。
 
-2. **配置类型与内部协议** —— 第 7、8 行
+2. **配置类型与内部协议**（已完成） —— 第 7、8 行
    - 依赖：步骤 1
-   - 行为：`disabledIsTheDefault`；`defaultKeyPrefixIsTheModelTypeName`；`ubiquitousStoreConformsToCloudKeyValueStore`
+   - 行为：`disabledIsTheDefault`；`defaultKeyPrefixIsTheModelTypeName`；`ubiquitousStoreConformsToCloudKeyValueStore`；`changeReadsReasonAndKeysFromUserInfo`；`changeWithAnUnknownReasonIsDeliveredAsUnrecognized`；`changeWithoutAReasonIsDeliveredAsUnrecognized`；`externalChangeStreamRelaysEveryChangeTheObservedObjectPosts`
    - 验收：`swift build --traits Settings` 退出码 0；上述测试通过（只有单元测试）
-   - 证据：
+   - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find type 'CloudKeyValueStoreChange' in scope`）；`UIFoundationSettings` 对 iOS 17 模拟器交叉编译退出码 0。
+     MacBook 上 `--filter SettingsCloudSynchronizationTests` → 退出码 0，`✔ Test run with 9 tests in 1 suite passed`。
 
 3. **启动与上传** —— 第 9–12 行
    - 依赖：步骤 2；外部回读提案的步骤 3（基准）
@@ -346,3 +348,5 @@ C2. **检查点：全 trait 构建、整套设置测试、真实同步** —— 
 | 2026-12-16 | 叠在 `feature/settings-external-change-reload` 上实现 | 依赖宏提案的属性表与外部回读提案的基准、合并规则；两条分支都已在本地合进 `main`，还没推送 |
 | 2026-12-16 | In Progress；实现方式：每步交给 subagent，照提案跑验收 | 用户为这一组设置提案选的实现方式 |
 | 2026-12-16 | 同步标记与任一排除标记同时出现时报错，落在 `@CloudSynchronized` 上 | 不持久化的东西没法同步；`#if` 里的冲突也报 |
+| 2026-12-16 | 不认识的变更原因当作全量对账，不丢弃 | 对账可重复执行；新原因多半也意味着值变了 |
+| 2026-12-16 | 变更流按发送者过滤，不把 store 交给 `object:` | `NSUbiquitousKeyValueStore` 在 27.2 SDK 里不是 `Sendable`；这样切到 Swift 6 模式也没有警告 |
