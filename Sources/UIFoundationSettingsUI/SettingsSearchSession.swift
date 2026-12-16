@@ -27,7 +27,8 @@ final class SettingsSearchSession {
 
     /// The result selected in the sidebar. The results list opens a result when this changes to
     /// it; writing the same value again opens nothing, as `List` never writes back an
-    /// unchanged selection.
+    /// unchanged selection. Return goes through ``openFirstResult(in:with:)``, which opens the
+    /// first result even when it is selected already.
     var selectedResultID: SettingsSearchResult.ID?
 
     /// The item the detail pane should scroll to and highlight, until it reports it revealed.
@@ -53,10 +54,19 @@ final class SettingsSearchSession {
         )
     }
 
-    /// What Return in the search field does: opens the first result for ``query``.
+    /// What Return in the search field does: opens the first result for ``query``, every time.
+    ///
+    /// Selects it, so the results list shows it chosen, and opens it as a click would. A first
+    /// result that is selected already is opened here: the selection does not change, so the
+    /// list's change handler — which opens every other selection — never runs. That is the case
+    /// after Return, back, Return.
     func openFirstResult(in searchIndex: SettingsSearchIndex, with navigator: SettingsNavigator) {
-        guard let firstResult = searchIndex.results(for: query).first else { return }
-        selectedResultID = firstResult.id
+        guard let firstResultID = searchIndex.results(for: query).first?.id else { return }
+        if selectedResultID == firstResultID {
+            open(firstResultID, with: navigator)
+        } else {
+            selectedResultID = firstResultID
+        }
     }
 
     /// Clears the request once revealed, so coming back to the page through history does not

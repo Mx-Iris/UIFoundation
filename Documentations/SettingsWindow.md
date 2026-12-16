@@ -847,11 +847,13 @@ in.
 - Selecting a result navigates through the navigator: `navigate(to:)` records the visit, so back and
   forward see it like any other. A result on the page already on screen records no visit. An item
   result then reveals the item; a page result only opens the page.
-- Return in the field opens the first result.
+- Return in the field opens the first result, every time — also when it is selected already, as
+  after Return, back, Return.
 - Changing the query clears the result selection. Clearing the query brings the page list back, with
   the page just opened selected.
-- Selecting the selected result again does nothing — `List` does not write back an unchanged
-  selection; select another and come back to reveal it again.
+- Clicking the selected result again does nothing — `List` does not write back an unchanged
+  selection; select another and come back, or press Return when it is the first, to reveal it
+  again.
 - Going back or forward to a page after a reveal does not reveal it again.
 - The query is stored nowhere: it lives in the root view's state, as long as that view does.
 
