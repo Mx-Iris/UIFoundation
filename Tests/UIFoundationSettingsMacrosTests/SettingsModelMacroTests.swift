@@ -399,6 +399,70 @@ struct SettingsModelMacroTests {
         )
     }
 
+    /// The macro does not mirror `#if` clauses: a stored `var` inside one is
+    /// left out of the list and table, and the user is told so on the property.
+    /// Properties the macro would skip at the top level get no warning.
+    @Test
+    func warnsAboutStoredVarsInsideIfConfig() {
+        assertSettingsModelExpansion(
+            #"""
+            @SettingsModel
+            final class Settings: PersistentSettings {
+                var general = General()
+                #if DEBUG
+                var debugOverlay = false
+                @PersistenceIgnored var debugCounter = 0
+                @ObservationIgnored var debugRelay: Relay?
+                static var debugShared = 0
+                var debugSummary: String { "" }
+                #if os(macOS)
+                var macOverlay = false
+                #endif
+                #endif
+            }
+            """#,
+            expandedSource: #"""
+            final class Settings: PersistentSettings {
+                var general = General()
+                #if DEBUG
+                var debugOverlay = false
+                var debugCounter = 0
+                @ObservationIgnored var debugRelay: Relay?
+                static var debugShared = 0
+                var debugSummary: String { "" }
+                #if os(macOS)
+                var macOverlay = false
+                #endif
+                #endif
+
+                @MainActor func accessPersistedValues() {
+                    _ = general
+                }
+
+                @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
+                    [
+                        UIFoundationSettings.PersistedProperty(\Settings.general, name: "general"),
+                    ]
+                }
+            }
+            """#,
+            diagnostics: [
+                DiagnosticSpec(
+                    message: "@SettingsModel does not persist 'debugOverlay' declared inside '#if'; move it out of the '#if' or mark it @PersistenceIgnored",
+                    line: 5,
+                    column: 9,
+                    severity: .warning
+                ),
+                DiagnosticSpec(
+                    message: "@SettingsModel does not persist 'macOverlay' declared inside '#if'; move it out of the '#if' or mark it @PersistenceIgnored",
+                    line: 11,
+                    column: 9,
+                    severity: .warning
+                ),
+            ]
+        )
+    }
+
     @Test
     func warnsWhenNothingIsPersisted() {
         assertSettingsModelExpansion(
