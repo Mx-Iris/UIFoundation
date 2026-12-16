@@ -284,9 +284,10 @@ C1. **检查点：两个进程改同一份设置文件**（已完成） —— �
    - 验收：`rg -n "External changes" Documentations/SettingsWindow.md` 有结果；两个 `plugin.json` 版本号一致且已增加
    - 证据：`rg -n "External changes" Documentations/SettingsWindow.md` 5 处命中（目录、§6 表格两行、新小节、§8）；两个 `plugin.json` 都是 1.8.0；改了文档注释后本机 `swift build --traits Settings` 退出码 0。
 
-C2. **检查点：全 trait 构建与整套设置测试** —— 依赖：步骤 1–6
+C2. **检查点：全 trait 构建与整套设置测试**（已完成） —— 依赖：步骤 1–6
    - 验收：全 trait `swift build` 退出码 0；`swift test --traits Settings --filter Settings` 退出码 0 并有汇总行（测试按项目约定放到 MacBook 上跑）
-   - 证据：
+   - 证据：本机全 trait `swift build` 退出码 0。MacBook 上 `--filter Settings` 退出码 0：`127 tests in 17 suites passed`，宏测试 `13 tests in 1 suite passed`；
+     名字不含 Settings 的 `--filter FileSystemChangeMonitorTests` 另跑一次，退出码 0（`9 tests in 1 suite passed`）。
 
 ## 实测结果
 
