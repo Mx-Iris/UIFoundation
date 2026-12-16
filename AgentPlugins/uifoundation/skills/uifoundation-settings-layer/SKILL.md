@@ -72,6 +72,30 @@ without writing — `try? store.save()` in a termination flush swallows that, wh
 what you want. To give the data up instead, call `store.resumeSaving()`; the next save
 replaces it.
 
+The settings file may be rewritten while the app runs — by an extension or helper
+sharing it through an App Group, another instance, or a person editing it.
+`FileSystemSettingsStorage` watches it, and from the first `load()` on the store reads it
+back and merges branch by branch: a branch changed here and not yet saved keeps the
+local value, every other branch takes the file's. Every save reads the file first, so a
+change is merged rather than overwritten. Three consequences for the model:
+
+- The merge needs the property table `@SettingsModel` generates. A root without it adopts
+  an external change whole, losing every unsaved local edit — usually up to one auto-save
+  delay's worth, but all of them while saving is suspended, and the last ones silently when
+  the termination flush's read-before-write adopts the file.
+- Granularity is the top-level branch: two processes editing the same branch — even
+  different fields of it — end with the local copy winning. Give each writer its own branch.
+- A `@PersistenceIgnored` property that is still encoded is never merged; one more reason
+  to leave it out of the coding.
+
+A custom `SettingsStorage` can report outside changes through
+`makeExternalChangeStream()`, an `AsyncStream<Void>` that yields when the payload may have
+changed; the store then reads back through the synchronous `load()` and ignores bytes it
+already knows, so spurious elements are harmless. The default implementation reports
+nothing — the store then never reloads, and reads before saving at most once, in a save
+right after the first `load()` before the store has seen the stream finish (harmless) —
+which is right for the in-memory test double below; it needs no code for it.
+
 The store calls its storage from more than one thread, so the data sits in a `Mutex`:
 FrameworkToolbox's, from its `OSToolbox` module. UIFoundation already depends on
 FrameworkToolbox, so linking the `OSToolbox` product adds no package, and unlike the
@@ -145,10 +169,15 @@ or an optional, and a hand-written root without a property table is not checked.
 
 **Symptom to recognise:** settings appear to work all session and reset on the next
 launch, and the stored file's modification time only ever advances when the app is
-quit normally. The termination flush writes unconditionally (unless the launch load
-failed — see above), so it masks the bug for
-anyone who always quits with ⌘Q — and never for anyone who stops the app from Xcode,
-which sends `SIGKILL` and skips `applicationShouldTerminate(_:)` entirely.
+quit normally. The termination flush writes what memory holds whether or not an edit
+scheduled a save, so it masks the bug for anyone who always quits with ⌘Q — and never
+for anyone who stops the app from Xcode, which sends `SIGKILL` and skips
+`applicationShouldTerminate(_:)` entirely. Its exceptions: it throws
+`storedDataNotLoaded` and writes nothing while saving is suspended (the launch load
+failed — see above) or when the file holds bytes this build cannot decode, whether an
+earlier read-back or the flush's own read before the write finds them; and for a root
+without a property table that read may adopt a changed file whole, dropping memory's
+edits before the write.
 
 **Pin it with a test** against a real store, not against a bare model. A round-trip
 `Codable` test passes either way and proves nothing:
