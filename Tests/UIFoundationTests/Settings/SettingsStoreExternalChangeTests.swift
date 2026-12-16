@@ -535,9 +535,17 @@ private let longAutoSaveDelay = Duration.seconds(30)
 
 /// Polls instead of sleeping a fixed span: the store's work runs on the main
 /// actor, which other suites keep busy in a full run.
+///
+/// The limit is generous because that business is real work, not spinning: in a
+/// full `--traits Settings` run the window suites (the settings search sidebar
+/// and reveal suites among them) render SwiftUI windows on the main thread for
+/// most of the run — 130–170 ms of main-thread CPU per page switch, measured on
+/// macOS 27.2 — and every hop of a save waits behind it. Three seconds ran out
+/// there although each test passes on its own. A wait that succeeds returns as
+/// soon as its condition holds, so the limit only costs time when a test fails.
 @MainActor
 private func waitUntil(
-    timeLimit: Duration = .seconds(3),
+    timeLimit: Duration = .seconds(10),
     _ condition: @MainActor () -> Bool
 ) async -> Bool {
     let clock = ContinuousClock()
