@@ -44,19 +44,21 @@ public final class SettingsStore<Value: SettingsModel> {
 
     /// Why ``save()`` wrote nothing.
     public enum SaveError: Error {
-        /// The last ``load()`` failed, so the stored data is something this
-        /// build could not read. Writing would replace it — and with it a
-        /// later build's chance to recover the settings. Call
+        /// The last ``load()`` failed, or storage was found holding bytes
+        /// this build cannot decode — read back after an external change, or
+        /// in the read before this save. Writing would replace that data, and
+        /// with it a later build's chance to recover the settings. Call
         /// ``resumeSaving()`` to replace it anyway.
         case storedDataNotLoaded
     }
 
-    /// Whether writes are held back because the last ``load()`` failed.
+    /// Whether writes are held back because the last ``load()`` failed, or
+    /// storage was later found holding bytes this build cannot decode.
     ///
     /// While this is `true`, edits stay in memory: no auto-save runs and
     /// ``save()`` throws ``SaveError/storedDataNotLoaded``. A later ``load()``
-    /// that succeeds, or that finds nothing stored, clears it; so does
-    /// ``resumeSaving()``.
+    /// that succeeds, or that finds nothing stored, clears it; so do a
+    /// decodable payload read back from storage and ``resumeSaving()``.
     @ObservationIgnored
     public private(set) var isSavingSuspended = false
 
@@ -117,7 +119,8 @@ public final class SettingsStore<Value: SettingsModel> {
 
     /// Whether the storage's change stream is still open. A storage that
     /// cannot report changes ends it at once, which sets this back to
-    /// `false`.
+    /// `false`. While it is `true`, both ``save()`` overloads read storage
+    /// before writing.
     @ObservationIgnored
     private(set) var storageReportsExternalChanges = false
 
@@ -279,17 +282,45 @@ public final class SettingsStore<Value: SettingsModel> {
     /// as a failed ``load()`` does, so nothing is written over them; a later
     /// readable change resumes it.
     func reloadAfterExternalChange() {
+        // Storage now lacks the branches kept here; writing the merged value
+        // brings it level. With none kept, storage already holds the merged
+        // value, and writing would only echo it back to whoever changed it.
+        if case .merged(keptLocalBranch: true) = readBackAndMerge() {
+            scheduleAutoSave()
+        }
+    }
+
+    /// What ``readBackAndMerge()`` found in storage.
+    private enum ReadBackOutcome {
+        /// Nothing to merge: nothing stored, a read that failed, or the bytes
+        /// this store last read or wrote.
+        case unchanged
+        /// Bytes this build cannot decode. Saving is now suspended.
+        case undecodable
+        /// A changed payload, merged into the current value.
+        case merged(keptLocalBranch: Bool)
+    }
+
+    /// Reads storage synchronously and merges what changed there since this
+    /// store last read or wrote it — the shared half of
+    /// ``reloadAfterExternalChange()`` and the read before a save.
+    ///
+    /// Nothing stored, or a read that fails, changes nothing. Bytes that do
+    /// not decode are recorded and suspend saving, as a failed ``load()``
+    /// does. A payload that decodes is merged (see ``merge(_:)``), becomes the
+    /// baseline, and resumes saving.
+    private func readBackAndMerge() -> ReadBackOutcome {
         let data: Data
         do {
             data = try storage.load()
         } catch FileSystemSettingsStorage.LoadError.noStoredData {
-            #log(.info, "Settings for \(String(describing: Value.self), privacy: .public) were removed from storage; keeping the current value, the next save writes it again")
-            return
+            #log(.info, "Settings for \(String(describing: Value.self), privacy: .public) are not in storage; keeping the current value, the next save writes it again")
+            return .unchanged
         } catch {
-            #log(.error, "Could not read back settings for \(String(describing: Value.self), privacy: .public) after an external change: \(String(describing: error), privacy: .public)")
-            return
+            #log(.error, "Could not read back settings for \(String(describing: Value.self), privacy: .public): \(String(describing: error), privacy: .public)")
+            return .unchanged
         }
-        guard data != lastPersistedData else { return }
+        guard data != lastPersistedData else { return .unchanged }
 
         let incoming: Value
         do {
@@ -298,16 +329,30 @@ public final class SettingsStore<Value: SettingsModel> {
             #log(.error, "Settings for \(String(describing: Value.self), privacy: .public) were changed externally into something this build cannot decode; saving is suspended so they are not overwritten: \(String(describing: error), privacy: .public)")
             lastPersistedData = data
             _ = recordOutcome(.failed(error))
-            return
+            return .undecodable
         }
         let mergeResult = merge(incoming)
         recordPersisted(data, branches: mergeResult.baseline)
         _ = recordOutcome(.loaded)
-        // Storage now lacks the branches kept here; writing the merged value
-        // brings it level. With none kept, storage already holds the merged
-        // value, and writing would only echo it back to whoever changed it.
-        if mergeResult.keptLocalBranch {
-            scheduleAutoSave()
+        return .merged(keptLocalBranch: mergeResult.keptLocalBranch)
+    }
+
+    /// Reads storage before a save, when it can report external changes, so
+    /// a write made there whose report has not been handled yet is merged in
+    /// instead of overwritten. A storage that cannot report changes is not
+    /// read: the save costs what it always did.
+    ///
+    /// Synchronous in both ``save()`` overloads — the payload is small, and
+    /// the synchronous overload must not suspend anyway.
+    ///
+    /// Throws ``SaveError/storedDataNotLoaded`` when storage holds bytes this
+    /// build cannot decode: saving is suspended then, as after a failed
+    /// ``load()``, and nothing is written over them. Nothing stored, or a
+    /// read that fails, lets the save go ahead.
+    private func readStorageBeforeSaving() throws {
+        guard storageReportsExternalChanges else { return }
+        if case .undecodable = readBackAndMerge() {
+            throw SaveError.storedDataNotLoaded
         }
     }
 
@@ -392,11 +437,17 @@ public final class SettingsStore<Value: SettingsModel> {
     /// Writes immediately instead of waiting out the auto-save delay, and
     /// cancels the pending write. Use when the app is about to terminate.
     ///
+    /// When the storage reports external changes, storage is read first and
+    /// anything changed there is merged in before the write, so a change
+    /// whose report has not arrived yet is not overwritten.
+    ///
     /// Throws ``SaveError/storedDataNotLoaded`` and writes nothing while
-    /// ``isSavingSuspended`` is `true`.
+    /// ``isSavingSuspended`` is `true`, or when that read finds bytes this
+    /// build cannot decode.
     public func save() async throws {
         prepareForExplicitSave()
         guard !isSavingSuspended else { throw SaveError.storedDataNotLoaded }
+        try readStorageBeforeSaving()
         let data = try JSONEncoder().encode(value)
         // Taken before the write suspends, so an edit made meanwhile still
         // counts as unsaved.
@@ -413,11 +464,15 @@ public final class SettingsStore<Value: SettingsModel> {
     /// here and reply `.terminateNow`. See ``SettingsStorage`` for why
     /// deferring the write behind `.terminateLater` deadlocks instead.
     ///
+    /// Reads storage first, as the asynchronous overload does.
+    ///
     /// Throws ``SaveError/storedDataNotLoaded`` and writes nothing while
-    /// ``isSavingSuspended`` is `true`.
+    /// ``isSavingSuspended`` is `true`, or when that read finds bytes this
+    /// build cannot decode.
     public func save() throws {
         prepareForExplicitSave()
         guard !isSavingSuspended else { throw SaveError.storedDataNotLoaded }
+        try readStorageBeforeSaving()
         let data = try JSONEncoder().encode(value)
         let branches = encodedBranches()
         try storage.save(data)
