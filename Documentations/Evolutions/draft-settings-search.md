@@ -714,11 +714,12 @@ release note 写一句：设置界面新增搜索——`SettingsPage` 上声明 
    - 验收：`--filter SettingsSearchRevealTests` 通过；失败信息带揭示前后的 `documentVisibleRect`
    - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'SettingsSearchRevealContainer' in scope`）；第一次 MacBook 运行失败时信息带揭示前后的 `documentVisibleRect`，修正测试的布局与修饰符写法后通过。
      MacBook 上 `--filter "SettingsSearchRevealTests|SettingsSearchIndexTests|SettingsSearchDeclarationTests"` → 退出码 0；`UIFoundationSettingsUI` 交叉编译到 iOS 17 模拟器退出码 0。
-4. **macOS 侧栏：搜索框、结果、打开结果** —— 第 9 到 14 行
+4. **macOS 侧栏：搜索框、结果、打开结果**（已完成） —— 第 9 到 14 行
    - 依赖：2、3
-   - 行为：`defaultSearchFieldVisibilityIsAutomatic`、`automaticShowsTheFieldOnlyWithDeclarations`、`visibleShowsTheFieldForPageTitlesAlone`、`hiddenNeverShowsTheField`、`toolbarStyleNeverShowsTheField`、`searchFieldSitsInTheSidebarNotTheToolbar`（窗口里找到的 `NSSearchField` 在侧栏一栏之内，工具栏项与改动前相同）、`nonEmptyQueryShowsResultsInsteadOfPages`（侧栏列表的行数等于结果数）、`openingAResultOnAnotherPageRecordsOneVisit`、`openingAResultOnTheCurrentPageAddsNoVisitButReveals`、`openingAPageResultMakesNoRevealRequest`、`changingTheQueryClearsTheResultSelection`、`clearingTheQueryRestoresThePageListAndSelection`、`goingBackAfterARevealDoesNotRevealAgain`、`revealRunsRightAfterNavigatingToAnotherPage`（端到端：从 General 打开 Editor 页的单项，目标进入可见范围）
+   - 行为：`defaultSearchFieldVisibilityIsAutomatic`、`automaticShowsTheFieldOnlyWithDeclarations`、`visibleShowsTheFieldForPageTitlesAlone`、`hiddenNeverShowsTheField`、`toolbarStyleNeverShowsTheField`、`searchFieldSitsInTheSidebarNotTheToolbar`（窗口里找到的 `NSSearchField` 在侧栏一栏之内，工具栏项与改动前相同）、`nonEmptyQueryShowsResultsInsteadOfPages`（侧栏列表的行数等于结果数）、`openingAResultOnAnotherPageRecordsOneVisit`、`openingAResultOnTheCurrentPageAddsNoVisitButReveals`、`openingAPageResultMakesNoRevealRequest`、`changingTheQueryClearsTheResultSelection`、`clearingTheQueryRestoresThePageListAndSelection`、`goingBackAfterARevealDoesNotRevealAgain`、`revealRunsRightAfterNavigatingToAnotherPage`（端到端：从 General 打开 Editor 页的单项，目标进入可见范围）、`searchFieldVisibilityReachesEveryEntryPoint`
    - 验收：`--filter "SettingsSearchSidebarTests|SettingsConfigurationTests"` 通过；`SettingsWindowChromeTests`（侧栏 185 pt、收起按钮被移除）与 `SettingsNavigationControlsTests` 仍然通过。`revealRunsRightAfterNavigatingToAnotherPage` 失败时按方案「揭示」一节的退路改实现并记决策日志，不改测试
-   - 证据：（实现时填）
+   - 证据：空壳实现时 MacBook 上退出码 1（`40 tests in 5 suites failed … with 13 issues`）；反例（`markRevealed` 不做事）让 3 条揭示测试失败，随后 revert。
+     实现后同一过滤器连跑 3 次退出码 0，`✔ Test run with 40 tests in 5 suites passed`；端到端揭示只让出一次主线程即落地，没有用到退路。
 5. **三个 macOS 宿主都有搜索** —— 第 14、15 行
    - 依赖：4
    - 行为：`windowControllerShowsTheSearchField`、`embeddedRootViewShowsTheSearchField`（`NSHostingView` 嵌在宿主自己的视图里，窗口没有 SwiftUI 工具栏）、`sidebarSceneShowsTheSearchField`（退出测试，子进程结尾打印 `DONE`，照 `SettingsSceneTests` 现有写法）
@@ -792,3 +793,6 @@ C2. **检查点：全量** —— 依赖：1 到 8
 | 2026-12-16 | `.settingsSearchTarget` 必须挂在静态类型的视图上 | 实测（macOS 27.2）：分组 `Form` 里屏幕外的行，只有 `.id` 所在视图的结构是静态类型时才找得到；包进 `AnyView` 或条件分支就静默失效，普通 `.id` 也一样，是 SwiftUI 的行为。指南写进契约 |
 | 2026-12-16 | 高亮：强调色圆角描边（圆角 6、线宽 2、外扩 4 pt），0.25 秒淡入淡出，不挡点击，对辅助功能隐藏 | 起草时只定了「短暂高亮」，实现时定下外观 |
 | 2026-12-16 | `UIFoundationSettingsUI` 显式依赖 `OSToolbox` | 搜索索引用日志宏；照项目约定由用到的 target 自己声明 |
+| 2026-12-16 | 「查询改变时清掉选中」放在 `SettingsSearchSession.query` 的 `didSet` | 任何写查询的路径都管得到，也不依赖窗口 |
+| 2026-12-16 | `SettingsRootView` 加一个 internal 初始化器注入会话 | 测试要驱动会话；公开初始化器签名不变 |
+| 2026-12-16 | 端到端揭示只让出一次主线程，不用退路 | 实测导航后让出一次即可滚到目标 |
