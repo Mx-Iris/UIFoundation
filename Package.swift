@@ -1,5 +1,6 @@
 // swift-tools-version: 6.2
 import PackageDescription
+import CompilerPluginSupport
 import Foundation
 
 extension Package.Dependency {
@@ -159,6 +160,12 @@ let package = Package(
             url: "https://github.com/p-x9/AssociatedObject",
             from: "0.13.0",
         ),
+        .package(
+            // For `UIFoundationSettingsMacros`. The same range as FrameworkToolbox's, so the
+            // graph keeps resolving to one swift-syntax version.
+            url: "https://github.com/swiftlang/swift-syntax.git",
+            "600.0.0" ..< "604.0.0",
+        ),
     ],
     targets: [
         .target(
@@ -262,6 +269,25 @@ let package = Package(
 
         .target(
             name: "UIFoundationSettings",
+            dependencies: [
+                "UIFoundationSettingsMacros",
+                // The logging macros, for the store's reference-type branch report.
+                .product(name: "OSToolbox", package: "FrameworkToolbox"),
+            ],
+            swiftSettings: swiftSettings,
+        ),
+
+        // Implements `@SettingsModel` and `@PersistenceIgnored`, declared in
+        // `UIFoundationSettings`. See Documentations/SettingsWindow.md.
+        .macro(
+            name: "UIFoundationSettingsMacros",
+            dependencies: [
+                .product(name: "SwiftSyntax", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxBuilder", package: "swift-syntax"),
+                .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
+                .product(name: "SwiftDiagnostics", package: "swift-syntax"),
+            ],
             swiftSettings: swiftSettings,
         ),
 

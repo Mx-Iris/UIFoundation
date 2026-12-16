@@ -1,6 +1,6 @@
 # Draft - 用宏生成设置模型的持久化观察
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-16
 - **最后更新**: 2026-12-16
@@ -83,7 +83,7 @@ XCOrganizer 在这个方法上写了 15 行注释，专门警告另一个同样�
 
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
-| `Package.swift` | 修改 | 新增依赖 swift-syntax `"600.0.0" ..< "604.0.0"`；新增 `.macro(name: "UIFoundationSettingsMacros")`；`UIFoundationSettings` 依赖它，并依赖 `OSToolbox`；新增测试 target `UIFoundationSettingsMacrosTests` | 宏需要独立的编译单元；日志宏需要 `OSToolbox` | 1 |
+| `Package.swift` | 修改 | 新增依赖 swift-syntax `"600.0.0" ..< "604.0.0"`；新增 `.macro(name: "UIFoundationSettingsMacros")`；`UIFoundationSettings` 依赖它，并依赖 `OSToolbox`；第 3 步再加测试 target `UIFoundationSettingsMacrosTests` | 宏需要独立的编译单元；日志宏需要 `OSToolbox` | 1、3 |
 | `Package.resolved` | 修改 | 只更新 `originHash`（`shasum -a 256 Package.swift`），各个 pin 不动 | 改 manifest 后哈希不匹配，SwiftPM 会在不带 trait 的情况下重新解析，进而删掉 AppKitPlus 的 pin（见 CLAUDE.md） | 1 |
 | `Sources/UIFoundationSettingsMacros/UIFoundationSettingsMacrosPlugin.swift` · `UIFoundationSettingsMacrosPlugin` | 新增 | `CompilerPlugin` 入口 | 宏插件入口 | 1 |
 | `Sources/UIFoundationSettings/SettingsModelMacros.swift` | 新增 | `@SettingsModel`、`@PersistenceIgnored` 的宏声明 | 对外入口 | 1 |
@@ -258,11 +258,12 @@ extension SettingsModel {
 
 ## 落地步骤
 
-1. **搭骨架：宏 target、依赖与空声明** —— 改动地图第 1–4 行
+1. **搭骨架：宏 target、依赖与空声明**（已完成） —— 改动地图第 1–4 行
    - 依赖：无
    - 行为：`settingsMacroTargetBuildsWithTheSettingsTrait`；`packageResolvedKeepsEveryPinAfterTheManifestEdit`
    - 验收：`swift build --traits Settings` 退出码 0；`git diff Package.resolved` 只有 `originHash` 一行变化，AppKitPlus 的 pin 还在
-   - 证据：
+   - 证据：`queued-build swift build --traits Settings --scratch-path …/SwiftPM/UIFoundation-SettingsModelMacro` → 退出码 0，日志含 `UIFoundationSettingsMacros` 与 `Build complete!`。
+     `git diff Package.resolved` 只有 `originHash` 一行，新值 `21ecf214…` 等于 `shasum -a 256 Package.swift`；`appkitplus-release` 0.24.0、`swift-syntax` 603.0.2 的 pin 不变。
 
 2. **属性表与协议要求** —— 第 5、6、11 行
    - 依赖：步骤 1
@@ -325,3 +326,6 @@ C2. **检查点：全 trait 构建与整套设置测试** —— 依赖：步骤
 | 2026-12-16 | 可选工序：用了带验收、做小实验，没用独立方案对比 | 用户选择 |
 | 2026-12-16 | Accepted | 用户批准，与另外三份设置提案一起认可；实现顺序为宏 → 外部回读 → iCloud，搜索可并行 |
 | 2026-12-16 | 实现方式：每步交给 subagent，照提案跑验收 | 用户选择 |
+| 2026-12-16 | In Progress | 在 `feature/settings-model-macro` 上开始实现，基线为 `main` |
+| 2026-12-16 | 测试 target 推迟到第 3 步声明 | 没有源文件的测试 target 会让 manifest 报错；第 3 步有了展开测试再声明 |
+| 2026-12-16 | 实现者可以自己提交代码再跑测试 | 项目约定 `swift test` 放到 MacBook 上跑，`remote-build` 只接受已提交的改动；提案文件仍由主会话改 |
