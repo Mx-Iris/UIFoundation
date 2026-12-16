@@ -163,17 +163,17 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 设置文件被外部改动时自动回读</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-16</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-16</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>所属愿景</dt><dd>无</dd></div>
-    <div><dt>实现分支 / PR</dt><dd>待定</dd></div>
+    <div><dt>实现分支 / PR</dt><dd><code>feature/settings-external-change-reload</code>（叠在 <code>feature/settings-model-macro</code> 上）</dd></div>
     <div><dt>原文</dt><dd><code>draft-settings-external-change-reload.md</code></dd></div>
   </dl>
   <p><strong>关联提案</strong>：<a href="0005-observable-settings-model.md">0005 可观察的设置模型</a>、<a href="draft-settings-model-macro.md">draft 用宏生成设置模型的持久化观察</a>（本提案的逐分支合并依赖它的属性表）、<a href="draft-settings-icloud-sync.md">draft 设置分支经 iCloud 同步</a>（复用本提案的合并规则）</p>
-  <p><strong>配套文档</strong>：待定 —— 落地时登记实现说明 / 使用指南的链接</p>
+  <p><strong>配套文档</strong>：使用指南 <a href="../SettingsWindow.md"><code>SettingsWindow.md</code></a> 的「External changes」一节</p>
 </header>
 
 <nav class="toc" aria-label="目录">
@@ -250,37 +250,45 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><i class="swatch swatch-kept"></i>不变</li>
   </ul>
   <div class="figure">
-  <svg viewBox="0 0 1000 600" role="img" aria-label="External change data flow">
-    <rect class="box-kept" x="20" y="16" width="330" height="46" rx="6"/><text x="32" y="44">other process writes Settings.json</text>
+  <svg viewBox="0 0 1000 650" role="img" aria-label="External change data flow">
+    <rect class="box-kept" x="20" y="16" width="330" height="50" rx="6"/><text x="32" y="46">other process writes Settings.json</text>
     <rect class="box-added" x="20" y="96" width="330" height="50" rx="6"/><text x="32" y="117">FileSystemChangeMonitor</text><text class="caption" x="32" y="134">directory / file events, 100 ms quiet</text>
-    <rect class="box-added" x="20" y="180" width="330" height="46" rx="6"/><text x="32" y="208">AsyncStream yields ()</text>
-    <rect class="box-added" x="20" y="260" width="330" height="50" rx="6"/><text x="32" y="281">SettingsStore</text><text x="32" y="298">  .reloadAfterExternalChange()</text><text class="caption" x="280" y="281">@MainActor</text>
-    <path class="arrow" d="M 185 62 L 185 96"/>
-    <path class="arrow" d="M 185 146 L 185 180"/>
-    <path class="arrow" d="M 185 226 L 185 260"/>
+    <rect class="box-added" x="20" y="176" width="330" height="50" rx="6"/><text x="32" y="197">AsyncStream yields ()</text><text class="caption" x="32" y="214">stream made before the first load's read</text>
+    <rect class="box-added" x="20" y="256" width="330" height="50" rx="6"/><text x="32" y="277">SettingsStore</text><text x="32" y="294">  .reloadAfterExternalChange()</text><text class="caption" x="280" y="277">@MainActor</text>
+    <rect class="box-added" x="20" y="336" width="330" height="50" rx="6"/><text x="32" y="357">readBackAndMerge()</text><text class="caption" x="32" y="374">also the prologue of save()</text>
+    <path class="arrow" d="M 185 66 L 185 96"/>
+    <path class="arrow" d="M 185 146 L 185 176"/>
+    <path class="arrow" d="M 185 226 L 185 256"/>
+    <path class="arrow" d="M 185 306 L 185 336"/>
 
-    <rect class="box-added" x="410" y="16" width="570" height="46" rx="6"/><text x="422" y="36">storage.load()</text><text class="caption" x="422" y="52">missing file → ignore</text>
-    <rect class="box-added" x="410" y="76" width="570" height="46" rx="6"/><text x="422" y="96">data == lastPersistedData ?</text><text class="caption" x="422" y="112">yes → ignore (own write / unchanged)</text>
-    <rect class="box-added" x="410" y="136" width="570" height="46" rx="6"/><text x="422" y="156">JSONDecoder().decode(Value.self)</text><text class="caption" x="422" y="172">fails → suspend saving, log</text>
-    <rect class="box-added" x="410" y="196" width="570" height="40" rx="6"/><text x="422" y="221">merge(incoming)</text>
-    <path class="arrow" d="M 350 285 L 380 285 L 380 39 L 410 39"/>
-    <path class="arrow" d="M 380 99 L 410 99"/>
-    <path class="arrow" d="M 380 159 L 410 159"/>
-    <path class="arrow" d="M 380 216 L 410 216"/>
+    <rect class="box-added" x="470" y="16" width="510" height="70" rx="6"/><text x="482" y="36">storage.load() missing file</text>
+    <text class="caption" x="494" y="56">saving suspended → resume saving, scheduleAutoSave()</text>
+    <text class="caption" x="494" y="74">otherwise        → ignore (the next save recreates it)</text>
+    <rect class="box-added" x="470" y="100" width="510" height="46" rx="6"/><text x="482" y="120">data == lastPersistedData and not suspended</text><text class="caption" x="482" y="136">→ ignore (own write / unchanged)</text>
+    <rect class="box-added" x="470" y="160" width="510" height="40" rx="6"/><text x="482" y="185">decode fails → suspend saving, log</text>
 
-    <rect class="box-added" x="470" y="256" width="510" height="46" rx="6"/><text x="482" y="276">table empty → value = incoming</text><text class="caption" x="482" y="292">whole replacement</text>
-    <rect class="box-added" x="470" y="316" width="510" height="78" rx="6"/><text x="482" y="336">per branch:</text><text class="caption" x="494" y="356">locally dirty (encoded != baseline) → keep local</text><text class="caption" x="494" y="374">else if incoming differs → copyValue(incoming → value)</text>
-    <rect class="box-added" x="470" y="408" width="510" height="46" rx="6"/><text x="482" y="428">re-arm observation</text><text class="caption" x="482" y="444">merge writes schedule nothing</text>
-    <rect class="box-added" x="470" y="468" width="510" height="40" rx="6"/><text x="482" y="493">update lastPersistedData / persistedBaseline</text>
-    <rect class="box-added" x="470" y="522" width="510" height="46" rx="6"/><text x="482" y="542">any branch kept local ?</text><text class="caption" x="482" y="558">→ scheduleAutoSave()</text>
-    <path class="arrow" d="M 440 236 L 440 545 L 470 545"/>
-    <path class="arrow" d="M 440 279 L 470 279"/>
-    <path class="arrow" d="M 440 355 L 470 355"/>
-    <path class="arrow" d="M 440 431 L 470 431"/>
-    <path class="arrow" d="M 440 488 L 470 488"/>
+    <rect class="group" x="470" y="214" width="510" height="342" rx="8"/><text class="group-label" x="482" y="234">merge(incoming)</text>
+    <rect class="box-added" x="485" y="244" width="480" height="44" rx="5"/><text x="495" y="262">table empty → value = incoming</text><text class="caption" x="495" y="279">whole replacement</text>
+    <rect class="box-added" x="485" y="296" width="480" height="62" rx="5"/><text x="495" y="314">per branch:</text>
+    <text class="caption" x="507" y="332">changed here (encoded != baseline) and != incoming → keep local</text>
+    <text class="caption" x="507" y="349">otherwise, incoming differs → copyValue(incoming → value)</text>
+    <rect class="box-added" x="485" y="366" width="480" height="40" rx="5"/><text x="495" y="382">re-arm observation</text><text class="caption" x="495" y="398">merge writes schedule nothing</text>
+    <rect class="box-added" x="485" y="414" width="480" height="40" rx="5"/><text x="495" y="430">record lastPersistedData /</text><text class="caption" x="495" y="446">persistedBaseline / persistedValueEncoding</text>
+    <rect class="box-added" x="485" y="462" width="480" height="40" rx="5"/><text x="495" y="478">whole value changed here since last persist</text><text class="caption" x="495" y="494">and != incoming ?</text>
+    <rect class="box-added" x="485" y="512" width="230" height="34" rx="5"/><text x="495" y="534">yes → scheduleAutoSave()</text>
+    <rect class="box-added" x="735" y="512" width="230" height="34" rx="5"/><text class="caption" x="745" y="533">no → cancel the pending auto-save</text>
+    <path class="arrow" d="M 600 502 L 600 512"/>
+    <path class="arrow" d="M 850 502 L 850 512"/>
+
+    <path class="arrow" d="M 350 361 L 410 361 L 410 51 L 470 51"/>
+    <path class="arrow" d="M 410 123 L 470 123"/>
+    <path class="arrow" d="M 410 180 L 470 180"/>
+    <path class="arrow" d="M 410 240 L 470 240"/>
+
+    <rect class="box-added" x="20" y="580" width="960" height="50" rx="6"/><text x="32" y="601">async save() in flight while a merge changes memory</text><text class="caption" x="32" y="618">→ scheduleAutoSave() after the write</text>
   </svg>
   </div>
-  <p class="figure-caption">回读按顺序走四步：读存储、比对字节、解码、合并；任一步命中「忽略」或「失败」就停在那里。合并按模型有没有属性表分两路，之后重新挂观察、更新基准，有本机未写盘的分支才安排自动保存。</p>
+  <p class="figure-caption">回读由事件或 <code>save()</code> 的写前读取进入 <code>readBackAndMerge()</code>，依次判断：文件不存在（保存暂停时恢复保存并排一次保存，否则忽略）、字节与上次相同且未暂停（忽略）、解码失败（暂停保存）、否则合并。合并分「没有属性表时整体替换」和「逐分支」两路，之后重新挂观察、记下基准，最后看整个模型决定排保存还是取消挂起的保存。底部一条：异步写入期间有合并改动内存，写完再排一次保存。</p>
 </section>
 
 <section id="interface">
@@ -296,14 +304,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <tbody>
       <tr><td><code>Sources/UIFoundationSettings/SettingsStorage.swift</code> · <code>SettingsStorage</code></td><td><span class="tag tag-changed">修改</span></td><td>新增要求 <code>makeExternalChangeStream()</code>，默认实现返回立刻结束的流</td><td>存储报告外部改动的入口</td><td class="numeric">1</td></tr>
       <tr><td><code>Sources/UIFoundationSettings/SettingsStorage.swift</code> · <code>FileSystemSettingsStorage</code></td><td><span class="tag tag-changed">修改</span></td><td>实现 <code>makeExternalChangeStream()</code>，创建监听器</td><td>文件存储能报告外部改动</td><td class="numeric">2</td></tr>
-      <tr><td><code>Sources/UIFoundationSettings/FileSystemChangeMonitor.swift</code> · <code>FileSystemChangeMonitor</code></td><td><span class="tag tag-added">新增</span></td><td>internal：目录与文件描述符两个事件源、重新挂载、100 ms 合并、取消；状态放在一个 <code>Mutex&lt;State&gt;</code> 里</td><td>小实验得出的监听组合</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/UIFoundationSettings/FileSystemChangeMonitor.swift</code> · <code>FileSystemChangeMonitor</code></td><td><span class="tag tag-added">新增</span></td><td>internal（<code>UIFoundationSettings</code> 已由宏提案接上 <code>OSToolbox</code>，<code>Package.swift</code> 不用再改）：目录与文件描述符两个事件源、重新挂载、100 ms 合并、取消；状态放在一个 <code>Mutex&lt;State&gt;</code> 里</td><td>小实验得出的监听组合</td><td class="numeric">2</td></tr>
       <tr><td><code>Sources/UIFoundationSettings/SettingsStore.swift</code> · <code>SettingsStore</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>lastPersistedData</code>、<code>persistedBaseline</code>；读入、写出时更新；首次 <code>load()</code> 后开始听流；<code>reloadAfterExternalChange()</code>；<code>merge(_:)</code>；<code>save()</code> 写前先读</td><td>回读、合并、写前比对</td><td class="numeric">3、4、5</td></tr>
-      <tr><td><code>Package.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>UIFoundationSettings</code> 依赖 <code>OSToolbox</code>（宏提案已加的话这一行跳过）</td><td><code>Mutex</code> 与日志宏</td><td class="numeric">2</td></tr>
       <tr><td><code>Tests/UIFoundationTests/Settings/SettingsStoreExternalChangeTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>用可控的替身存储测回读与合并的各条规则</td><td>store 的契约</td><td class="numeric">3、4、5</td></tr>
       <tr><td><code>Tests/UIFoundationTests/Settings/FileSystemChangeMonitorTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>真文件：原子写、普通写、删除重建、连续写合并、另一个进程（<code>Process</code> 跑 <code>/bin/sh</code>）写入</td><td>监听器的契约</td><td class="numeric">2</td></tr>
       <tr><td><code>Documentations/SettingsWindow.md</code></td><td><span class="tag tag-changed">修改</span></td><td>§6 表格加「External changes」一行；§8 补合并粒度与「没有属性表时整体采纳」；<code>init(fileURL:)</code> 与 App Group 的说明</td><td>使用指南与行为同批改</td><td class="numeric">6</td></tr>
       <tr><td><code>AgentPlugins/uifoundation/skills/uifoundation-settings-layer/SKILL.md</code></td><td><span class="tag tag-changed">修改</span></td><td>讲保存行为的段落（第 32–41 行附近）补一句：文件被外部改动会按分支合并；自定义存储可实现新要求</td><td>skill 描述的行为变了</td><td class="numeric">6</td></tr>
-      <tr><td><code>AgentPlugins/uifoundation/.claude-plugin/plugin.json</code>、<code>.codex-plugin/plugin.json</code></td><td><span class="tag tag-changed">修改</span></td><td><code>version</code> 加一个小版本</td><td>插件只在版本号变化时更新</td><td class="numeric">6</td></tr>
+      <tr><td><code>AgentPlugins/uifoundation/.claude-plugin/plugin.json</code>、<code>.codex-plugin/plugin.json</code></td><td><span class="tag tag-changed">修改</span></td><td><code>version</code> 1.7.0 → 1.8.0</td><td>插件只在版本号变化时更新</td><td class="numeric">6</td></tr>
+      <tr><td><code>Sources/UIFoundationSettings/SettingsStorage.swift</code> 的文档注释、<code>AGENTS.md</code> 的 Settings 一行</td><td><span class="tag tag-changed">修改</span></td><td>目录在开始监听时就会创建、文件可经 App Group 共享；没有属性表时外部改动整体替换、丢掉未写盘的改动</td><td>注释与项目索引要和行为一致</td><td class="numeric">6</td></tr>
     </tbody>
   </table>
   </div>
@@ -320,24 +328,26 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       </ul>
       <p>一次原子写会触发两三个事件，所以监听器在事件停止 100 ms 之后才产出一个元素。目录不存在时先创建它（保存时本来也会创建）。流结束（store 释放）时取消两个事件源、关闭描述符。</p>
     </li>
-    <li><strong>store 什么时候开始听</strong>：第一次 <code>load()</code> 返回之后（不论结果是什么），store 开始迭代这个流，只启动一次。还没 <code>load()</code> 的 store 不听：没读过磁盘，就没有基准可以比较。</li>
-    <li><strong>基准</strong>：store 记住最近一次成功读入或写出的完整字节（<code>lastPersistedData</code>），以及当时每个分支的编码（<code>persistedBaseline</code>，按属性表逐项用带 <code>.sortedKeys</code> 的 JSON 编码）。读入、写出、合并之后都更新它们。某个分支「本机改过、还没写盘」，就是指它当前的编码和基准里的不一样。</li>
+    <li><strong>store 什么时候开始听</strong>：第一次 <code>load()</code> 读存储<strong>之前</strong>建流（只建一次），读完、记下结果之后才开始迭代；读与建监听之间的外部写入因此被缓冲下来，<code>load()</code> 返回后照常回读。还没 <code>load()</code> 的 store 不听，<code>load()</code> 返回之前也不回读：没读过磁盘，就没有基准可以比较。</li>
+    <li><strong>基准</strong>：store 记住最近一次读入或写出的完整字节（<code>lastPersistedData</code>），以及当时每个分支的编码（<code>persistedBaseline</code>，按属性表逐项用带 <code>.sortedKeys</code> 的 JSON 编码）。读入、写出、合并之后都更新它们。第一次 <code>load()</code> 没读到数据或读失败时，分支基准取当时的值（默认值），否则之后每个分支都会被当成本机改过；之后的 <code>load()</code> 读不出东西时保留原基准，免得把还没写盘的本机改动记成已写盘；读不懂的字节也记进 <code>lastPersistedData</code>，分支基准不动。写盘时，分支基准在写之前取好，挂起期间的新改动不会被误记为已写盘。某个分支「本机改过、还没写盘」，就是指它当前的编码和基准里的不一样。</li>
     <li><strong>收到外部改动时</strong>（<code>reloadAfterExternalChange()</code>）：
       <ol>
-        <li>同步读一次存储。文件不存在：忽略，内存值保留，下次保存会重建文件。其他读取错误：记日志，忽略。</li>
-        <li>读到的字节和 <code>lastPersistedData</code> 一样：是本进程自己的写入，或者内容没变，忽略。</li>
+        <li>同步读一次存储。文件不存在：保存没有暂停时忽略，内存值保留，下次保存会重建文件；保存正因读不懂的数据而暂停时，已经没有要保护的数据，恢复保存并排一次自动保存。其他读取错误：记日志，忽略。</li>
+        <li>读到的字节和 <code>lastPersistedData</code> 一样：是本进程自己的写入，或者内容没变，忽略——保存暂停时除外：这时只要能解码就照常合并并恢复保存，自己的写入盖掉了读不懂的内容时也能恢复。</li>
         <li>解码失败：照读失败处理，暂停保存并记日志，保护读不懂的数据，内存值不变。之后一次成功的回读或载入会恢复保存，和现在 <code>load()</code> 的规则一样。</li>
-        <li>解码成功：按第 6 条合并，再更新基准。合并后还有本机未写盘的分支，就安排一次自动保存，把合并后的整体写回去，让磁盘也收敛到合并结果。没有的话不写盘，避免两个进程互相回写。</li>
+        <li>解码成功：按第 6 条合并，再更新基准。合并后内存里还有磁盘上没有的本机改动，就安排一次自动保存，把合并后的整体写回去，让磁盘也收敛到合并结果；判定看整个模型而不只看属性表（见第 6 条）。没有的话取消挂起的自动保存、不写盘，避免两个进程互相回写。</li>
       </ol>
     </li>
     <li><strong>合并规则</strong>（用户定为逐分支合并）：
       <ul>
-        <li><strong>模型有属性表</strong>（用了 <code>@SettingsModel</code>，或手写了表）：逐个分支比较。本机改过、还没写盘的分支保留本机值；其余分支，外部值和本机值不同就用 key path 写进当前对象。当前对象不换，只有真正变了的分支会通知观察者，界面里持有这个对象的地方照常工作。</li>
-        <li><strong>模型没有属性表</strong>：分不出分支，只能整体采纳外部值，替换 <code>value</code>，和 <code>load()</code> 一样。本机还没写盘的改动（最多一个自动保存间隔，默认 1 秒）会丢。使用指南写明这一点，并建议用宏。</li>
+        <li><strong>模型有属性表</strong>（用了 <code>@SettingsModel</code>，或手写了表）：逐个分支比较。本机改过、还没写盘的分支保留本机值——除非本机值恰好和外部值相同，那就当作已写盘，基准改为外部值，不再写盘；其余分支，外部值和本机值不同就用 key path 写进当前对象。当前对象不换，只有真正变了的分支会通知观察者，界面里持有这个对象的地方照常工作。</li>
+        <li><strong>模型没有属性表</strong>：分不出分支，只能整体采纳外部值，替换 <code>value</code>，和 <code>load()</code> 一样，并取消已经排好的自动保存。本机还没写盘的改动（最多一个自动保存间隔，默认 1 秒）会丢。使用指南写明这一点，并建议用宏。</li>
         <li>合并时写进去的值不能触发保存：写完立刻重新挂观察、换代，让写入引起的回调失效。需要保存时由第 5.4 步明确安排。</li>
+        <li><strong>要不要写盘看整个模型</strong>：合并后，本机值自上次读写以来确实改过（整个模型的编码和记下的 <code>persistedValueEncoding</code> 不同），并且和外部值不同，才排保存；否则取消挂起的保存。只看属性表会漏掉表外属性（手写表没列全，或标了 <code>@PersistenceIgnored</code> 仍参与编码）的改动；只看「和外部值不同」又会让两个进程为一个表外属性的不同值来回互写。任一边编码失败按「要写」处理。</li>
       </ul>
     </li>
-    <li><strong>保存前先读一次。</strong> 存储能报告外部改动时（流还没结束），<code>save()</code> 的两个重载在写之前先同步读一次存储。读到的内容和 <code>lastPersistedData</code> 不一样，就先按第 5、6 条合并，再编码写出。这样即使外部写入发生在本进程处理事件之前，也不会被覆盖。读和写之间仍有几毫秒的空档，本提案接受这个空档（见非目标）。不报告外部改动的存储不做这一步，行为和成本都不变。</li>
+    <li><strong>写入挂起期间的合并要写回。</strong> 异步 <code>save()</code> 等待存储写入时可能离开主线程，这期间的回读可能把外部改动并进内存；写入完成后仍按等待前的快照记录基准（与磁盘一致），但只要期间有合并改动过内存，就再排一次自动保存，把合并结果写回去。同步 <code>save()</code> 中间没有挂起点，不受影响。</li>
+    <li><strong>保存前先读一次。</strong> 存储能报告外部改动时（流还没结束），<code>save()</code> 的两个重载在写之前先同步读一次存储。读到的内容和 <code>lastPersistedData</code> 不一样，就先按第 5、6 条合并，再编码写出；读到读不懂的内容，照读失败处理：暂停保存，<code>save()</code> 抛 <code>SaveError.storedDataNotLoaded</code>，什么都不写；文件不存在或别的读取错误，照常写。这样即使外部写入发生在本进程处理事件之前，也不会被覆盖。读和写之间仍有几毫秒的空档，本提案接受这个空档（见非目标）。不报告外部改动的存储不做这一步，行为和成本都不变。</li>
   </ol>
   <h3>非目标</h3>
   <ul>
@@ -380,8 +390,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <details open>
     <summary>监听器（<code>FileSystemChangeMonitor.swift</code>，internal）</summary>
     <div class="details-body">
-<pre><code><span class="token-keyword">final class</span> <span class="token-type">FileSystemChangeMonitor</span>: <span class="token-type">Sendable</span> {
-    <span class="token-keyword">static let</span> quietPeriod: <span class="token-type">Duration</span> = .milliseconds(<span class="token-number">100</span>)
+<pre><code><span class="token-macro">@Loggable</span>(subsystem: <span class="token-string">"UIFoundationSettings"</span>, category: <span class="token-string">"FileSystemChangeMonitor"</span>)
+<span class="token-keyword">final class</span> <span class="token-type">FileSystemChangeMonitor</span>: <span class="token-type">Sendable</span> {
+    <span class="token-keyword">static let</span> quietPeriod: <span class="token-type">DispatchTimeInterval</span> = .milliseconds(<span class="token-number">100</span>)
 
     <span class="token-keyword">init</span>(fileURL: <span class="token-type">URL</span>, onChange: <span class="token-macro">@escaping @Sendable</span> () -&gt; <span class="token-type">Void</span>)
     <span class="token-keyword">func</span> cancel()
@@ -420,15 +431,21 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <summary>store 的新增部分（<code>SettingsStore.swift</code>，均为 internal / private）</summary>
     <div class="details-body">
 <pre><code><span class="token-macro">@ObservationIgnored</span> <span class="token-keyword">private var</span> lastPersistedData: <span class="token-type">Data</span>?
-<span class="token-macro">@ObservationIgnored</span> <span class="token-keyword">private var</span> persistedBaseline: [<span class="token-type">String</span>: <span class="token-type">Data</span>] = [:]
+<span class="token-macro">@ObservationIgnored</span> <span class="token-keyword">private(set) var</span> persistedBaseline: [<span class="token-type">String</span>: <span class="token-type">Data</span>] = [:]   <span class="token-comment">// per-branch encodings</span>
+<span class="token-macro">@ObservationIgnored</span> <span class="token-keyword">private(set) var</span> persistedValueEncoding: <span class="token-type">Data</span>?             <span class="token-comment">// whole-model encoding, .sortedKeys</span>
 <span class="token-macro">@ObservationIgnored</span> <span class="token-keyword">private var</span> externalChangeTask: <span class="token-type">Task</span>&lt;<span class="token-type">Void</span>, <span class="token-type">Never</span>&gt;?
-<span class="token-macro">@ObservationIgnored</span> <span class="token-keyword">private var</span> storageReportsExternalChanges = <span class="token-keyword">false</span>
+<span class="token-macro">@ObservationIgnored</span> <span class="token-keyword">private var</span> hasMadeExternalChangeStream = <span class="token-keyword">false</span>
+<span class="token-macro">@ObservationIgnored</span> <span class="token-keyword">private(set) var</span> storageReportsExternalChanges = <span class="token-keyword">false</span>
+<span class="token-macro">@ObservationIgnored</span> <span class="token-keyword">private var</span> memoryChangingMergeCount = <span class="token-number">0</span>                    <span class="token-comment">// compared across an async write</span>
 
-<span class="token-keyword">private func</span> startListeningForExternalChangesIfNeeded()   <span class="token-comment">// called at the end of both load() overloads</span>
-<span class="token-keyword">func</span> reloadAfterExternalChange()                           <span class="token-comment">// @MainActor; internal for tests</span>
-<span class="token-keyword">private func</span> merge(_ incoming: <span class="token-type">Value</span>)
-<span class="token-keyword">private func</span> recordPersisted(_ data: <span class="token-type">Data</span>)                 <span class="token-comment">// sets lastPersistedData and persistedBaseline</span>
-<span class="token-keyword">private func</span> readStorageBeforeSaving()                     <span class="token-comment">// save() prologue when storageReportsExternalChanges</span></code></pre>
+<span class="token-keyword">private func</span> makeExternalChangeStreamOnFirstLoad() -&gt; <span class="token-type">AsyncStream</span>&lt;<span class="token-type">Void</span>&gt;?   <span class="token-comment">// before the first read</span>
+<span class="token-keyword">private func</span> startListening(to stream: <span class="token-type">AsyncStream</span>&lt;<span class="token-type">Void</span>&gt;?)               <span class="token-comment">// after the first load records its outcome</span>
+<span class="token-keyword">func</span> reloadAfterExternalChange()                                         <span class="token-comment">// @MainActor; internal for tests</span>
+<span class="token-keyword">private func</span> readBackAndMerge() -&gt; <span class="token-type">ReadBackOutcome</span>                       <span class="token-comment">// shared by reload and read-before-save</span>
+<span class="token-keyword">private enum</span> <span class="token-type">ReadBackOutcome</span> { <span class="token-keyword">case</span> unchanged, undecodable, storageEmptiedWhileSuspended, merged(leavesUnwrittenChange: <span class="token-type">Bool</span>) }
+<span class="token-keyword">private func</span> merge(_ incoming: <span class="token-type">Value</span>) -&gt; <span class="token-type">MergeResult</span>                     <span class="token-comment">// MergeResult { baseline: Encodings; leavesUnwrittenChange: Bool }</span>
+<span class="token-keyword">private struct</span> <span class="token-type">Encodings</span> { <span class="token-keyword">var</span> branches: [<span class="token-type">String</span>: <span class="token-type">Data</span>]; <span class="token-keyword">var</span> value: <span class="token-type">Data</span>? }
+<span class="token-keyword">private func</span> recordPersisted(_ data: <span class="token-type">Data</span>?, encodings: <span class="token-type">Encodings</span>)        <span class="token-comment">// lastPersistedData, persistedBaseline, persistedValueEncoding</span></code></pre>
       <ul>
         <li><code>storageReportsExternalChanges</code>：流在开始迭代后结束（默认实现），就设回 <code>false</code>，于是 <code>save()</code> 不会再做写前读取。</li>
         <li><code>externalChangeTask</code> 用 <code>[weak self]</code> 迭代流；store 释放时任务结束，流的 <code>onTermination</code> 取消监听。</li>
@@ -484,59 +501,59 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="steps">
   <h2>落地步骤</h2>
   <details open>
-    <summary>6 步 + 2 个检查点</summary>
+    <summary>6 步 + 2 个检查点，全部已完成</summary>
     <div class="details-body">
-      <h4>1. 协议新要求与默认实现 —— 改动地图第 1 行</h4>
+      <h4>1. 协议新要求与默认实现（已完成） —— 改动地图第 1 行</h4>
       <ul>
         <li>依赖：无</li>
         <li>行为：<code>defaultExternalChangeStreamFinishesImmediately</code>；<code>existingStoragesStillConform</code></li>
         <li>验收：<code>swift build --traits Settings</code> 退出码 0；<code>swift test --traits Settings --filter SettingsStoreTests</code> 退出码 0（只有单元测试）</li>
-        <li>证据：</li>
+        <li>证据：先写测试时本机 <code>--build-tests</code> 退出码 1（<code>has no member 'makeExternalChangeStream'</code>）；本机 <code>swift build --traits Settings</code> 退出码 0。<code>remote-build --host macbook -- queued-build swift test --traits Settings --filter "SettingsStoreTests|SettingsStoreExternalChangeTests" …</code> → 退出码 0，<code>✔ Test run with 27 tests in 3 suites passed</code>。</li>
       </ul>
-      <h4>2. 文件监听器 —— 第 2、3、5、7 行</h4>
+      <h4>2. 文件监听器（已完成） —— 第 2、3、5、7 行</h4>
       <ul>
         <li>依赖：步骤 1</li>
-        <li>行为：<code>atomicReplacementIsReported</code>；<code>inPlaceWriteIsReported</code>；<code>deletionThenRecreationIsReported</code>；<code>burstOfWritesYieldsOnce</code>；<code>writeFromAnotherProcessIsReported</code>；<code>cancellingStopsReportingAndClosesDescriptors</code></li>
+        <li>行为：<code>atomicReplacementIsReported</code>；<code>inPlaceWriteIsReported</code>；<code>deletionThenRecreationIsReported</code>；<code>burstOfWritesYieldsOnce</code>；<code>writeFromAnotherProcessIsReported</code>；<code>cancellingStopsReportingAndClosesDescriptors</code>；<code>inPlaceWriteAfterAtomicReplacementIsReported</code>；<code>missingDirectoryIsCreatedAndWatched</code>；<code>endingTheStreamClosesDescriptors</code></li>
         <li>验收：<code>swift test --traits Settings --filter FileSystemChangeMonitorTests</code> 退出码 0。其中「另一个进程」用 <code>Process</code> 跑 <code>/bin/sh -c 'printf … &gt; tmp &amp;&amp; mv tmp Settings.json'</code>，是真正的跨进程写入</li>
-        <li>证据：</li>
+        <li>证据：先写测试时本机 <code>--build-tests</code> 退出码 1（<code>cannot find 'FileSystemChangeMonitor' in scope</code>）；反例（安静期改为 0 ms）让 <code>burstOfWritesYieldsOnce</code> 失败，随后 revert。<code>remote-build --host macbook -- queued-build swift test --traits Settings --filter "FileSystemChangeMonitorTests|SettingsStoreTests|SettingsStoreExternalChangeTests" …</code> 连跑 5 次均退出码 0，<code>✔ Test run with 36 tests in 4 suites passed</code>。</li>
       </ul>
-      <h4>3. store 回读：基准、自写过滤、整体采纳 —— 第 4、6 行</h4>
+      <h4>3. store 回读：基准、自写过滤、整体采纳（已完成） —— 第 4、6 行</h4>
       <ul>
         <li>依赖：步骤 1</li>
-        <li>行为：<code>listeningStartsAfterTheFirstLoad</code>；<code>ownWriteIsIgnored</code>；<code>unchangedContentIsIgnored</code>；<code>missingFileIsIgnored</code>；<code>undecodableChangeSuspendsSaving</code>；<code>laterGoodChangeResumesSaving</code>；<code>modelWithoutTableAdoptsTheWholeValue</code>；<code>adoptingDoesNotWriteBack</code></li>
+        <li>行为：<code>listeningStartsAfterTheFirstLoad</code>；<code>ownWriteIsIgnored</code>；<code>unchangedContentIsIgnored</code>；<code>missingFileIsIgnored</code>；<code>undecodableChangeSuspendsSaving</code>；<code>laterGoodChangeResumesSaving</code>；<code>modelWithoutTableAdoptsTheWholeValue</code>；<code>adoptingDoesNotWriteBack</code>；<code>releasingTheStoreEndsTheStream</code>；<code>baselineRecordsEachBranch</code>；<code>deletedFileWhileSuspendedResumesSaving</code>；<code>writeDuringTheFirstLoadIsReadBack</code>；<code>ownWriteOverUndecodableBytesResumesSaving</code>；<code>laterFailedLoadKeepsUnsavedEdits</code>；<code>otherReadErrorsAreIgnoredAndSaveStillWrites</code>（后五条来自自审）</li>
         <li>验收：<code>swift test --traits Settings --filter SettingsStoreExternalChangeTests</code> 退出码 0（只有单元测试）</li>
-        <li>证据：</li>
+        <li>证据：先写测试时本机 <code>--build-tests</code> 退出码 1（<code>has no member 'reloadAfterExternalChange'</code>、<code>'persistedBaseline'</code>）。MacBook 上 <code>--filter "SettingsStoreExternalChangeTests|SettingsStoreTests|FileSystemChangeMonitorTests"</code> 连跑 3 次退出码 0（<code>46 tests in 4 suites</code>）；连同其余用到 store 的套件复跑一次 <code>62 tests in 7 suites passed</code>。</li>
       </ul>
-      <h4>4. 逐分支合并 —— 第 4、6 行</h4>
+      <h4>4. 逐分支合并（已完成） —— 第 4、6 行</h4>
       <ul>
         <li>依赖：步骤 3；宏提案的步骤 2（属性表）</li>
-        <li>行为：<code>cleanBranchTakesTheIncomingValue</code>；<code>dirtyBranchKeepsTheLocalValue</code>；<code>keptLocalBranchSchedulesASave</code>；<code>mergeKeepsTheSameModelInstance</code>；<code>mergeNotifiesOnlyChangedBranches</code>；<code>branchThatFailsToEncodeCountsAsDirty</code></li>
+        <li>行为：<code>cleanBranchTakesTheIncomingValue</code>；<code>dirtyBranchKeepsTheLocalValue</code>；<code>keptLocalBranchSchedulesASave</code>；<code>mergeKeepsTheSameModelInstance</code>；<code>mergeNotifiesOnlyChangedBranches</code>；<code>branchThatFailsToEncodeCountsAsDirty</code>；<code>branchChangedTheSameWayIsNotSavedAgain</code>；<code>editOutsideTheTableSurvivesAMerge</code>；<code>unchangedValueOutsideTheTableIsNotWrittenBack</code>（后两条来自自审）</li>
         <li>验收：同上过滤器，退出码 0（只有单元测试）</li>
-        <li>证据：</li>
+        <li>证据：只有测试时在 MacBook 上退出码 1（<code>53 tests in 4 suites failed … with 11 issues</code>）；反例（合并后不重新挂观察）让两条「不写盘」的测试失败，随后 revert。实现后 <code>--filter "SettingsStoreExternalChangeTests|SettingsStoreTests|FileSystemChangeMonitorTests"</code> 连跑 5 次退出码 0，<code>✔ Test run with 53 tests in 4 suites passed</code>。</li>
       </ul>
-      <h4>5. 写前读取 —— 第 4、6 行</h4>
+      <h4>5. 写前读取（已完成） —— 第 4、6 行</h4>
       <ul>
         <li>依赖：步骤 4</li>
-        <li>行为：<code>saveMergesAnExternalWriteItHasNotSeenYet</code>；<code>synchronousSaveAlsoReadsFirst</code>；<code>storageWithoutChangeReportingSkipsTheRead</code></li>
+        <li>行为：<code>saveMergesAnExternalWriteItHasNotSeenYet</code>；<code>synchronousSaveAlsoReadsFirst</code>；<code>storageWithoutChangeReportingSkipsTheRead</code>；<code>saveOverUndecodableExternalWriteSuspendsSaving</code>；<code>mergeDuringAsynchronousWriteIsWrittenBack</code>；<code>streamThatEndsStopsTheReadBeforeSaving</code>（来自自审）</li>
         <li>验收：同上过滤器，退出码 0（只有单元测试）</li>
-        <li>证据：</li>
+        <li>证据：只有测试时在 MacBook 上退出码 1（<code>57 tests in 4 suites failed … with 12 issues</code>，只有 4 个新测试失败）。实现后同一过滤器连跑 3 次退出码 0（<code>57 tests in 4 suites passed</code>）；连同其余用到 store 的套件 <code>73 tests in 7 suites passed</code>。</li>
       </ul>
-      <h4>C1. 检查点：两个进程改同一份设置文件 —— 依赖：步骤 2–5</h4>
+      <h4>C1. 检查点：两个进程改同一份设置文件（已完成） —— 依赖：步骤 2–5</h4>
       <ul>
         <li>验收：一个测试里用真文件建 store，<code>load()</code> 后在本进程改分支 A（不等自动保存），同时用 <code>Process</code> 从另一个进程原子写入「分支 B 改了」的文件，等待回读 → 内存里 A 是本机值、B 是外部值；之后磁盘文件同时含 A 和 B 的新值</li>
-        <li>证据：</li>
+        <li>证据：测试 <code>SettingsStoreTwoProcessTests.externalProcessAndLocalEditMergeIntoOneFile</code>（真文件，<code>/bin/sh</code> 从另一个进程原子写入）。反例（<code>merge(_:)</code> 恒整体采纳）让第 144、153 行的断言失败，随后 revert。MacBook 上连跑 4 次退出码 0：内存里 A 是本机值、B 是外部值，随后磁盘文件同时含两者。</li>
       </ul>
-      <h4>6. 使用指南与插件 skill —— 第 8–10 行</h4>
+      <h4>6. 使用指南与插件 skill（已完成） —— 第 8–10 行</h4>
       <ul>
         <li>依赖：C1</li>
-        <li>行为：<code>guideDocumentsExternalChanges</code></li>
+        <li>行为：<code>guideDocumentsExternalChanges</code>（文档层面的事实，由下面的验收证明，没有同名测试）</li>
         <li>验收：<code>rg -n "External changes" Documentations/SettingsWindow.md</code> 有结果；两个 <code>plugin.json</code> 版本号一致且已增加</li>
-        <li>证据：</li>
+        <li>证据：<code>rg -n "External changes" Documentations/SettingsWindow.md</code> 7 行命中（目录、§6 表格三行、新小节、§8 两行）；两个 <code>plugin.json</code> 都是 1.8.0；改了文档注释后本机 <code>swift build --traits Settings</code> 退出码 0。</li>
       </ul>
-      <h4>C2. 检查点：全 trait 构建与整套设置测试 —— 依赖：步骤 1–6</h4>
+      <h4>C2. 检查点：全 trait 构建与整套设置测试（已完成） —— 依赖：步骤 1–6</h4>
       <ul>
         <li>验收：全 trait <code>swift build</code> 退出码 0；<code>swift test --traits Settings --filter Settings</code> 退出码 0 并有汇总行（测试按项目约定放到 MacBook 上跑）</li>
-        <li>证据：</li>
+        <li>证据：自审三轮的修复之后重跑：本机全 trait <code>swift build</code> 退出码 0；MacBook 上 <code>--filter "Settings|FileSystemChangeMonitorTests"</code> 退出码 0，<code>✔ Test run with 145 tests in 18 suites passed</code>，宏测试 <code>✔ Test run with 13 tests in 1 suite passed</code>。</li>
       </ul>
     </div>
   </details>
@@ -544,7 +561,24 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <p>最终验证（自审第 3 轮的修复之后，2026-12-16）：本机全 trait <code>swift build</code> 退出码 0；MacBook（macOS 27.2，Xcode 27.2）上 <code>swift test --traits Settings --filter "Settings|FileSystemChangeMonitorTests"</code> 退出码 0。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>测试 target</th><th>套件</th><th>测试数</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td><code>UIFoundationTests</code></td><td>18 个，含新增的 <code>SettingsStoreExternalChangeTests</code>、<code>SettingsStoreTwoProcessTests</code>、<code>FileSystemChangeMonitorTests</code></td><td class="numeric">145</td><td>全部通过</td></tr>
+      <tr><td><code>UIFoundationSettingsMacrosTests</code></td><td><code>SettingsModelMacroTests</code></td><td class="numeric">13</td><td>全部通过</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>监听器与两进程测试用真实文件和 <code>/bin/sh</code> 子进程，连跑多次未见不稳定。</p>
+  <div class="callout callout-note">
+    <p class="callout-title">没做的验证</p>
+    <ul>
+      <li>没有在 iOS 上实测挂起恢复后的事件送达；</li>
+      <li>没有在真实的 App Group 容器里实测。</li>
+    </ul>
+  </div>
 </section>
 
 <section id="follow-ups">
@@ -558,7 +592,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>8 条，最近一条：可选工序：用了带验收、做小实验，没用独立方案对比</summary>
+    <summary>29 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -572,6 +606,27 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-16</td><td>没有属性表时整体采纳外部值</td><td>分不出分支；最近一次写盘之后的改动会丢，指南写明并建议用宏</td></tr>
           <tr><td class="numeric">2026-12-16</td><td>保存前先读一次，只对能报告改动的存储做</td><td>堵住「外部写入早于事件处理」的覆盖；别的存储不付这个成本</td></tr>
           <tr><td class="numeric">2026-12-16</td><td>可选工序：用了带验收、做小实验，没用独立方案对比</td><td>用户选择</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>Accepted</td><td>用户批准，与另外三份设置提案一起认可；实现顺序为宏 → 外部回读 → iCloud，搜索可并行</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>叠在 <code>feature/settings-model-macro</code> 上实现</td><td>第 4 步要用宏提案的属性表；宏分支已在本地合进 <code>main</code>，还没推送</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>In Progress；实现方式：每步交给 subagent，照提案跑验收</td><td>用户为这一组设置提案选的实现方式</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>改动地图删去 <code>Package.swift</code> 一行</td><td>宏提案已让 <code>UIFoundationSettings</code> 依赖 <code>OSToolbox</code>，日志器也已有 <code>SettingsStoreLogging</code></td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>安静期用 <code>DispatchTimeInterval</code>，不用 <code>Duration</code></td><td><code>Duration</code> 要 iOS 16，而 <code>FileSystemSettingsStorage</code> 没有可用性标注（包的 iOS 下限是 13）；监听器本来就跑在 <code>DispatchQueue</code> 上</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td><code>@Loggable</code> 直接贴在监听器类上</td><td>它没有可用性标注，不会和宏生成成员的 macOS 11 标注冲突，不需要 <code>SettingsStoreLogging</code> 那样的协议</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>没读到数据时用当时的值记分支基准</td><td>基准为空时，下一次正常的外部写入会因每个分支都「改过」而被默认值盖掉</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>读不懂的字节也记进 <code>lastPersistedData</code></td><td>文件被改回同样读不懂的内容时不必再报一次；改成能读的内容照常回读并恢复保存</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>整体采纳时取消已排好的自动保存；store 的 <code>deinit</code> 取消监听任务</td><td>被覆盖的本机改动已不在，那次保存只会原样写回外部值；只靠 <code>[weak self]</code> 时任务一直等在流上，监听不会结束</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>两边改成同一个值的分支不再写盘</td><td>否则两个进程会为同一个值来回重写</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>标了 <code>@PersistenceIgnored</code> 却仍参与编码的属性不参与合并</td><td>它本来就不被跟踪；这种写法的后果在使用指南里写明，建议从编码里一并排除</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>写前读到读不懂的内容时暂停保存并抛 <code>storedDataNotLoaded</code></td><td>与 <code>load()</code> 失败时保护读不懂数据的规则一致，不把它覆盖掉</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>回读与写前读取共用 <code>readBackAndMerge()</code></td><td>两处的合并规则必须一致</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td><code>AGENTS.md</code> 的 Settings 一行补上「没有属性表时外部改动整体替换」</td><td>那一行列的是会悄悄出错的陷阱，这一条正是</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>保存暂停期间文件被删就恢复保存</td><td>自审第 1 轮：否则这一会话之后的改动都不落盘；文件没了，就没有要保护的数据</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>异步写入期间发生的合并在写完后再排一次保存</td><td>自审第 1 轮：否则合并进来的分支要等下一次无关的保存才写回，磁盘一直停在本进程的旧值</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>合并后要不要写盘看整个模型的编码</td><td>自审第 2 轮：只看属性表会丢掉表外属性的改动；修复时又发现只比「和外部值不同」会让两个进程为表外属性互写，所以加上「本机自上次读写以来确实改过」的条件</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>第一次读之前先建流</td><td>自审第 2 轮：读与建监听之间的外部写入原本会漏掉，直到本机第一次保存</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>保存暂停时读回与上次相同的可读字节也恢复保存</td><td>自审第 2 轮：自己的写入盖掉读不懂的内容后，原本会一直停在暂停状态</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>之后的 <code>load()</code> 读不出东西时保留原基准</td><td>自审第 3 轮：否则未写盘的本机改动被记成已写盘，下一次外部写入合并时会被悄悄覆盖</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>实现完成，待用户看过后收尾</td><td>6 个落地步骤与 C1、C2 完成；自审三轮，修 5 条一般、10 条建议，4 条判为不修记进已裁决清单</td></tr>
         </tbody>
       </table>
       </div>
