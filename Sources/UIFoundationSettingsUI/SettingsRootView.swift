@@ -66,6 +66,16 @@ public struct SettingsRootView: View {
         navigator: SettingsNavigator? = nil,
         @SettingsPageBuilder pages: () -> [SettingsPage]
     ) {
+        self.init(configuration: configuration, navigator: navigator, searchSession: nil, pages: pages)
+    }
+
+    @MainActor
+    init(
+        configuration: SettingsConfiguration,
+        navigator: SettingsNavigator?,
+        searchSession: SettingsSearchSession?,
+        @SettingsPageBuilder pages: () -> [SettingsPage]
+    ) {
         let resolvedPages = pages()
         self.pages = resolvedPages
         self.pageIdentifiers = resolvedPages.map(\.id)

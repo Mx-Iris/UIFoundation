@@ -1,6 +1,7 @@
 #if Settings && os(macOS)
 
 import AppKit
+import SwiftUI
 
 /// The window and sidebar values a host can customize when constructing settings UI.
 ///
@@ -64,6 +65,8 @@ public struct SettingsConfiguration {
     /// Hiding the controls leaves the navigator working; only the buttons disappear.
     public var showsNavigationControls: Bool
 
+    public var searchFieldVisibility: Visibility
+
     public init(
         title: String = "Settings",
         style: Style = .sidebar,
@@ -71,7 +74,8 @@ public struct SettingsConfiguration {
         minimumContentHeight: CGFloat = 400,
         sidebarWidth: CGFloat = 185,
         sidebarIconSize: CGFloat = 20,
-        showsNavigationControls: Bool = true
+        showsNavigationControls: Bool = true,
+        searchFieldVisibility: Visibility = .automatic
     ) {
         self.title = title
         self.style = style
@@ -80,6 +84,11 @@ public struct SettingsConfiguration {
         self.sidebarWidth = sidebarWidth
         self.sidebarIconSize = sidebarIconSize
         self.showsNavigationControls = showsNavigationControls
+        self.searchFieldVisibility = searchFieldVisibility
+    }
+
+    func showsSearchField(hasDeclaredSearchEntries: Bool) -> Bool {
+        false
     }
 
     /// The width a page gets in either style: the sidebar style's detail column.
