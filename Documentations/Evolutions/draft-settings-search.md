@@ -748,9 +748,9 @@ C1. **检查点：macOS 上能用**（自动部分已完成） —— 依赖：4
    - 证据：Ultra 上的虚拟机（macOS 26.6.2、Xcode 26.6、Swift 6.3.3），代码经共享目录里的 `git bundle` 送入（虚拟机没有 GitHub SSH 访问），测的提交是 `268c7d0`。
      `swift test --traits Settings --filter "SettingsSearchRevealTests|SettingsSearchSidebarTests|SettingsWindowChromeTests"` → 退出码 0，`✔ Test run with 23 tests in 3 suites passed`。
 
-C2. **检查点：全量** —— 依赖：1 到 8
+C2. **检查点：全量**（已完成） —— 依赖：1 到 8
    - 验收：全 trait 构建（`swift build --traits AppKitPlus,AppleInternal,FilterUI,IDEIcons,Navigation,NSAttributedStringBuilder,QuickActionBar,Settings,SpotlightPanel,StatusItemController,SystemHUD,TabBar,WelcomePanel`）退出码 0；`--filter Settings` 的全部设置测试通过；示例 App 构建退出码 0
-   - 证据：（实现时填）
+   - 证据：本机全 trait `swift build` 退出码 0；示例 App 构建退出码 0（第 6 步）。MacBook 上 `--filter "Settings|FileSystemChangeMonitorTests"` 第一次退出码 1（22 处「等自动保存」超时），定位为搜索窗口测试的真实渲染占满主线程，外部回读与 iCloud 两组测试的等待上限从 3 秒放宽到 10 秒后，连跑 3 次退出码 0，`✔ Test run with 243 tests in 26 suites passed`。
 
 9. **文档** —— 第 19、20 行
    - 依赖：C2
@@ -764,6 +764,7 @@ C2. **检查点：全量** —— 依赖：1 到 8
 
 ## 后续项
 
+- **`SettingsNavigationControlsTests.keyboardShortcutsWork` 会让测试进程被悄悄结束**：它发 ⌘[ 时 AppKit 走 `performClick`，之后进程可能被系统以退出码 0 结束，排在它后面的测试不跑、没有汇总行。`main` 上就有，与本提案无关；可照 `SettingsSceneTests` 放进子进程跑。
 - **工具栏样式的搜索。** 那里的工具栏归标签所有：AppKit 那套里 `NSTabViewController` 是工具栏的 delegate，SwiftUI 那套由 `Settings` scene 的私有标签样式生成工具栏，都没有放搜索框的现成位置；而且没有侧栏可以列结果，要另设计弹出的结果列表。Safari、Mail 这类经典设置窗口本身也没有搜索。
 - **⌘F 聚焦搜索框。** 需要的 `searchFocused(_:)` 要 macOS 15、iOS 18，高于本包下限。
 - **公开深链**：`navigate(to:revealing:)` 之类，让宿主从菜单或通知直接打开到某一项；以及宿主可写的查询。目前没有调用点要它。
@@ -802,3 +803,4 @@ C2. **检查点：全量** —— 依赖：1 到 8
 | 2026-12-16 | 第 5 步不改源码，只补三个入口的测试 | 搜索框挂在 `SettingsRootView` 的侧栏里，三个入口都经它构建 |
 | 2026-12-16 | 示例里工作区单项的标题带上工作区名 | 单项不按所在页的标题匹配，不带名字时搜工作区名只会列出那一页 |
 | 2026-12-16 | `SettingsSearchDestination` 与列表内容的判定放进共用文件 `SettingsSearchListContent.swift` | 测试 target 在 iOS 上不链接 `UIFoundationSettingsUI`，抽成平台无关的逻辑才能在 macOS 上测；macOS 的 `showsSearchField` 也改用同一条规则 |
+| 2026-12-16 | 外部回读与 iCloud 测试的等待上限放宽到 10 秒 | 完整运行时搜索窗口测试的真实渲染占满主线程（实测一次让出 130–170 ms），串行化也压不住；肇事一方没有空转可删 |
