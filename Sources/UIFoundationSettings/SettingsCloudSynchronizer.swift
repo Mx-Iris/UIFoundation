@@ -12,7 +12,8 @@ import OSToolbox
 /// starts it once the local file is the settled starting point — after a load
 /// that read the file or found none, with saving not suspended — and tells it
 /// whenever its branches settle: a write to storage, or a merged external
-/// change. A branch is uploaded only once settled, and only while the value
+/// change. A later load that replaces the value with the file's reconciles
+/// every branch again (``storeDidLoadStoredValue()``). A branch is uploaded only once settled, and only while the value
 /// in memory is still the settled one, so a value that never reached the
 /// local file never reaches other devices.
 ///
@@ -198,6 +199,36 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
     func savingDidResume() {
         guard isStarted, hasReconcileDeferredBySuspendedSaving else { return }
         hasReconcileDeferredBySuspendedSaving = false
+        reconcileEveryBranch()
+    }
+
+    /// Called when a ``SettingsStore/load()`` after the start decoded the
+    /// stored settings and replaced the value in memory with them. Does
+    /// nothing before ``start(store:)``: starting reconciles everything
+    /// anyway.
+    ///
+    /// An adopted value awaiting its write that memory no longer holds is
+    /// not awaited any more — the load replaced it with the file's older
+    /// value, and the write that settles at that value must not take it for
+    /// a value this device chose and upload it over the other device's. A
+    /// full reconcile then brings each branch level again: the cloud's value
+    /// is adopted anew, or the local one uploaded, by the usual rules.
+    ///
+    /// While saving is suspended the reconcile waits for
+    /// ``savingDidResume()``, as a change from the cloud store does.
+    func storeDidLoadStoredValue() {
+        guard isStarted, let store else { return }
+        for branch in synchronizedBranches {
+            let name = branch.property.name
+            guard let adoptedEncoding = adoptedEncodingsAwaitingWrite[name] else { continue }
+            if (try? branch.property.encodedValue(store.value)) != adoptedEncoding {
+                adoptedEncodingsAwaitingWrite[name] = nil
+            }
+        }
+        guard !store.isSavingSuspended else {
+            hasReconcileDeferredBySuspendedSaving = true
+            return
+        }
         reconcileEveryBranch()
     }
 

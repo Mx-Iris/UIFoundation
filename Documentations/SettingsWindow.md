@@ -889,7 +889,10 @@ on such a key at the first read or write.
 local file. A store that started suspended starts as soon as saving resumes, through a later
 `load()`, a read-back that finds a readable file or none, or `resumeSaving()`. Starting registers
 for the system's change notification, calls `synchronize()`, and reconciles every marked branch
-(*First reconcile* below).
+(*First reconcile* below). Once started, a later `load()` that decodes the file replaces the value
+in memory with the file's, so it reconciles every marked branch again: a value adopted from iCloud
+and not yet written is adopted anew, instead of the file's older value being written and uploaded
+over it. A later `load()` that finds no file, or fails, changes nothing here.
 
 **What is uploaded.** A branch's value *as written to the local file*, not the value in memory. A
 branch is uploaded when it settles — a successful auto-save or `save()`, or a merge of an

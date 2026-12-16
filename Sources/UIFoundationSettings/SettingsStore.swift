@@ -249,6 +249,12 @@ public final class SettingsStore<Value: SettingsModel> {
     /// The first call asks for the stream before it reads, so a write landing
     /// during the read is reported too; reports are handled only after the
     /// call returns.
+    ///
+    /// A later call that decodes the stored settings while cloud
+    /// synchronization runs reconciles every synchronized branch with iCloud
+    /// again, as the first one did: a value adopted from another device and
+    /// not yet written is taken from iCloud anew rather than lost to the
+    /// file's older one.
     @discardableResult
     public func load() async -> LoadOutcome {
         let externalChanges = makeExternalChangeStreamOnFirstLoad()
@@ -350,10 +356,17 @@ public final class SettingsStore<Value: SettingsModel> {
     }
 
     /// Decodes a stored payload and makes it the current value.
+    ///
+    /// With cloud synchronization already started, the synchronizer is told:
+    /// the value it adopted from iCloud and was waiting to see written may
+    /// just have been replaced by the file's older one. It reconciles every
+    /// branch — at once, or once saving resumes, which the outcome this load
+    /// records does when saving was suspended.
     private func adopt(_ data: Data) -> LoadOutcome {
         do {
             replaceValue(with: try JSONDecoder().decode(Value.self, from: data))
             recordPersisted(data, encodings: currentEncodings(), cameFromStorage: true)
+            cloudSynchronizer?.storeDidLoadStoredValue()
             return .loaded
         } catch {
             // The bytes stay on record even though they could not be read; see
