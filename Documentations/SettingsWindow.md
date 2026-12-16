@@ -46,6 +46,7 @@ import UIFoundationSettingsUI    // window layer
 import Observation
 
 @Observable
+@SettingsModel
 final class Settings: PersistentSettings {
     var general = General()
     var appearance = Appearance()
@@ -60,12 +61,6 @@ final class Settings: PersistentSettings {
     }
 
     init() {}
-
-    @MainActor
-    func accessPersistedValues() {
-        _ = general
-        _ = appearance
-    }
 
     private enum CodingKeys: String, CodingKey {
         case general
@@ -122,13 +117,18 @@ window. A module that only reads settings depends on `UIFoundationSettings` and 
 
 | Module | Contains |
 |---|---|
-| `UIFoundationSettings` | `SettingsStorage` / `FileSystemSettingsStorage`, `SettingsModel`, `SettingsStore`, `PersistentSettings`. Imports neither AppKit nor SwiftUI. |
+| `UIFoundationSettings` | `SettingsStorage` / `FileSystemSettingsStorage`, `SettingsModel`, `SettingsStore`, `PersistentSettings`, the `@SettingsModel` / `@PersistenceIgnored` macros and `PersistedProperty`. Imports neither AppKit nor SwiftUI. |
 | `UIFoundationSettingsUI` | `SettingsWindowController` / `SettingsWindow`, `SettingsScene`, `SettingsRootView`, `SettingsConfiguration` (with its `Style`), `SettingsPage` + `@SettingsPageBuilder`, `SettingsForm`, `SettingsPageIcon`, `SettingsNavigator`, the `AppSettings` property wrapper, and the `settingsStyle` environment value. |
 
 Neither module joins the `UIFoundation` umbrella. That kept their macOS 14 floor off every consumer
 while the package deployed lower; the package floor is macOS 14 too now, and whether to fold them in
-has not been decided. Both add no external dependencies — no
-dependency-injection framework, no introspection package, no macro package.
+has not been decided. Neither brings a dependency-injection framework or an introspection package.
+`UIFoundationSettings` does build a macro plugin, `UIFoundationSettingsMacros`, for
+[`@SettingsModel`](#2-the-settings-model), so a host that uses only the model layer now compiles
+swift-syntax as well — at the same version range as FrameworkToolbox's macros, so the graph keeps one
+swift-syntax — and it links FrameworkToolbox's `OSToolbox` for its logging. Being a macro source,
+the package also has to be trusted once in Xcode (the "Trust & Enable" prompt on the first build),
+and an unattended `xcodebuild` needs `-skipMacroValidation`, as with any package that ships macros.
 
 `UIFoundationSettingsUI` ships its own `Resources/Localizable.xcstrings`, because it has
 user-facing text of its own (the back / forward buttons) and `#bundle` only resolves for a target
@@ -139,36 +139,108 @@ without it searches the *app's* string catalog instead, and silently renders the
 
 ## 2. The settings model
 
-Conform an `@Observable` class to `PersistentSettings`. It supplies a static `store` and implements
-`accessPersistedValues()` by reading every property that is encoded. The store calls that method
-inside Observation tracking; this is how it notices in-place mutations without adding `didSet` to
-every property.
+Conform an `@Observable` class to `PersistentSettings`, which supplies a static `store`, and attach
+`@SettingsModel`. The store has to notice in-place mutations — `settings.general.name = "…"` —
+without a `didSet` on every property, and Observation has no "any property changed" subscription.
+So the model exposes `accessPersistedValues()`, which reads every persisted property, and the store
+calls it inside Observation tracking. `@SettingsModel` writes that method from the class's stored
+`var`s, which is what keeps a newly added property from being left out of it.
 
-Use defaults while decoding missing keys so a stored file that predates a new setting remains valid.
-Plain compiler-synthesized `Codable` is not suitable for an `@Observable` class: the macro turns the
-properties into computed accessors backed by underscored storage and adds an observation registrar.
-Write `Codable` explicitly, as above, or use a coding macro that understands Observation.
+```swift
+@Observable
+@SettingsModel
+final class Settings: PersistentSettings {
+    var general = General()          // added in 1.0
+    var indexing = Indexing()        // added in 1.4 — old files decode fine
+    @PersistenceIgnored var lastOpenedPage = ""
 
-Encoding is not an observation shortcut either: a probe that wrapped `JSONEncoder.encode(settings)`
-in `withObservationTracking` received no property changes, which is why the model names its
-persisted properties in `accessPersistedValues()` instead. The model change that introduced this
-shape is [Evolution 0005](Evolutions/0005-observable-settings-model.md).
+    // Codable: decode missing keys to General() / Indexing(); leave lastOpenedPage out.
+    …
+}
+
+// @SettingsModel adds, following the class's access level:
+//     @MainActor func accessPersistedValues() { _ = general; _ = indexing }
+//     @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
+//         [UIFoundationSettings.PersistedProperty(\Settings.general, name: "general"), …]
+//     }
+```
+
+What the macro generates:
+
+- **`accessPersistedValues()`**, one plain `_ = property` read per persisted property — the same
+  method you would write by hand.
+- **`persistedProperties`**, a table with one `PersistedProperty` per persisted property, in
+  declaration order. The store uses it for the reference-type check in [§8](#8-contracts-and-limits);
+  features that work branch by branch build on it.
+- **Both members take the class's access level**: `public` for a `public` or `open` class, `package`
+  for a `package` one, none otherwise — a `public` protocol's requirement needs a `public` witness.
+- **The `SettingsModel` conformance, only when the class does not declare one.** A class written
+  `: PersistentSettings` already has it (that protocol refines `SettingsModel`), and the macro adds
+  nothing; otherwise it adds `extension Settings: SettingsModel`, copying the class's `@available`.
+- Its order relative to `@Observable` does not matter.
+
+**Which properties are persisted.** Every instance stored `var` declared directly in the class body,
+observers (`willSet` / `didSet`) included, and each name of `var a = 1, b = 2` separately. Left out:
+`let`s, `static` / `class` properties, computed properties, properties marked `@ObservationIgnored`
+(Observation cannot see them anyway), properties marked `@PersistenceIgnored`, and properties
+marked with MetaCodable's `@IgnoreCoding` or `@IgnoreEncoding` (matched by name, also
+module-qualified), which never reach the file; `@IgnoreDecoding` still encodes, so it does not count.
+The macro cannot see what a hand-written `Codable` leaves out: mark such a property
+`@PersistenceIgnored`.
+
+**`@PersistenceIgnored` changes observation, not encoding.** A marked property's changes never
+schedule a save, and per-branch features skip it — but the macro never touches `Codable`, so the
+property is still written to the file unless the coding leaves it out too: omit it from the coding
+keys, or mark it with the coding macro's own exclusion (MetaCodable's `@IgnoreCoding`). Ignored for
+persistence yet still encoded, it is saved only when some other change triggers a save.
+
+The macro reports, at compile time:
+
+| Case | Severity |
+|---|---|
+| Attached to anything but a class | error |
+| The class is not `final` — `persistedProperties` is typed `[PersistedProperty<Self>]`, which only a final class can satisfy with its own name | error, with a fix-it inserting `final` |
+| No stored `var` to persist | warning |
+| A stored `var` inside an `#if` block, nested ones included — the macro does not follow `#if`, so the property is not persisted | warning per property, unless it carries one of the exclusions above; move it out of the `#if` or mark it |
+
+**Without the macro**, write `accessPersistedValues()` yourself, reading every encoded property, and
+keep it beside the coding keys — the rule in [§8](#8-contracts-and-limits) is then yours to keep.
+`persistedProperties` defaults to an empty table, which means only "this model provides no
+per-branch information": saving works the same, the reference-type check finds nothing to check,
+and per-branch features fall back as their own documentation describes. `PersistedProperty`'s
+initializer is public, so a hand-written model can also return a table of its own:
 
 ```swift
 @Observable
 final class Settings: PersistentSettings {
-    var general = General()          // added in 1.0
-    var indexing = Indexing()        // added in 1.4 — old files decode fine
+    var general = General()
+    var indexing = Indexing()
 
     func accessPersistedValues() {
         _ = general
         _ = indexing
     }
 
-    // Decode missing keys to General() / Indexing().
+    // Optional; without it the table is empty.
+    @MainActor
+    static var persistedProperties: [PersistedProperty<Settings>] {
+        [PersistedProperty(\.general, name: "general"), PersistedProperty(\.indexing, name: "indexing")]
+    }
     …
 }
 ```
+
+**Coding stays the host's.** Use defaults while decoding missing keys so a stored file that predates
+a new setting remains valid. Plain compiler-synthesized `Codable` is not suitable for an
+`@Observable` class: `@Observable` turns the properties into computed accessors backed by underscored
+storage and adds an observation registrar. Write `Codable` explicitly, as in [§1](#1-getting-started),
+or use a coding macro that understands Observation; `@SettingsModel` sits beside either.
+
+Encoding is not an observation shortcut either: a probe that wrapped `JSONEncoder.encode(settings)`
+in `withObservationTracking` received no property changes, which is why the model names its
+persisted properties in `accessPersistedValues()` instead. The model change that introduced this
+shape is [Evolution 0005](Evolutions/0005-observable-settings-model.md); the macro's is the
+[settings model macro proposal](Evolutions/draft-settings-model-macro.md).
 
 ---
 
@@ -682,8 +754,22 @@ Window** demo shows the normal section-level behaviour with counters.
 
 **Every encoded property must be read by `accessPersistedValues()`.** Observation has no wildcard
 "any property changed" subscription. An omitted property still appears whenever another edit causes
-a save, but changing only the omitted property cannot schedule that save. Keep the method beside the
-coding keys and update both together.
+a save, but changing only the omitted property cannot schedule that save. With `@SettingsModel` the
+method is generated from the stored `var`s and there is nothing to keep in step — except a stored
+`var` inside an `#if`, which the macro warns about and does not persist, and a `@PersistenceIgnored`
+property, which is left out on purpose and should be left out of the coding too
+([§2](#2-the-settings-model)). Without the macro, keep the method beside the coding keys and update
+both together.
+
+**Branches are value types.** Observation registers the model's own property, so an edit inside a
+struct branch is a write to that property and schedules a save. A branch that holds a class instance
+— an `@Observable` section model, say — changes *another* object when edited in place; the model's
+property keeps the same reference, and nothing is saved until the branch is replaced as a whole or
+something else changes. The first time a store starts observing, it checks the model's
+`persistedProperties` and logs a fault once for each branch typed as a class (`Settings branch
+'<name>' of <Model> is a reference type: …`); it does not trap, because replacing such a branch
+still saves. The check sees only a branch whose own type is a class — not a class inside an array or
+an optional — and needs a table, so a hand-written model with the default empty table is not checked.
 
 **The model must be an observable reference type.** `SettingsModel` enforces `AnyObject`, `Codable`,
 and `Observable`; use the `@Observable` macro so ordinary stored properties participate in access

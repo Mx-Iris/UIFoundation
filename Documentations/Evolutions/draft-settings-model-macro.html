@@ -163,7 +163,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 用宏生成设置模型的持久化观察</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-16</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-16</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
@@ -174,6 +174,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   </dl>
   <p><strong>关联提案</strong>：<a href="0005-observable-settings-model.md">0005 可观察的设置模型</a>、<a href="0042-settings-store-on-all-platforms.md">0042 设置存储覆盖全部平台</a>、<a href="draft-settings-external-change-reload.md">draft 设置文件被外部改动时自动回读</a>（用本提案的属性表做逐分支合并）、<a href="draft-settings-icloud-sync.md">draft 设置分支经 iCloud 同步</a>（用本提案的属性表和宏）</p>
   <p><strong>配套文档</strong>：待定 —— 落地时登记实现说明 / 使用指南的链接</p>
+  <p><strong>网页版</strong>：同目录同名的 <code>.html</code></p>
 </header>
 
 <nav class="toc" aria-label="目录">
@@ -260,9 +261,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       @PersistenceIgnored                +         _ = general
       var lastOpenedPage = ""            +         _ = appearance
       @ObservationIgnored                +     }
-      var relay: Relay?                  +     @MainActor static var persistedProperties: [PersistedProperty&lt;Settings&gt;] {
-      static let store = …               +         [PersistedProperty(\Settings.general, name: "general"),
-  }                                      +          PersistedProperty(\Settings.appearance, name: "appearance")]
+      var relay: Relay?                  +     @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty&lt;Settings&gt;] {
+      static let store = …               +         [UIFoundationSettings.PersistedProperty(\Settings.general, name: "general"),
+  }                                      +          UIFoundationSettings.PersistedProperty(\Settings.appearance, name: "appearance")]
                                          +     }
                                                static let store = …
                                            }
@@ -298,7 +299,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <table>
     <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
     <tbody>
-      <tr><td><code>Package.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增依赖 swift-syntax <code>"600.0.0" ..&lt; "604.0.0"</code>；新增 <code>.macro(name: "UIFoundationSettingsMacros")</code>；<code>UIFoundationSettings</code> 依赖它，并依赖 <code>OSToolbox</code>；新增测试 target <code>UIFoundationSettingsMacrosTests</code></td><td>宏需要独立的编译单元；日志宏需要 <code>OSToolbox</code></td><td class="numeric">1</td></tr>
+      <tr><td><code>Package.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增依赖 swift-syntax <code>"600.0.0" ..&lt; "604.0.0"</code>；新增 <code>.macro(name: "UIFoundationSettingsMacros")</code>；<code>UIFoundationSettings</code> 依赖它，并依赖 <code>OSToolbox</code>；第 3 步再加测试 target <code>UIFoundationSettingsMacrosTests</code></td><td>宏需要独立的编译单元；日志宏需要 <code>OSToolbox</code></td><td class="numeric">1、3</td></tr>
       <tr><td><code>Package.resolved</code></td><td><span class="tag tag-changed">修改</span></td><td>只更新 <code>originHash</code>（<code>shasum -a 256 Package.swift</code>），各个 pin 不动</td><td>改 manifest 后哈希不匹配，SwiftPM 会在不带 trait 的情况下重新解析，进而删掉 AppKitPlus 的 pin（见 CLAUDE.md）</td><td class="numeric">1</td></tr>
       <tr><td><code>Sources/UIFoundationSettingsMacros/UIFoundationSettingsMacrosPlugin.swift</code> · <code>UIFoundationSettingsMacrosPlugin</code></td><td><span class="tag tag-added">新增</span></td><td><code>CompilerPlugin</code> 入口</td><td>宏插件入口</td><td class="numeric">1</td></tr>
       <tr><td><code>Sources/UIFoundationSettings/SettingsModelMacros.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>@SettingsModel</code>、<code>@PersistenceIgnored</code> 的宏声明</td><td>对外入口</td><td class="numeric">1</td></tr>
@@ -306,15 +307,19 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Sources/UIFoundationSettings/PersistentSettings.swift</code> · <code>SettingsModel</code></td><td><span class="tag tag-changed">修改</span></td><td>新增要求 <code>static var persistedProperties</code>，默认实现返回空数组；更新文档注释示例为宏写法</td><td>属性表的入口；手写模型照旧编译</td><td class="numeric">2</td></tr>
       <tr><td><code>Sources/UIFoundationSettingsMacros/SettingsModelMacro.swift</code> · <code>SettingsModelMacro</code></td><td><span class="tag tag-added">新增</span></td><td>member + extension 宏实现：收集属性、生成两个成员、补遵循、诊断</td><td>核心</td><td class="numeric">3</td></tr>
       <tr><td><code>Sources/UIFoundationSettingsMacros/PersistenceIgnoredMacro.swift</code> · <code>PersistenceIgnoredMacro</code></td><td><span class="tag tag-added">新增</span></td><td>展开为空的 peer 宏</td><td>标记</td><td class="numeric">3</td></tr>
-      <tr><td><code>Sources/UIFoundationSettingsMacros/SettingsModelDiagnostic.swift</code> · <code>SettingsModelDiagnostic</code></td><td><span class="tag tag-added">新增</span></td><td>三条诊断消息与 fix-it</td><td>宏报错</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsMacros/SettingsModelDiagnostic.swift</code> · <code>SettingsModelDiagnostic</code></td><td><span class="tag tag-added">新增</span></td><td>四条诊断消息与 fix-it</td><td>宏报错</td><td class="numeric">3</td></tr>
       <tr><td><code>Tests/UIFoundationSettingsMacrosTests/SettingsModelMacroTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>展开快照：各种属性写法、两种顺序、诊断与 fix-it</td><td>宏的契约</td><td class="numeric">3</td></tr>
       <tr><td><code>Tests/UIFoundationTests/Settings/PersistedPropertyTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>手写表的四种操作</td><td>表的契约</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsStoreTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>引用类型分支只报一次、值类型不报的两个测试</td><td>第 5 步的行为</td><td class="numeric">5</td></tr>
+      <tr><td><code>Documentations/README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>SettingsWindow 的介绍改成新约定</td><td>文档索引与指南一致</td><td class="numeric">6</td></tr>
+      <tr><td><code>Documentations/CodeReviewDecisions.md</code></td><td><span class="tag tag-changed">修改</span></td><td>登记自审里判为不修的两条发现</td><td>已裁决清单</td><td class="numeric">自审</td></tr>
       <tr><td><code>Tests/UIFoundationTests/Settings/SettingsModelMacroBehaviorTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>贴宏的模型接上 store：每个分支的修改都会保存，被排除的不保存，带 <code>didSet</code> 的照常</td><td>端到端行为</td><td class="numeric">4</td></tr>
-      <tr><td><code>Sources/UIFoundationSettings/SettingsStore.swift</code> · <code>SettingsStore</code></td><td><span class="tag tag-changed">修改</span></td><td>第一次挂观察时检查属性表，对引用类型分支报一次日志；类型标 <code>@Loggable</code></td><td>提议方案第 6 条</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/UIFoundationSettings/SettingsStore.swift</code> · <code>SettingsStore</code></td><td><span class="tag tag-changed">修改</span></td><td>第一次挂观察时检查属性表，对引用类型分支报一次日志；日志器来自 internal 协议 <code>SettingsStoreLogging</code>（标 <code>@Loggable</code>），store 遵循它</td><td>提议方案第 6 条</td><td class="numeric">5</td></tr>
       <tr><td><code>UIFoundationExample-macOS/…/Demos/SettingsDemoViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>示例模型改用 <code>@SettingsModel</code>，删掉手写的 <code>accessPersistedValues()</code>；手写 Codable 保留</td><td>演示新写法</td><td class="numeric">6</td></tr>
       <tr><td><code>Documentations/SettingsWindow.md</code></td><td><span class="tag tag-changed">修改</span></td><td>§1 与 §2 的示例换成宏写法；§8 的第一条约定改为「用宏就不必手写；不用宏时照旧」，并补上 <code>@PersistenceIgnored</code> 与编码的关系、引用类型分支的提醒</td><td>使用指南与行为同批改</td><td class="numeric">6</td></tr>
       <tr><td><code>AgentPlugins/uifoundation/skills/uifoundation-settings-layer/SKILL.md</code></td><td><span class="tag tag-changed">修改</span></td><td>第 26、81、275 行附近讲 <code>accessPersistedValues()</code> 的地方改成推荐宏</td><td>skill 描述的公开 API 变了</td><td class="numeric">6</td></tr>
       <tr><td><code>AgentPlugins/uifoundation/.claude-plugin/plugin.json</code>、<code>.codex-plugin/plugin.json</code></td><td><span class="tag tag-changed">修改</span></td><td><code>version</code> 1.6.0 → 1.7.0</td><td>插件只在版本号变化时更新</td><td class="numeric">6</td></tr>
+      <tr><td><code>AGENTS.md</code>（<code>CLAUDE.md</code> 是它的符号链接）</td><td><span class="tag tag-changed">修改</span></td><td>Settings window 一行改写成新的约定；依赖表补 swift-syntax，并写明 <code>UIFoundationSettings</code> 也用 <code>@Loggable</code></td><td>项目索引里的约定与依赖要和实现一致</td><td class="numeric">6</td></tr>
     </tbody>
   </table>
   </div>
@@ -326,7 +331,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><strong><code>@SettingsModel</code> 宏</strong>贴在设置模型类上，与 <code>@Observable</code> 并用，顺序不限。它做两件事：
       <ul>
         <li>成员部分：生成 <code>accessPersistedValues()</code>，逐个直接读取被持久化的属性（<code>_ = general</code>），和手写版完全一样，展开结果一眼能看懂；再生成 <code>static var persistedProperties</code>，即属性表。</li>
-        <li>extension 部分：类还没有遵循 <code>SettingsModel</code> 时，补上这个遵循。类已经写了 <code>: PersistentSettings</code>（它细化自 <code>SettingsModel</code>）时，编译器不会要求宏再补，这一部分就不生成任何东西。</li>
+        <li>extension 部分：类还没有遵循 <code>SettingsModel</code> 时，补上这个遵循，并照抄类上的 <code>@available</code>。类已经写了 <code>: PersistentSettings</code>（它细化自 <code>SettingsModel</code>）时，编译器不会要求宏再补，这一部分就不生成任何东西。</li>
+        <li>生成的两个成员跟随类的访问级别：<code>public</code> / <code>open</code> 的类生成 <code>public</code>，<code>package</code> 的生成 <code>package</code>，其余不加修饰。下游模型多是 <code>public</code> 类，<code>public</code> 协议的要求必须由 <code>public</code> 成员实现。</li>
+        <li>生成代码里的类型带模块前缀（<code>UIFoundationSettings.PersistedProperty</code>），宿主模块里有同名类型时也不会被遮蔽。</li>
       </ul>
     </li>
     <li><strong>哪些属性算被持久化的</strong>：类体内直接声明的实例存储 <code>var</code>，带 <code>willSet</code> / <code>didSet</code> 的也算。以下几类排除：
@@ -334,8 +341,10 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li><code>let</code>：不会变，无需观察；</li>
         <li><code>static</code> / <code>class</code> 属性和计算属性；</li>
         <li>标了 <code>@ObservationIgnored</code> 的：本来就观察不到；</li>
-        <li>标了 <code>@PersistenceIgnored</code> 的。</li>
+        <li>标了 <code>@PersistenceIgnored</code> 的；</li>
+        <li>标了 MetaCodable 的 <code>@IgnoreCoding</code> 或 <code>@IgnoreEncoding</code> 的：它们不写进文件，当分支观察只会触发空保存，类型不是 Codable 时还会让展开代码报看不懂的错。<code>@IgnoreDecoding</code> 仍然编码，照常计入。手写 Codable 时省略的属性，宏看不出来，要标 <code>@PersistenceIgnored</code>。</li>
       </ul>
+      <p>这些标记都按特性名的最后一段匹配，带模块名的写法（<code>@Observation.ObservationIgnored</code>、<code>@MetaCodable.IgnoreCoding</code>）同样生效。</p>
       <p>一行声明多个变量（<code>var a = 1, b = 2</code>）时逐个计入。</p>
     </li>
     <li><strong><code>@PersistenceIgnored</code></strong> 是一个展开为空的标记，只给 <code>@SettingsModel</code> 读。带这个标记的属性改了不会触发保存，后续的逐分支合并和同步也会跳过它。它<strong>不影响编码</strong>：编码仍归宿主管，不想写进文件的属性，宿主还要在 Codable 里把它排除（例如 MetaCodable 的 <code>@IgnoreCoding</code>）。使用指南要把这一点写明。</li>
@@ -347,6 +356,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li>贴在非 class 上：报错。</li>
         <li>贴在非 <code>final</code> 的 class 上：报错，并给出加上 <code>final</code> 的 fix-it。属性表的类型是 <code>[PersistedProperty&lt;Self&gt;]</code>，生成代码里写的是具体类名，非 final 的类满足不了这个要求，与其让用户看到一串看不懂的类型错误，不如直接报出原因。</li>
         <li>一个被持久化的属性都没有：警告。</li>
+        <li><code>#if</code> 块里的存储 <code>var</code>（嵌套的 <code>#if</code> 也算）：宏不跟着 <code>#if</code> 生成代码，所以逐个警告，提示移出 <code>#if</code> 或标 <code>@PersistenceIgnored</code>；带第 2 条任一排除标记（<code>@PersistenceIgnored</code>、<code>@ObservationIgnored</code>、<code>@IgnoreCoding</code>、<code>@IgnoreEncoding</code>）的不警告。</li>
+        <li>非 <code>final</code> 时只生成 <code>accessPersistedValues()</code>，属性表交给协议的默认实现，extension 部分不生成，让宏自己的那条错误是用户看到的唯一一条。</li>
       </ul>
     </li>
     <li><strong>宏所在的位置</strong>：新增宏 target <code>UIFoundationSettingsMacros</code>，<code>UIFoundationSettings</code> 依赖它。本包直接依赖 swift-syntax，版本约束与 FrameworkToolbox 一致（<code>"600.0.0" ..&lt; "604.0.0"</code>），依赖图里不会多出新版本。宏的声明放在 <code>UIFoundationSettings</code> 里，和整个模块一样包在 <code>#if Settings</code> 之内。</li>
@@ -391,7 +402,12 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <span class="token-comment">/// Leaves a stored property out of ``SettingsModel()``'s observation list and
 /// property table: changing it does not schedule a save, and per-branch merging
-/// and synchronization skip it. Does not affect encoding.</span>
+/// and synchronization skip it. Does not affect encoding.
+///
+/// MetaCodable's `@IgnoreCoding` and `@IgnoreEncoding` leave a property out the
+/// same way, so a property carrying one needs no `@PersistenceIgnored`. A
+/// property that a hand-written `Codable` leaves out must be marked with it:
+/// the macro cannot see the coding keys.</span>
 <span class="token-macro">@attached</span>(peer)
 <span class="token-keyword">public macro</span> PersistenceIgnored() = <span class="token-macro">#externalMacro</span>(module: <span class="token-string">"UIFoundationSettingsMacros"</span>, type: <span class="token-string">"PersistenceIgnoredMacro"</span>)
 
@@ -437,7 +453,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li>成员不是 <code>VariableDeclSyntax</code> → 跳过；</li>
         <li><code>bindingSpecifier</code> 不是 <code>var</code> → 跳过；</li>
         <li>修饰符含 <code>static</code> / <code>class</code> → 跳过；</li>
-        <li>特性名含 <code>ObservationIgnored</code> 或 <code>PersistenceIgnored</code> → 跳过；</li>
+        <li>特性名的最后一段是 <code>ObservationIgnored</code>、<code>PersistenceIgnored</code>、<code>IgnoreCoding</code> 或 <code>IgnoreEncoding</code> → 跳过；</li>
         <li>对每个 binding：模式不是简单标识符 → 跳过；有 accessor 块，且不全是 <code>willSet</code> / <code>didSet</code> → 是计算属性，跳过；</li>
         <li>其余按声明顺序计入。</li>
       </ol>
@@ -453,6 +469,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td>不是 class</td><td>error</td><td><code>@SettingsModel can only be applied to a class</code></td><td>无</td></tr>
           <tr><td>class 不是 final</td><td>error</td><td><code>@SettingsModel requires a final class</code></td><td>插入 <code>final</code></td></tr>
           <tr><td>没有被持久化的属性</td><td>warning</td><td><code>@SettingsModel found no stored 'var' to persist</code></td><td>无</td></tr>
+          <tr><td><code>#if</code> 块里有存储 <code>var</code></td><td>warning</td><td><code>@SettingsModel does not persist '&lt;name&gt;' declared inside '#if'; move it out of the '#if' or mark it @PersistenceIgnored</code></td><td>无</td></tr>
         </tbody>
       </table>
       </div>
@@ -499,6 +516,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li>本仓库：<code>UIFoundationSettings</code>、<code>UIFoundationSettingsUI</code>（无需改动）、示例 App（迁移到宏）。</li>
     <li>下游仓库：LyricsX、XCOrganizer、HerdrSidecar、ReverseEngineeringToolbox 都在手写 <code>accessPersistedValues()</code>。升级后不改也能编译，想用宏时贴上 <code>@SettingsModel</code>、删掉手写方法即可；它们的 MetaCodable <code>@Codable</code> 与宏可以并存。</li>
     <li>构建成本：只用 <code>UIFoundationSettings</code> product 的宿主，从此要编译 swift-syntax（SwiftPM 有预编译版本时除外）。四个下游都已经通过 MetaCodable 或 FrameworkToolbox 依赖 swift-syntax，实际不增加成本。</li>
+    <li>宏信任：UIFoundation 从此自带宏，Xcode 会把它当作一个新的宏来源，下游 Xcode 工程第一次构建时要在提示里信任（Trust &amp; Enable）它；无人值守的 <code>xcodebuild</code> 要加 <code>-skipMacroValidation</code>。这是 Xcode 对所有带宏的包的通行规则，没有在下游工程里实测提示文字。</li>
   </ul>
   <h3>文档与示例（条件项）</h3>
   <p>发版说明加一句：「<code>@SettingsModel</code> 替你生成 <code>accessPersistedValues()</code>」。</p>
@@ -507,59 +525,67 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="steps">
   <h2>落地步骤</h2>
   <details open>
-    <summary>6 步 + 2 个检查点</summary>
+    <summary>6 步 + 2 个检查点，全部已完成</summary>
     <div class="details-body">
-      <h4>1. 搭骨架：宏 target、依赖与空声明 —— 改动地图第 1–4 行</h4>
+      <h4>1. 搭骨架：宏 target、依赖与空声明（已完成） —— 改动地图第 1–4 行</h4>
       <ul>
         <li>依赖：无</li>
-        <li>行为：<code>settingsMacroTargetBuildsWithTheSettingsTrait</code>；<code>packageResolvedKeepsEveryPinAfterTheManifestEdit</code></li>
+        <li>行为：<code>settingsMacroTargetBuildsWithTheSettingsTrait</code>；<code>packageResolvedKeepsEveryPinAfterTheManifestEdit</code>（这两条是构建层面的事实，由下面的验收证明，没有同名测试）</li>
         <li>验收：<code>swift build --traits Settings</code> 退出码 0；<code>git diff Package.resolved</code> 只有 <code>originHash</code> 一行变化，AppKitPlus 的 pin 还在</li>
-        <li>证据：</li>
+        <li>证据：<code>queued-build swift build --traits Settings --scratch-path …/SwiftPM/UIFoundation-SettingsModelMacro</code> → 退出码 0，日志含 <code>UIFoundationSettingsMacros</code> 与 <code>Build complete!</code>。<br>
+          <code>git diff Package.resolved</code> 只有 <code>originHash</code> 一行，新值 <code>21ecf214…</code> 等于当时的 <code>shasum -a 256 Package.swift</code>（第 3 步加测试 target 后随 manifest 更新为 <code>6c07ac06…</code>）；<code>appkitplus-release</code> 0.24.0、<code>swift-syntax</code> 603.0.2 的 pin 不变。</li>
       </ul>
-      <h4>2. 属性表与协议要求 —— 第 5、6、11 行</h4>
+      <h4>2. 属性表与协议要求（已完成） —— 第 5、6、11 行</h4>
       <ul>
         <li>依赖：步骤 1</li>
         <li>行为：<code>handBuiltTableReadsEachProperty</code>；<code>encodedValueIsStableAcrossKeyOrder</code>；<code>copyValueMovesOneBranchBetweenInstances</code>；<code>decodeValueWritesBackIntoTheModel</code>；<code>modelWithoutTableReportsAnEmptyTable</code></li>
         <li>验收：<code>swift test --traits Settings --filter PersistedPropertyTests</code> 退出码 0，输出以 <code>Test run with … tests</code> 汇总行结尾（只有单元测试）</li>
-        <li>证据：</li>
+        <li>证据：先写测试时本机 <code>--build-tests</code> 退出码 1（<code>cannot find type 'PersistedProperty' in scope</code>）。<br>
+          <code>remote-build --host macbook -- queued-build swift test --traits Settings --filter PersistedPropertyTests …</code> → 退出码 0，<code>✔ Test run with 5 tests in 1 suite passed</code>。</li>
       </ul>
-      <h4>3. 宏实现与展开测试 —— 第 7–10 行</h4>
+      <h4>3. 宏实现与展开测试（已完成） —— 第 7–10 行</h4>
       <ul>
         <li>依赖：步骤 2</li>
-        <li>行为：<code>collectsStoredVarsInDeclarationOrder</code>；<code>includesPropertiesWithObservers</code>；<code>skipsLetStaticComputedIgnoredAndObservationIgnored</code>；<code>expandsMultipleBindingsInOneDeclaration</code>；<code>addsConformanceOnlyWhenMissing</code>；<code>rejectsNonClass</code>；<code>rejectsNonFinalClassWithFixIt</code>；<code>warnsWhenNothingIsPersisted</code></li>
+        <li>行为：<code>collectsStoredVarsInDeclarationOrder</code>；<code>includesPropertiesWithObservers</code>；<code>skipsLetStaticComputedIgnoredAndObservationIgnored</code>；<code>expandsMultipleBindingsInOneDeclaration</code>；<code>addsConformanceOnlyWhenMissing</code>；<code>rejectsNonClass</code>；<code>rejectsNonFinalClassWithFixIt</code>；<code>warnsWhenNothingIsPersisted</code>；<code>generatedMembersFollowTheClassAccessLevel</code>；<code>expandsTheSameOnEitherSideOfObservable</code>；<code>warnsAboutStoredVarsInsideIfConfig</code>；<code>skipsPropertiesExcludedFromCoding</code>；<code>namesABacktickedPropertyWithoutItsBackticks</code></li>
         <li>验收：<code>swift test --traits Settings --filter SettingsModelMacroTests</code> 退出码 0（只有单元测试）</li>
-        <li>证据：</li>
+        <li>证据：先写测试时本机 <code>--build-tests</code> 退出码 1（<code>cannot find 'SettingsModelMacro' in scope</code>）；<code>#if</code> 警告的测试先在 MacBook 上失败（<code>Expected 2 diagnostics but received 0</code>）。<br>
+          <code>remote-build --host macbook -- queued-build swift test --traits Settings --filter Settings …</code>（自审两轮的修复之后重跑）→ 退出码 0，宏测试 <code>✔ Test run with 13 tests in 1 suite passed</code>。</li>
       </ul>
-      <h4>4. 贴宏的模型接上 store 的行为 —— 第 12 行</h4>
+      <h4>4. 贴宏的模型接上 store 的行为（已完成） —— 第 12 行</h4>
       <ul>
         <li>依赖：步骤 3</li>
         <li>行为：<code>editToEveryPersistedBranchSchedulesASave</code>；<code>editToAnIgnoredPropertyDoesNotSave</code>；<code>branchWithDidSetStillSaves</code>；<code>macroBeforeAndAfterObservableBehaveTheSame</code>；<code>tableMatchesTheObservedProperties</code></li>
         <li>验收：<code>swift test --traits Settings --filter SettingsModelMacroBehaviorTests</code> 退出码 0（只有单元测试）</li>
-        <li>证据：</li>
+        <li>证据：反例（去掉一个模型的 <code>@SettingsModel</code>，手写列表漏掉 <code>volume</code>）在 MacBook 上退出码 1，<code>✘ Test run with 5 tests in 1 suite failed … with 6 issues</code>。<br>
+          还原后 <code>remote-build --host macbook -- queued-build swift test --traits Settings --filter SettingsModelMacroBehaviorTests …</code> → 退出码 0，<code>✔ Test run with 5 tests in 1 suite passed</code>。</li>
       </ul>
-      <h4>C1. 检查点：宏可以替代手写列表 —— 依赖：步骤 2、3、4</h4>
+      <h4>C1. 检查点：宏可以替代手写列表（已完成） —— 依赖：步骤 2、3、4</h4>
       <ul>
         <li>验收：把 <code>SettingsStoreTests</code> 里的 <code>DemoSettings</code> 临时改用宏（只在本地，不提交），全部 <code>SettingsStoreTests</code> 照样通过 → 宏生成的列表与手写版效果相同</li>
-        <li>证据：</li>
+        <li>证据：<code>DemoSettings</code> 临时贴上 <code>@SettingsModel</code>、删掉手写列表，<code>--filter SettingsStoreTests</code> 在 MacBook 上退出码 0，<code>✔ Test run with 23 tests in 2 suites passed</code>。<br>
+          临时改动以一个提交跑完即 revert，最终代码与改动前一致。</li>
       </ul>
-      <h4>5. 引用类型分支的提醒 —— 第 13 行</h4>
+      <h4>5. 引用类型分支的提醒（已完成） —— 第 13 行</h4>
       <ul>
         <li>依赖：步骤 2</li>
         <li>行为：<code>referenceTypeBranchIsReportedOnce</code>；<code>valueTypeBranchesAreNotReported</code>（用 internal 的检查函数断言被报告的属性名，不断言日志文本）</li>
         <li>验收：<code>swift test --traits Settings --filter SettingsStoreTests</code> 退出码 0（只有单元测试）</li>
-        <li>证据：</li>
+        <li>证据：先写测试时本机 <code>--build-tests</code> 退出码 1（<code>has no member 'reportedReferenceTypeBranchNames'</code>）。<br>
+          <code>remote-build --host macbook -- queued-build swift test --traits Settings --filter SettingsStoreTests …</code> → 退出码 0，<code>✔ Test run with 25 tests in 2 suites passed</code>；记录改为逐条追加后，去掉守卫的反例让 <code>SettingsStoreTests.swift:529</code> 失败。</li>
       </ul>
-      <h4>6. 示例 App、使用指南、插件 skill —— 第 14–17 行</h4>
+      <h4>6. 示例 App、使用指南、插件 skill（已完成） —— 第 14–18 行</h4>
       <ul>
         <li>依赖：步骤 4、5</li>
-        <li>行为：<code>exampleSettingsModelUsesTheMacro</code></li>
+        <li>行为：<code>exampleSettingsModelUsesTheMacro</code>（示例 App 没有测试 target，由下面的构建验收证明）</li>
         <li>验收：从名为 <code>UIFoundation</code> 的目录构建示例 App（<code>swift-xcode-build build --project UIFoundationExample-macOS/UIFoundationExample-macOS.xcodeproj --scheme UIFoundationExample-macOS -- CODE_SIGNING_ALLOWED=NO</code>）退出码 0；<code>rg -n "accessPersistedValues" Documentations/SettingsWindow.md AgentPlugins/</code> 只剩「不用宏时」的说明；两个 <code>plugin.json</code> 都是 1.7.0</li>
-        <li>证据：</li>
+        <li>证据：示例 App 先删手写方法、不加宏时构建退出码 65（<code>Type 'WorkbenchSettings' does not conform to protocol 'SettingsModel'</code>）；贴上 <code>@SettingsModel</code> 后从名为 <code>UIFoundation</code> 的临时副本构建 → 退出码 0，<code>** BUILD SUCCEEDED **</code>。<br>
+          <code>rg -n "accessPersistedValues" Documentations/SettingsWindow.md AgentPlugins/</code> 只剩机制说明、宏的生成结果与「不用宏时」的写法；两个 <code>plugin.json</code> 都是 1.7.0。</li>
       </ul>
-      <h4>C2. 检查点：全 trait 构建与整套设置测试 —— 依赖：步骤 1–6</h4>
+      <h4>C2. 检查点：全 trait 构建与整套设置测试（已完成） —— 依赖：步骤 1–6</h4>
       <ul>
         <li>验收：CLAUDE.md 里的全 trait <code>swift build</code> 退出码 0；<code>swift test --traits Settings --filter Settings</code> 退出码 0，并有汇总行（测试按项目约定放到 MacBook 上跑）</li>
-        <li>证据：</li>
+        <li>证据：本机全 trait <code>queued-build swift build --traits AppKitPlus,…,WelcomePanel …</code> → 退出码 0，<code>Build complete!</code>。<br>
+          <code>remote-build --host macbook -- queued-build swift test --traits Settings --filter Settings …</code> → 退出码 0：<code>✔ Test run with 103 tests in 15 suites passed</code>，宏测试 target <code>✔ Test run with 13 tests in 1 suite passed</code>（自审两轮的修复之后重跑）。</li>
       </ul>
     </div>
   </details>
@@ -567,7 +593,19 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <p>最终验证（自审第 2 轮的修复之后，2026-12-16）：本机全 trait <code>swift build</code> 退出码 0；MacBook（macOS 27.2，Xcode 27.2）上 <code>swift test --traits Settings --filter Settings</code> 退出码 0；示例 App 从名为 <code>UIFoundation</code> 的临时副本构建 <code>BUILD SUCCEEDED</code>。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>测试 target</th><th>套件</th><th>测试数</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td><code>UIFoundationSettingsMacrosTests</code></td><td><code>SettingsModelMacroTests</code></td><td class="numeric">13</td><td>全部通过</td></tr>
+      <tr><td><code>UIFoundationTests</code>（<code>--filter Settings</code>）</td><td>15 个，含新增的 <code>PersistedPropertyTests</code>、<code>SettingsModelMacroBehaviorTests</code></td><td class="numeric">103</td><td>全部通过</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="callout callout-note">
+    <p>没做的验证：没有在下游 Xcode 工程里实测宏信任提示；没有把下游四个 App 迁移到宏（后续项）。</p>
+  </div>
 </section>
 
 <section id="follow-ups">
@@ -580,7 +618,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>9 条，最近一条：可选工序：用了带验收、做小实验，没用独立方案对比</summary>
+    <summary>25 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -595,6 +633,22 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-16</td><td>展开测试用 swift-syntax 自带的 GenericTestSupport</td><td>少引入一个第三方依赖，失败转给 Swift Testing</td></tr>
           <tr><td class="numeric">2026-12-16</td><td>属性表不要求 <code>Sendable</code>，操作都是 <code>@MainActor</code> 闭包</td><td>表只在主线程用；本包是 Swift 5 语言模式，key path 字面量不会推断为 <code>Sendable</code>，要求它会让生成代码在下游报错</td></tr>
           <tr><td class="numeric">2026-12-16</td><td>可选工序：用了带验收、做小实验，没用独立方案对比</td><td>用户选择</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>Accepted</td><td>用户批准，与另外三份设置提案一起认可；实现顺序为宏 → 外部回读 → iCloud，搜索可并行</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>实现方式：每步交给 subagent，照提案跑验收</td><td>用户选择</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>In Progress</td><td>在 <code>feature/settings-model-macro</code> 上开始实现，基线为 <code>main</code></td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>测试 target 推迟到第 3 步声明</td><td>没有源文件的测试 target 会让 manifest 报错；第 3 步有了展开测试再声明</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>生成成员跟随类的访问级别</td><td>下游模型多是 <code>public</code> 类，<code>public</code> 协议的要求要由 <code>public</code> 成员实现；提案初稿漏了这一条</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>生成代码带模块前缀</td><td>宿主模块里有同名类型时不会被遮蔽</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td><code>#if</code> 里的存储 <code>var</code> 报警告，不跟着 <code>#if</code> 生成</td><td>跳过而不提示会悄悄不保存，正是本提案要消除的坑；跟着 <code>#if</code> 生成要把数组字面量拆成逐条追加，复杂度不值</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>非 <code>final</code> 时只生成观察列表</td><td>属性表交给默认实现、不补遵循，宏自己的错误就是唯一一条</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td><code>@Loggable</code> 贴在 internal 协议上，store 遵循它</td><td>FrameworkToolbox 0.19.0 的 <code>@Loggable</code> 给生成成员标 <code>@available(macOS 11…)</code>，贴在标了 macOS 14 的类上会报「more available than enclosing scope」；协议上的默认实现没有这个限制</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>宏也把 MetaCodable 的 <code>@IgnoreCoding</code> / <code>@IgnoreEncoding</code> 当排除标记</td><td>自审第 1 轮：编码里排除、观察仍开着的属性会被当成分支，类型不是 Codable 时报错落在展开代码里；下游五个 App 里四个用 MetaCodable</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>引用类型分支的报告改为逐条追加记录</td><td>自审第 1 轮：整体赋值时，去掉「只报一次」的守卫测试也照样通过</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>下游影响补上 Xcode 的宏信任</td><td>自审第 2 轮：UIFoundation 第一次带宏，下游 Xcode 工程要信任它，CI 要跳过宏校验</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>同步改 <code>AGENTS.md</code> 的 Settings 一行与依赖表</td><td>那一行写的正是本提案改掉的约定；改动地图初稿漏了它</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>C1 用「临时提交 + revert」在 MacBook 上跑</td><td>验收要求改动不留在代码里，而 <code>remote-build</code> 只接受已提交的改动</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>实现者可以自己提交代码再跑测试</td><td>项目约定 <code>swift test</code> 放到 MacBook 上跑，<code>remote-build</code> 只接受已提交的改动；提案文件仍由主会话改</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>实现完成，待用户看过后收尾</td><td>6 个落地步骤与 C1、C2 完成；自审两轮，修 2 条一般、4 条建议，2 条建议登记为不修</td></tr>
         </tbody>
       </table>
       </div>

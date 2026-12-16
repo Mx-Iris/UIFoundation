@@ -26,6 +26,7 @@ UIFoundation                     umbrella product — @_exported imports the mod
     └── UIFoundationCarbonInternal      private HIToolbox / NSMenu headers
 
 UIFoundationSettings             `Settings` trait, macOS 14+ / iOS 17+ / tvOS 17+ / watchOS 10+ / visionOS 1+; model layer
+└── UIFoundationSettingsMacros    `@SettingsModel` / `@PersistenceIgnored` plugin, on swift-syntax
 UIFoundationSettingsUI           `Settings` trait; page building blocks macOS 14+ / iOS 17+ / visionOS 1+, window macOS only, list host iOS / visionOS
 UIFoundationComponent            frame-computing layout system ported from lkzhao/UIComponent
 UIFoundationWindowedRows         data layer for tables of millions of rows; depends on no target here
@@ -45,6 +46,7 @@ AppKitPlus (binary)              linked into UIFoundationAppKit and UIFoundation
   so `import UIFoundation` still sees it on macOS. Contract: [WindowedRows.md](Documentations/WindowedRows.md).
 - `Tests/UIFoundationTests/` — the main test target; coverage is sparse. `Tests/UIFoundationWindowedRowsTests/`
   tests `UIFoundationWindowedRows` on its own, without building the AppKit layers.
+  `Tests/UIFoundationSettingsMacrosTests/` checks `@SettingsModel`'s expansion and diagnostics.
 - `UIFoundationExample-macOS/` — the demo browser app, plus the `ComponentLayoutExample` package.
 - `Documentations/` — one guide per component, indexed in `Documentations/README.md` (Chinese);
   decision records in `Documentations/Evolutions/`.
@@ -53,8 +55,9 @@ AppKitPlus (binary)              linked into UIFoundationAppKit and UIFoundation
 
 | Dependency | Used for |
 |---|---|
-| `FrameworkToolbox` (Mx-Iris) | the `.box` namespace; `NotificationCenter.Backport` (module `FoundationToolbox`); `Mutex` and, in `UIFoundationWindowedRows`, the `@Loggable` / `@Signpostable` macros (module `OSToolbox`) |
+| `FrameworkToolbox` (Mx-Iris) | the `.box` namespace; `NotificationCenter.Backport` (module `FoundationToolbox`); `Mutex` and, in `UIFoundationWindowedRows` and `UIFoundationSettings`, the `@Loggable` / `@Signpostable` macros (module `OSToolbox`) |
 | `AssociatedObject` (p-x9) | the `@AssociatedObject` macro |
+| `swift-syntax` (swiftlang) | the `UIFoundationSettingsMacros` plugin behind `@SettingsModel`; its range is kept equal to FrameworkToolbox's so the graph resolves one version |
 | `AppKitPlus` (AppKitSupportProgram, **binary**) | UIKit APIs ported to AppKit, behind the `AppKitPlus` trait (default off) |
 
 `Package.swift` declares dependencies through a custom `.package(local:remote:)` helper. Consumed as
@@ -198,8 +201,9 @@ Opt-in traits (wiring in the trait block below):
   [WelcomePanel.md](Documentations/WelcomePanel.md). Rounded corners rest on explicit
   `clipsToBounds = true` and the list insets on `.sourceList`; remove either and they vanish.
 - **Settings window** (`Settings`) — `UIFoundationSettings/`, `UIFoundationSettingsUI/` —
-  [SettingsWindow.md](Documentations/SettingsWindow.md). `accessPersistedValues()` must read every
-  encoded property; a change to one it skips never schedules an auto-save.
+  [SettingsWindow.md](Documentations/SettingsWindow.md). A property `accessPersistedValues()` skips
+  never schedules an auto-save: `@SettingsModel` writes the method, but not for a stored `var` inside
+  `#if` (it warns), and a hand-written one must list every encoded property.
 - **SpotlightPanel** (`SpotlightPanel`, enables `AppleInternal` + `Navigation`) —
   `UIFoundationAppleInternal/SpotlightPanel/` — [SpotlightPanel.md](Documentations/SpotlightPanel.md).
   The window stays borderless: `.titled` draws a second platter 40 pt outside the real one.
