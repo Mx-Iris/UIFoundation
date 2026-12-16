@@ -1,6 +1,7 @@
 #if Settings
 
 import Foundation
+import OSToolbox
 
 /// Keeps a store's synchronized branches and a cloud key-value store in step:
 /// one key per branch marked ``CloudSynchronized()``, holding the branch's
@@ -39,7 +40,9 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
     static var maximumKeyLength: Int { 128 }
 
     /// The largest value `NSUbiquitousKeyValueStore` takes for one key, in
-    /// bytes.
+    /// bytes: the documentation's "1 megabyte" is binary —
+    /// `-[SYDRemotePreferencesSource maximumDataLengthPerKey]`, which
+    /// `NSUbiquitousKeyValueStore` forwards to, returns `0x100000`.
     static var maximumValueLength: Int { 1_048_576 }
 
     let keyValueStore: any CloudKeyValueStore
@@ -70,13 +73,22 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
     /// the change waits, and ``savingDidResume()`` reconciles every branch.
     private var hasReconcileDeferredBySuspendedSaving = false
 
-    /// Names of the branches whose iCloud value this build could not decode.
+    /// Names of the branches whose iCloud value this build could not decode —
+    /// most likely a later build's format. Such a branch is not uploaded:
+    /// its local value, in this build's older format, would replace the
+    /// newer one on every device. Lifted when the key next holds a value
+    /// that decodes, or none at all; otherwise it lasts for the run, as the
+    /// store's suspended saving does for a settings file it cannot read.
     private(set) var unreadableBranchNames: Set<String> = []
 
-    /// Names of the branches skipped for being over ``maximumValueLength``.
+    /// Names of the branches an upload skipped for an encoding over
+    /// ``maximumValueLength``; each is reported once a run. The size is
+    /// checked at every upload, so a branch that shrinks uploads again.
     private(set) var reportedOversizedBranchNames: Set<String> = []
 
-    /// How many quota violations the cloud store reported.
+    /// How many quota violations the cloud store reported. Each is logged
+    /// and nothing more: the write that broke the quota did not take, and
+    /// which one it was is not reported.
     private(set) var reportedQuotaViolationCount = 0
 
     /// Iterates the cloud store's external change stream; started by
@@ -184,6 +196,8 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
             guard let settledEncoding = store.persistedBaseline[branch.property.name] else { continue }
             switch keyValueStore.data(forKey: branch.key) {
             case nil:
+                // Nothing there for an upload to replace.
+                unreadableBranchNames.remove(branch.property.name)
                 upload(settledEncoding, for: branch)
             case settledEncoding?:
                 lastSynchronizedEncodings[branch.property.name] = settledEncoding
@@ -212,7 +226,11 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
     /// file could not take it. The change waits for ``savingDidResume()``.
     private func handleExternalChange(_ change: CloudKeyValueStoreChange) {
         guard let store else { return }
-        if case .quotaViolation = change.reason { return }
+        if case .quotaViolation = change.reason {
+            reportedQuotaViolationCount += 1
+            #log(.fault, "iCloud key-value storage for \(String(describing: Value.self), privacy: .public) is over its quota (1,024 keys, 1 MB in all); the write that exceeded it did not take")
+            return
+        }
         guard !store.isSavingSuspended else {
             hasReconcileDeferredBySuspendedSaving = true
             return
@@ -245,12 +263,17 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
     /// bytes differ — say, a build that lacks a field — which would
     /// otherwise have two builds rewriting each other's value for ever.
     ///
-    /// A value that does not decode is skipped.
+    /// A value that does not decode is skipped, and marks the branch
+    /// unreadable: it is not uploaded until a value that decodes arrives.
+    /// One that does lifts the mark. The check runs only when the value would
+    /// be adopted — a branch changed here keeps its value without decoding
+    /// the cloud's, and keeps whatever mark it had.
     private func adoptCloudValue(_ cloudEncoding: Data, for branch: SynchronizedBranch) {
         guard let store else { return }
         let name = branch.property.name
         let localEncoding = try? branch.property.encodedValue(store.value)
         if let localEncoding, localEncoding == cloudEncoding {
+            unreadableBranchNames.remove(name)
             lastSynchronizedEncodings[name] = cloudEncoding
             return
         }
@@ -260,8 +283,11 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
         do {
             try branch.property.decodeValue(cloudEncoding, store.value)
         } catch {
+            unreadableBranchNames.insert(name)
+            #log(.error, "The iCloud value of settings branch '\(name, privacy: .public)' of \(String(describing: Value.self), privacy: .public) does not decode — probably a later version's format; keeping the local value and not uploading the branch for the rest of this run: \(String(describing: error), privacy: .public)")
             return
         }
+        unreadableBranchNames.remove(name)
         let adoptedEncoding = (try? branch.property.encodedValue(store.value)) ?? cloudEncoding
         lastSynchronizedEncodings[name] = adoptedEncoding
         if adoptedEncoding == store.persistedBaseline[name] {
@@ -271,10 +297,30 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
         }
     }
 
+    /// Writes `encoding` to `branch`'s key — unless the branch's cloud value
+    /// is one this build cannot read, or `encoding` is too large for a key.
     private func upload(_ encoding: Data, for branch: SynchronizedBranch) {
+        let name = branch.property.name
+        guard !unreadableBranchNames.contains(name) else { return }
+        guard encoding.count <= Self.maximumValueLength else {
+            if reportedOversizedBranchNames.insert(name).inserted {
+                #log(.fault, "Settings branch '\(name, privacy: .public)' of \(String(describing: Value.self), privacy: .public) encodes to \(encoding.count, privacy: .public) bytes, over iCloud key-value storage's \(Self.maximumValueLength, privacy: .public) per key; it is not synchronized while it stays that large")
+            }
+            return
+        }
         keyValueStore.set(encoding, forKey: branch.key)
         lastSynchronizedEncodings[branch.property.name] = encoding
     }
 }
+
+/// Carries the synchronizer's logger. On a protocol rather than on
+/// ``SettingsCloudSynchronizer`` for the reason ``SettingsStoreLogging``
+/// gives: the macro's members are available from macOS 11, more than the
+/// class.
+@Loggable(subsystem: "UIFoundationSettings", category: "SettingsCloudSynchronizer")
+protocol SettingsCloudSynchronizerLogging {}
+
+@available(macOS 14.0, iOS 17.0, macCatalyst 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *)
+extension SettingsCloudSynchronizer: SettingsCloudSynchronizerLogging {}
 
 #endif
