@@ -740,7 +740,13 @@ the load returns, so nothing is reloaded in the middle of it. A store that has n
 listens nor reads before saving: without a load it has nothing on disk to compare with.
 
 **What the store compares against.** It keeps the exact bytes it last read or wrote, and each
-branch's encoding as of that moment. On a report it reads the file synchronously, then:
+branch's encoding as of that moment. A `load()` that decodes nothing — no file, a failed read,
+bytes it cannot decode — leaves the value alone and so leaves the encodings alone too; it records
+only what the file held. The exception is a store's first load, which has no encodings yet and
+takes the default value's: with none, every branch would look changed here, and the first merge
+would write the defaults over a readable file. A later load therefore never turns an edit not yet
+written into one that looks stored, which the next merge would replace and whose save it would
+drop. On a report it reads the file synchronously, then:
 
 | The file now holds | The store |
 |---|---|

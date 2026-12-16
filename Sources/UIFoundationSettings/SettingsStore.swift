@@ -110,22 +110,29 @@ public final class SettingsStore<Value: SettingsModel> {
     @ObservationIgnored
     private var lastPersistedData: Data?
 
-    /// Each branch's sorted-keys encoding as of the last load, save or
-    /// merged external change, keyed by ``PersistedProperty/name``. A
-    /// branch whose current encoding differs was changed here and not yet
-    /// written; a merge leaves such a branch's entry as it was, so it stays
-    /// that way. Empty for a model without a property table.
+    /// Each branch's sorted-keys encoding as of the last save, merged
+    /// external change, or load that decoded something — or the first load,
+    /// whatever it found — keyed by ``PersistedProperty/name``. A branch
+    /// whose current encoding differs was changed here and not yet written;
+    /// a merge leaves such a branch's entry as it was, so it stays that way.
+    /// Empty for a model without a property table.
     @ObservationIgnored
     private(set) var persistedBaseline: [String: Data] = [:]
 
-    /// The whole value's sorted-keys encoding as of the last load or save,
-    /// or of the last merge that left nothing here unwritten — `nil` before
-    /// the first load and when encoding failed. A current encoding that
-    /// differs means memory holds a change made here and not yet written,
-    /// listed in the property table or not. Kept for a model without a table
-    /// too.
+    /// The whole value's sorted-keys encoding as of the same moments as
+    /// ``persistedBaseline``, except a merge that left a change made here
+    /// unwritten — `nil` before the first load and when encoding failed. A
+    /// current encoding that differs means memory holds a change made here
+    /// and not yet written, listed in the property table or not. Kept for a
+    /// model without a table too.
     @ObservationIgnored
     private(set) var persistedValueEncoding: Data?
+
+    /// Whether a load, save or merge has recorded a baseline yet. Before
+    /// one has, ``persistedBaseline`` and ``persistedValueEncoding`` are
+    /// empty, not a record of anything stored.
+    @ObservationIgnored
+    private var hasRecordedPersistedState = false
 
     /// Counts merges that wrote an external value into memory. The
     /// asynchronous ``save()`` compares it across its write: a merge made
@@ -259,11 +266,9 @@ public final class SettingsStore<Value: SettingsModel> {
         return .failed(error)
     }
 
-    /// Records a load that read nothing. The value in effect — the default,
-    /// or whatever was loaded before — becomes the baseline, so an external
-    /// change arriving later finds no branch changed here.
+    /// Records a load that read nothing.
     private func recordFailedRead(_ error: any Error) -> LoadOutcome {
-        recordPersisted(nil, encodings: currentEncodings())
+        recordLoadThatDecodedNothing(nil)
         return Self.outcome(ofFailedLoad: error)
     }
 
@@ -276,8 +281,26 @@ public final class SettingsStore<Value: SettingsModel> {
         } catch {
             // The bytes stay on record even though they could not be read; see
             // `lastPersistedData`.
-            recordPersisted(data, encodings: currentEncodings())
+            recordLoadThatDecodedNothing(data)
             return .failed(error)
+        }
+    }
+
+    /// Records a load that left the value as it was — nothing stored, a read
+    /// that failed, or bytes that do not decode — with `data` as what
+    /// storage holds.
+    ///
+    /// Only when nothing has been recorded yet does the value in effect, the
+    /// default, become the baseline: an empty baseline would make every branch
+    /// look changed here, and the first merge would write the defaults over a
+    /// readable file. A later such load keeps the baseline it found. The
+    /// value in memory may hold an edit not yet written, and recording it as
+    /// stored would let the next external change replace it and drop its save.
+    private func recordLoadThatDecodedNothing(_ data: Data?) {
+        if hasRecordedPersistedState {
+            lastPersistedData = data
+        } else {
+            recordPersisted(data, encodings: currentEncodings())
         }
     }
 
@@ -561,6 +584,7 @@ public final class SettingsStore<Value: SettingsModel> {
     /// Records what storage now holds: its bytes, and the encodings taken
     /// when those bytes were produced.
     private func recordPersisted(_ data: Data?, encodings: Encodings) {
+        hasRecordedPersistedState = true
         lastPersistedData = data
         persistedBaseline = encodings.branches
         persistedValueEncoding = encodings.value
