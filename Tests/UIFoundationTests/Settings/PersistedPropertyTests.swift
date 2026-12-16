@@ -228,6 +228,20 @@ struct PersistedPropertyTests {
         #expect(destination.general == HandBuiltTableSettings.General(depth: 12, isEnabled: true))
     }
 
+    @Test("the decode-only check tells decodable data from undecodable without touching any model")
+    func canDecodeChecksWithoutAssigning() throws {
+        guard #available(macOS 14.0, iOS 17.0, macCatalyst 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *) else { return }
+        let generalProperty = try #require(HandBuiltTableSettings.persistedProperties.first { $0.name == "general" })
+
+        let source = HandBuiltTableSettings()
+        source.general = .init(depth: 12, isEnabled: true)
+        let encodedGeneral = try generalProperty.encodedValue(source)
+
+        #expect(generalProperty.canDecode(encodedGeneral))
+        #expect(!generalProperty.canDecode(Data(#"{"depth":"not a number"}"#.utf8)))
+        #expect(!generalProperty.canDecode(Data("not JSON".utf8)))
+    }
+
     @Test("a hand-built entry is synchronized only when it says so")
     func handBuiltEntryCanBeSynchronized() throws {
         guard #available(macOS 14.0, iOS 17.0, macCatalyst 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *) else { return }

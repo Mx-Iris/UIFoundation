@@ -676,6 +676,61 @@ struct SettingsCloudSynchronizerTests {
         #expect(keyValueStore.values[appearanceKey] == (try cloudEncoding(of: laterAppearance)), "uploads did not resume once the mark was lifted")
     }
 
+    @Test("a branch changed here that meets an iCloud value this build cannot decode keeps its value, is saved, and is not uploaded over it")
+    func dirtyBranchMeetingAnUndecodableCloudValueIsNotUploaded() async throws {
+        let storage = SynchronizerTestStorage(initialData: try storedSettings())
+        let keyValueStore = InMemoryCloudKeyValueStore()
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore)
+        await store.load()
+        let synchronizer = try #require(store.cloudSynchronizer)
+
+        // Edited here and not yet written when the undecodable value arrives.
+        let localAppearance = SynchronizedSettings.Appearance(theme: "edited here", fontSize: 16)
+        store.value.appearance = localAppearance
+        let remoteGeneral = SynchronizedSettings.General(opensAtLogin: true)
+        keyValueStore.replaceValue(undecodableData, forKey: appearanceKey)
+        keyValueStore.replaceValue(try cloudEncoding(of: remoteGeneral), forKey: generalKey)
+        keyValueStore.removeRecordedEvents()
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .serverChange, changedKeys: [appearanceKey, generalKey]))
+
+        // The clean branch in the same change shows that the change was handled.
+        #expect(await waitUntil { store.value.general == remoteGeneral }, "the change was never handled")
+        #expect(store.value.appearance == localAppearance, "an unsaved local edit was replaced")
+        #expect(synchronizer.unreadableBranchNames == ["appearance"], "the undecodable value was not noticed on a branch changed here")
+
+        try await store.save()
+        #expect(try storedValue(of: storage).appearance == localAppearance, "the local edit did not reach the file")
+        #expect(!keyValueStore.writtenKeys.contains(appearanceKey), "the local value was uploaded over a value this build cannot read")
+        #expect(keyValueStore.values[appearanceKey] == undecodableData)
+
+        // A readable value lifts the mark as on a clean branch.
+        let readableAppearance = SynchronizedSettings.Appearance(theme: "readable again", fontSize: 18)
+        keyValueStore.replaceValue(try cloudEncoding(of: readableAppearance), forKey: appearanceKey)
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .serverChange, changedKeys: [appearanceKey]))
+        #expect(await waitUntil { store.value.appearance == readableAppearance }, "a readable value after an unreadable one was not adopted")
+        #expect(synchronizer.unreadableBranchNames.isEmpty, "a readable value did not lift the mark")
+    }
+
+    @Test("a branch changed here keeps no mark when the iCloud value it meets decodes")
+    func dirtyBranchMeetingADecodableCloudValueIsNotMarked() async throws {
+        let storage = SynchronizerTestStorage(initialData: try storedSettings())
+        let keyValueStore = InMemoryCloudKeyValueStore()
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore)
+        await store.load()
+        let synchronizer = try #require(store.cloudSynchronizer)
+
+        let localAppearance = SynchronizedSettings.Appearance(theme: "edited here", fontSize: 16)
+        store.value.appearance = localAppearance
+        let remoteGeneral = SynchronizedSettings.General(opensAtLogin: true)
+        keyValueStore.replaceValue(try cloudEncoding(of: SynchronizedSettings.Appearance(theme: "elsewhere", fontSize: 30)), forKey: appearanceKey)
+        keyValueStore.replaceValue(try cloudEncoding(of: remoteGeneral), forKey: generalKey)
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .serverChange, changedKeys: [appearanceKey, generalKey]))
+
+        #expect(await waitUntil { store.value.general == remoteGeneral }, "the change was never handled")
+        #expect(store.value.appearance == localAppearance)
+        #expect(synchronizer.unreadableBranchNames.isEmpty, "a decodable value marked the branch unreadable")
+    }
+
     @Test("a quota violation is reported, even while saving is suspended, and changes nothing")
     func quotaViolationIsLogged() async throws {
         let storage = SynchronizerTestStorage(initialData: try storedSettings())

@@ -44,6 +44,9 @@ public struct PersistedProperty<Model: SettingsModel> {
     /// when decoding throws.
     let decodeValue: @MainActor (Data, Model) throws -> Void
 
+    /// Whether the data decodes as the property's value. Assigns nothing.
+    let canDecode: @MainActor (Data) -> Bool
+
     /// - Parameters:
     ///   - keyPath: The property.
     ///   - name: The property's name in source, without backticks.
@@ -69,6 +72,7 @@ public struct PersistedProperty<Model: SettingsModel> {
         decodeValue = { data, model in
             model[keyPath: keyPath] = try JSONDecoder().decode(Value.self, from: data)
         }
+        canDecode = { _ in true }
     }
 }
 
