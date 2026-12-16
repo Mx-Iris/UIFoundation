@@ -778,7 +778,8 @@ type. Apply the marker to a view wrapped in `AnyView`, to an `if` / `else`, or t
 `@ViewBuilder` function that returns a conditional view, and the rows off screen cannot be scrolled
 to — silently. A plain `.id` behaves the same, so this is SwiftUI's rule, not the library's. Apply
 the marker directly to the control, or inside a custom `View` or `ViewModifier` of static type; when
-the control sits in a conditional branch, mark the control inside the branch:
+the control sits in a conditional branch — `if let`, `if` / `else`, `switch` — mark the control
+inside the branch:
 
 ```swift
 if let workspaceIndex {
@@ -907,7 +908,10 @@ SettingsViewController(title: "Settings", searchFieldVisibility: .automatic) { �
   way for the host to open the window revealing an item.
 
 Tests: `SettingsSearchDeclarationTests`, `SettingsSearchIndexTests`, `SettingsSearchRevealTests`
-(a 48-row grouped `Form` in a window off screen, failing with `documentVisibleRect` before and after),
+(a 48-row grouped `Form` in a window off screen, failing with `documentVisibleRect` before and after;
+`revealReachesATargetInsideAnIfLetBranch`, `…InsideAnIfElseBranch` and `…InsideASwitchCase` back
+the marker-inside-the-branch rule above, and `revealDoesNotReachATargetMarkedOutsideAConditional`
+keeps the failure it warns about reproduced),
 `SettingsSearchSidebarTests` (the window controller and an embedded root view), `SettingsSearchListHostTests`
 (the list hosts' logic, run on macOS because the test target links the presentation layer only
 there), and `sidebarSceneShowsTheSearchField` in `SettingsSceneTests`. They time the highlight

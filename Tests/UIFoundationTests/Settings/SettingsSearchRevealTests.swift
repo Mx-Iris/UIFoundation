@@ -546,9 +546,9 @@ private struct HighlightProbe: View {
 /// Records a row's frame and the highlight it sees.
 ///
 /// Always applied, never through `if` / `else` or `AnyView`: a grouped `Form` finds the `.id` of
-/// a row it has not rendered only through statically typed views, so a row built from
-/// conditional or type-erased content cannot be scrolled to (measured on macOS 27.2, with a plain
-/// `.id` as much as with `settingsSearchTarget`).
+/// a row it has not rendered only through statically typed views, so an identity put on a
+/// conditional or type-erased view cannot be scrolled to (measured on macOS 27.2, with a plain
+/// `.id` as much as with `settingsSearchTarget`). Inside a branch, on the control, it can.
 private struct RecordingModifier: ViewModifier {
     let itemID: SettingsSearchItem.ID
     let frameRecorder: TargetFrameRecorder?
