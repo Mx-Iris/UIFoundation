@@ -99,6 +99,39 @@ struct SettingsModelMacroTests {
         )
     }
 
+    /// A table entry's name is the stable identifier later features key on, so a
+    /// backticked property keeps its backticks in code and drops them in the name.
+    @Test
+    func namesABacktickedPropertyWithoutItsBackticks() {
+        assertSettingsModelExpansion(
+            #"""
+            @SettingsModel
+            final class Settings: PersistentSettings {
+                var `default` = General()
+                var general = General()
+            }
+            """#,
+            expandedSource: #"""
+            final class Settings: PersistentSettings {
+                var `default` = General()
+                var general = General()
+
+                @MainActor func accessPersistedValues() {
+                    _ = `default`
+                    _ = general
+                }
+
+                @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
+                    [
+                        UIFoundationSettings.PersistedProperty(\Settings.`default`, name: "default"),
+                        UIFoundationSettings.PersistedProperty(\Settings.general, name: "general"),
+                    ]
+                }
+            }
+            """#
+        )
+    }
+
     @Test
     func includesPropertiesWithObservers() {
         assertSettingsModelExpansion(

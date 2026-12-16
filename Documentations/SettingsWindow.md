@@ -126,7 +126,9 @@ has not been decided. Neither brings a dependency-injection framework or an intr
 `UIFoundationSettings` does build a macro plugin, `UIFoundationSettingsMacros`, for
 [`@SettingsModel`](#2-the-settings-model), so a host that uses only the model layer now compiles
 swift-syntax as well — at the same version range as FrameworkToolbox's macros, so the graph keeps one
-swift-syntax — and it links FrameworkToolbox's `OSToolbox` for its logging.
+swift-syntax — and it links FrameworkToolbox's `OSToolbox` for its logging. Being a macro source,
+the package also has to be trusted once in Xcode (the "Trust & Enable" prompt on the first build),
+and an unattended `xcodebuild` needs `-skipMacroValidation`, as with any package that ships macros.
 
 `UIFoundationSettingsUI` ships its own `Resources/Localizable.xcstrings`, because it has
 user-facing text of its own (the back / forward buttons) and `#bundle` only resolves for a target

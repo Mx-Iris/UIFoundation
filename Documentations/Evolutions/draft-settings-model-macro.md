@@ -75,7 +75,7 @@ XCOrganizer 在这个方法上写了 15 行注释，专门警告另一个同样�
    - 贴在非 class 上：报错。
    - 贴在非 `final` 的 class 上：报错，并给出加上 `final` 的 fix-it。属性表的类型是 `[PersistedProperty<Self>]`，生成代码里写的是具体类名，非 final 的类满足不了这个要求，与其让用户看到一串看不懂的类型错误，不如直接报出原因。
    - 一个被持久化的属性都没有：警告。
-   - `#if` 块里的存储 `var`（嵌套的 `#if` 也算）：宏不跟着 `#if` 生成代码，所以逐个警告，提示移出 `#if` 或标 `@PersistenceIgnored`；已经标了 `@PersistenceIgnored` 或 `@ObservationIgnored` 的不警告。
+   - `#if` 块里的存储 `var`（嵌套的 `#if` 也算）：宏不跟着 `#if` 生成代码，所以逐个警告，提示移出 `#if` 或标 `@PersistenceIgnored`；带第 2 条任一排除标记（`@PersistenceIgnored`、`@ObservationIgnored`、`@IgnoreCoding`、`@IgnoreEncoding`）的不警告。
    - 非 `final` 时只生成 `accessPersistedValues()`，属性表交给协议的默认实现，extension 部分不生成，让宏自己的那条错误是用户看到的唯一一条。
 8. **宏所在的位置**：新增宏 target `UIFoundationSettingsMacros`，`UIFoundationSettings` 依赖它。本包直接依赖 swift-syntax，版本约束与 FrameworkToolbox 一致（`"600.0.0" ..< "604.0.0"`），依赖图里不会多出新版本。宏的声明放在 `UIFoundationSettings` 里，和整个模块一样包在 `#if Settings` 之内。
 
@@ -191,6 +191,11 @@ public macro SettingsModel() = #externalMacro(module: "UIFoundationSettingsMacro
 /// Leaves a stored property out of ``SettingsModel()``'s observation list and
 /// property table: changing it does not schedule a save, and per-branch merging
 /// and synchronization skip it. Does not affect encoding.
+///
+/// MetaCodable's `@IgnoreCoding` and `@IgnoreEncoding` leave a property out the
+/// same way, so a property carrying one needs no `@PersistenceIgnored`. A
+/// property that a hand-written `Codable` leaves out must be marked with it:
+/// the macro cannot see the coding keys.
 @attached(peer)
 public macro PersistenceIgnored() = #externalMacro(module: "UIFoundationSettingsMacros", type: "PersistenceIgnoredMacro")
 
@@ -260,6 +265,7 @@ extension SettingsModel {
 - 本仓库：`UIFoundationSettings`、`UIFoundationSettingsUI`（无需改动）、示例 App（迁移到宏）。
 - 下游仓库：LyricsX、XCOrganizer、HerdrSidecar、ReverseEngineeringToolbox 都在手写 `accessPersistedValues()`。升级后不改也能编译，想用宏时贴上 `@SettingsModel`、删掉手写方法即可；它们的 MetaCodable `@Codable` 与宏可以并存。
 - 构建成本：只用 `UIFoundationSettings` product 的宿主，从此要编译 swift-syntax（SwiftPM 有预编译版本时除外）。四个下游都已经通过 MetaCodable 或 FrameworkToolbox 依赖 swift-syntax，实际不增加成本。
+- 宏信任：UIFoundation 从此自带宏，Xcode 会把它当作一个新的宏来源，下游 Xcode 工程第一次构建时要在提示里信任（Trust & Enable）它；无人值守的 `xcodebuild` 要加 `-skipMacroValidation`。这是 Xcode 对所有带宏的包的通行规则，没有在下游工程里实测提示文字。
 
 ### 文档与示例（条件项）
 
@@ -351,6 +357,7 @@ C2. **检查点：全 trait 构建与整套设置测试**（已完成） —— 
 | 2026-12-16 | `@Loggable` 贴在 internal 协议上，store 遵循它 | FrameworkToolbox 0.19.0 的 `@Loggable` 给生成成员标 `@available(macOS 11…)`，贴在标了 macOS 14 的类上会报「more available than enclosing scope」；协议上的默认实现没有这个限制 |
 | 2026-12-16 | 宏也把 MetaCodable 的 `@IgnoreCoding` / `@IgnoreEncoding` 当排除标记 | 自审第 1 轮：编码里排除、观察仍开着的属性会被当成分支，类型不是 Codable 时报错落在展开代码里；下游五个 App 里四个用 MetaCodable |
 | 2026-12-16 | 引用类型分支的报告改为逐条追加记录 | 自审第 1 轮：整体赋值时，去掉「只报一次」的守卫测试也照样通过 |
+| 2026-12-16 | 下游影响补上 Xcode 的宏信任 | 自审第 2 轮：UIFoundation 第一次带宏，下游 Xcode 工程要信任它，CI 要跳过宏校验 |
 | 2026-12-16 | 同步改 `AGENTS.md` 的 Settings 一行与依赖表 | 那一行写的正是本提案改掉的约定；改动地图初稿漏了它 |
 | 2026-12-16 | C1 用「临时提交 + revert」在 MacBook 上跑 | 验收要求改动不留在代码里，而 `remote-build` 只接受已提交的改动 |
 | 2026-12-16 | 实现者可以自己提交代码再跑测试 | 项目约定 `swift test` 放到 MacBook 上跑，`remote-build` 只接受已提交的改动；提案文件仍由主会话改 |
