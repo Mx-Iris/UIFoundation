@@ -696,11 +696,12 @@ release note 写一句：设置界面新增搜索——`SettingsPage` 上声明 
 
 测试命令统一为 `queued-build swift test --traits Settings --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/UIFoundation-SettingsSearch --filter <套件>`，按项目记忆放在家里的 MacBook Pro 上跑（代码经 git 拉取）。「通过」指原始退出码为 0，输出以 `Test run with … tests` 汇总行结尾，且没有失败。窗口测试只用 `Task.yield()` 等待，不用真实时间；高亮计时用测试注入的立即时钟；不模拟点击，选中结果一律直接写会话状态或调用 `open(_:with:)`。
 
-1. **声明 API** —— 改动地图第 1、2、3 行
+1. **声明 API**（已完成） —— 改动地图第 1、2、3 行
    - 依赖：无
-   - 行为：`pageWithoutDeclarationsHasNoSearchEntries`、`searchKeywordsAppendAcrossCalls`、`searchItemsAppendAcrossCallsInDeclarationOrder`、`searchItemsBuilderSupportsIfForAndAvailability`、`existingPageInitializersStillCompileUnchanged`
+   - 行为：`pageWithoutDeclarationsHasNoSearchEntries`、`searchKeywordsAppendAcrossCalls`、`searchItemsAppendAcrossCallsInDeclarationOrder`、`searchItemsBuilderSupportsIfForAndAvailability`、`existingPageInitializersStillCompileUnchanged`、`itemIdentifierIsExplicit`
    - 验收：`--filter SettingsSearchDeclarationTests` 通过；`UIFoundationSettingsUI` 按 0043 的做法交叉编译到 iOS 模拟器、Mac Catalyst、visionOS 模拟器，退出码都是 0
-   - 证据：（实现时填）
+   - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'SettingsSearchItem' in scope`）；`UIFoundationSettingsUI` 交叉编译到 `arm64-apple-ios17.0-simulator`、`arm64-apple-ios17.0-macabi`、`arm64-apple-xros1.0-simulator` 均退出码 0。
+     MacBook 上 `--filter SettingsSearchDeclarationTests` → 退出码 0，`✔ Test run with 6 tests in 1 suite passed`。
 2. **匹配与排序** —— 第 4、5 行
    - 依赖：1
    - 行为：`emptyOrWhitespaceQueryHasNoResults`、`pageTitlesMatchWithoutDeclarations`、`matchingIgnoresCaseDiacriticsAndWidth`、`wordPrefixMatchesInsideTitles`、`substringMatchesInsideWords`、`everyQueryWordMustMatch`、`keywordsFindWhatTitlesDoNot`、`itemsDoNotMatchOnTheirPageTitle`、`betterTiersRankFirst`、`tiesKeepDeclarationOrderWithPagesBeforeTheirItems`、`chineseTitlesMatchByPrefixAndSubstring`、`hasDeclaredSearchEntriesOnlyWithKeywordsOrItems`
