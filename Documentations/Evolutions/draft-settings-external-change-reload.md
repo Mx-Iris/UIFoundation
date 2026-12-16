@@ -163,8 +163,9 @@ extension SettingsStorage {
 监听器（`FileSystemChangeMonitor.swift`，internal）：
 
 ```swift
+@Loggable(subsystem: "UIFoundationSettings", category: "FileSystemChangeMonitor")
 final class FileSystemChangeMonitor: Sendable {
-    static let quietPeriod: Duration = .milliseconds(100)
+    static let quietPeriod: DispatchTimeInterval = .milliseconds(100)
 
     init(fileURL: URL, onChange: @escaping @Sendable () -> Void)
     func cancel()
@@ -243,11 +244,12 @@ private func readStorageBeforeSaving()                     // save() prologue wh
    - 证据：先写测试时本机 `--build-tests` 退出码 1（`has no member 'makeExternalChangeStream'`）；本机 `swift build --traits Settings` 退出码 0。
      `remote-build --host macbook -- queued-build swift test --traits Settings --filter "SettingsStoreTests|SettingsStoreExternalChangeTests" …` → 退出码 0，`✔ Test run with 27 tests in 3 suites passed`。
 
-2. **文件监听器** —— 第 2、3、5、7 行
+2. **文件监听器**（已完成） —— 第 2、3、5、7 行
    - 依赖：步骤 1
-   - 行为：`atomicReplacementIsReported`；`inPlaceWriteIsReported`；`deletionThenRecreationIsReported`；`burstOfWritesYieldsOnce`；`writeFromAnotherProcessIsReported`；`cancellingStopsReportingAndClosesDescriptors`
+   - 行为：`atomicReplacementIsReported`；`inPlaceWriteIsReported`；`deletionThenRecreationIsReported`；`burstOfWritesYieldsOnce`；`writeFromAnotherProcessIsReported`；`cancellingStopsReportingAndClosesDescriptors`；`inPlaceWriteAfterAtomicReplacementIsReported`；`missingDirectoryIsCreatedAndWatched`；`endingTheStreamClosesDescriptors`
    - 验收：`swift test --traits Settings --filter FileSystemChangeMonitorTests` 退出码 0。其中「另一个进程」用 `Process` 跑 `/bin/sh -c 'printf … > tmp && mv tmp Settings.json'`，是真正的跨进程写入
-   - 证据：
+   - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'FileSystemChangeMonitor' in scope`）；反例（安静期改为 0 ms）让 `burstOfWritesYieldsOnce` 失败，随后 revert。
+     `remote-build --host macbook -- queued-build swift test --traits Settings --filter "FileSystemChangeMonitorTests|SettingsStoreTests|SettingsStoreExternalChangeTests" …` 连跑 5 次均退出码 0，`✔ Test run with 36 tests in 4 suites passed`。
 
 3. **store 回读：基准、自写过滤、整体采纳** —— 第 4、6 行
    - 依赖：步骤 1
@@ -306,3 +308,5 @@ C2. **检查点：全 trait 构建与整套设置测试** —— 依赖：步骤
 | 2026-12-16 | 叠在 `feature/settings-model-macro` 上实现 | 第 4 步要用宏提案的属性表；宏分支已在本地合进 `main`，还没推送 |
 | 2026-12-16 | In Progress；实现方式：每步交给 subagent，照提案跑验收 | 用户为这一组设置提案选的实现方式 |
 | 2026-12-16 | 改动地图删去 `Package.swift` 一行 | 宏提案已让 `UIFoundationSettings` 依赖 `OSToolbox`，日志器也已有 `SettingsStoreLogging` |
+| 2026-12-16 | 安静期用 `DispatchTimeInterval`，不用 `Duration` | `Duration` 要 iOS 16，而 `FileSystemSettingsStorage` 没有可用性标注（包的 iOS 下限是 13）；监听器本来就跑在 `DispatchQueue` 上 |
+| 2026-12-16 | `@Loggable` 直接贴在监听器类上 | 它没有可用性标注，不会和宏生成成员的 macOS 11 标注冲突，不需要 `SettingsStoreLogging` 那样的协议 |
