@@ -370,8 +370,19 @@ private struct SidebarFixture {
         return found
     }
 
+    /// The toolbar's items, by kind. SwiftUI names the items it makes for a `ToolbarItem` with a
+    /// fresh UUID per window (measured on macOS 27.2), so those compare as one placeholder; a
+    /// search item is named for what it is.
     func toolbarItemIdentifiers() -> [String] {
-        (window.toolbar?.items ?? []).map(\.itemIdentifier.rawValue)
+        (window.toolbar?.items ?? []).map { item in
+            if item is NSSearchToolbarItem {
+                return "search: \(item.itemIdentifier.rawValue)"
+            }
+            if UUID(uuidString: item.itemIdentifier.rawValue) != nil {
+                return "<per-window identifier>"
+            }
+            return item.itemIdentifier.rawValue
+        }
     }
 
     /// The scroll view behind the Editor page's grouped form: the tallest document in the detail column.
