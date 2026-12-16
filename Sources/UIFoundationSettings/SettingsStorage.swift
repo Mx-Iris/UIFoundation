@@ -99,6 +99,25 @@ public struct FileSystemSettingsStorage: SettingsStorage {
         }
         return try Data(contentsOf: fileURL)
     }
+
+    /// Yields shortly after the file is written, replaced, deleted or
+    /// re-created — by another process, by a person editing it, and by this
+    /// storage's own saves too, which the store tells apart by content.
+    ///
+    /// A burst of changes (one atomic write is two or three file-system
+    /// events) yields once, after 100 ms without further events. The
+    /// directory is created if it does not exist yet, so that it can be
+    /// watched. Watching stops, and its descriptors are closed, when the
+    /// stream ends.
+    ///
+    /// Elements are buffered newest-only: a consumer still handling one
+    /// change needs to hear about the ones that came meanwhile only once.
+    public func makeExternalChangeStream() -> AsyncStream<Void> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let monitor = FileSystemChangeMonitor(fileURL: fileURL) { continuation.yield() }
+            continuation.onTermination = { _ in monitor.cancel() }
+        }
+    }
 }
 
 #endif
