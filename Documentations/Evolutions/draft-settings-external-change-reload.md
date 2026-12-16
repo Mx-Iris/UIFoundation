@@ -272,9 +272,10 @@ private func readStorageBeforeSaving()                     // save() prologue wh
    - 证据：只有测试时在 MacBook 上退出码 1（`57 tests in 4 suites failed … with 12 issues`，只有 4 个新测试失败）。
      实现后同一过滤器连跑 3 次退出码 0（`57 tests in 4 suites passed`）；连同其余用到 store 的套件 `73 tests in 7 suites passed`。
 
-C1. **检查点：两个进程改同一份设置文件** —— 依赖：步骤 2–5
+C1. **检查点：两个进程改同一份设置文件**（已完成） —— 依赖：步骤 2–5
    - 验收：一个测试里用真文件建 store，`load()` 后在本进程改分支 A（不等自动保存），同时用 `Process` 从另一个进程原子写入「分支 B 改了」的文件，等待回读 → 内存里 A 是本机值、B 是外部值；之后磁盘文件同时含 A 和 B 的新值
-   - 证据：
+   - 证据：测试 `SettingsStoreTwoProcessTests.externalProcessAndLocalEditMergeIntoOneFile`（真文件，`/bin/sh` 从另一个进程原子写入）。反例（`merge(_:)` 恒整体采纳）让第 144、153 行的断言失败，随后 revert。
+     MacBook 上连跑 4 次退出码 0：内存里 A 是本机值、B 是外部值，随后磁盘文件同时含两者。
 
 6. **使用指南与插件 skill** —— 第 8–10 行
    - 依赖：C1
