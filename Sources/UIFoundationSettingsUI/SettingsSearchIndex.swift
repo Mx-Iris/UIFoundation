@@ -35,11 +35,13 @@ struct SettingsSearchIndex {
     }
 
     private let entries: [Entry]
+    private let locale: Locale
 
     /// Any page declares search keywords or items.
     let hasDeclaredSearchEntries: Bool
 
-    init(pages: [SettingsPage]) {
+    /// - Parameter locale: Folds case; tests pass one other than the user's.
+    init(pages: [SettingsPage], locale: Locale = .current) {
         var entries: [Entry] = []
         var hasDeclaredSearchEntries = false
 
@@ -53,7 +55,8 @@ struct SettingsSearchIndex {
                     title: page.title,
                     keywords: page.declaredSearchKeywords,
                     pageTitle: page.title,
-                    declarationOrder: entries.count
+                    declarationOrder: entries.count,
+                    locale: locale
                 )
             )
             var seenItemIDs: Set<SettingsSearchItem.ID> = []
@@ -71,20 +74,22 @@ struct SettingsSearchIndex {
                         title: item.title,
                         keywords: item.keywords,
                         pageTitle: page.title,
-                        declarationOrder: entries.count
+                        declarationOrder: entries.count,
+                        locale: locale
                     )
                 )
             }
         }
 
         self.entries = entries
+        self.locale = locale
         self.hasDeclaredSearchEntries = hasDeclaredSearchEntries
     }
 
     /// The pages and items `query` finds, best first. Empty when the query is empty or only
     /// whitespace.
     func results(for query: String) -> [SettingsSearchResult] {
-        let queryWords = Self.whitespaceSeparatedWords(in: Self.fold(query))
+        let queryWords = Self.whitespaceSeparatedWords(in: Self.fold(query, locale: locale))
         guard !queryWords.isEmpty else { return [] }
         let normalizedQuery = queryWords.joined(separator: " ")
 
@@ -149,10 +154,11 @@ struct SettingsSearchIndex {
         title: String,
         keywords: [String],
         pageTitle: String,
-        declarationOrder: Int
+        declarationOrder: Int,
+        locale: Locale
     ) -> Entry {
-        let normalizedTitle = normalize(title)
-        let normalizedKeywords = keywords.map(normalize).filter { !$0.isEmpty }
+        let normalizedTitle = normalize(title, locale: locale)
+        let normalizedKeywords = keywords.map { normalize($0, locale: locale) }.filter { !$0.isEmpty }
         let titleWords = words(in: normalizedTitle)
         return Entry(
             resultID: resultID,
@@ -168,12 +174,12 @@ struct SettingsSearchIndex {
 
     /// Folded, with surrounding whitespace dropped and every run of whitespace inside made a
     /// single space, so that the whole-query tiers compare like with like.
-    private static func normalize(_ text: String) -> String {
-        whitespaceSeparatedWords(in: fold(text)).joined(separator: " ")
+    private static func normalize(_ text: String, locale: Locale) -> String {
+        whitespaceSeparatedWords(in: fold(text, locale: locale)).joined(separator: " ")
     }
 
-    private static func fold(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: .current)
+    private static func fold(_ text: String, locale: Locale) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: locale)
     }
 
     private static func whitespaceSeparatedWords(in text: String) -> [String] {

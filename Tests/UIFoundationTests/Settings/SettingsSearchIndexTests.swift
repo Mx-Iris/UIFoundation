@@ -81,6 +81,43 @@ struct SettingsSearchIndexTests {
         #expect(index.results(for: "resume   template").first?.matchQuality == .titleEqualsQuery)
     }
 
+    private static let turkishLocale = Locale(identifier: "tr_TR")
+
+    @Test(
+        "under a Turkish locale an English title still matches English input, ranked as anywhere else",
+        arguments: [
+            ("index", SettingsSearchMatchQuality.titleStartsWithQuery),
+            ("Index", .titleStartsWithQuery),
+            ("indexing", .titleEqualsQuery),
+        ]
+    )
+    func englishTitleMatchesUnderATurkishLocale(query: String, expectedMatchQuality: SettingsSearchMatchQuality) {
+        let index = SettingsSearchIndex(pages: [page("Indexing", id: "indexing")], locale: Self.turkishLocale)
+
+        #expect(
+            summaries(index.results(for: query)) == [ResultSummary(pageID: "indexing", itemID: nil, matchQuality: expectedMatchQuality)],
+            "query \(query.debugDescription)"
+        )
+    }
+
+    @Test(
+        "under a Turkish locale a Turkish title still matches Turkish input",
+        arguments: [
+            ("ışık", "light"),
+            ("IŞIK", "light"),
+            ("indir", "downloads"),
+            ("İNDİR", "downloads"),
+        ]
+    )
+    func turkishTitleMatchesUnderATurkishLocale(query: String, expectedPageID: String) {
+        let index = SettingsSearchIndex(
+            pages: [page("Işık", id: "light"), page("İndirilenler", id: "downloads")],
+            locale: Self.turkishLocale
+        )
+
+        #expect(index.results(for: query).map(\.id.pageID) == [expectedPageID], "query \(query.debugDescription)")
+    }
+
     @Test("a query word that begins a word inside the title matches")
     func wordPrefixMatchesInsideTitles() {
         let index = SettingsSearchIndex(pages: [
