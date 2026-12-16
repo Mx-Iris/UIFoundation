@@ -701,8 +701,11 @@ exports. Naming the model `Settings` (and aliasing the wrapper) avoids the colli
 store per process. For settings that is the point; a second, independent set of settings means a
 second model type.
 
-**iOS is not supported.** Both modules are macOS-only. The model layer happens not to import AppKit,
-but it is not conditionally compiled or tested for other platforms, and it is not exported there.
+**The window is macOS-only; the rest is not.** The model layer builds wherever Observation does
+(iOS 17, Mac Catalyst 17, tvOS 17, watchOS 10, visionOS 1), and the page building blocks build on
+iOS, Mac Catalyst and visionOS, where `SettingsViewController` / `SettingsNavigationStack` host them.
+The window, the scene, `SettingsConfiguration` and `SettingsNavigator` stay macOS-only. See
+[On iOS, Mac Catalyst and visionOS](#on-ios-mac-catalyst-and-visionos).
 
 **The window's frame is autosaved under the controller's type name.** `SettingsWindowController`
 restores where the user last left the window and only centres it when there is nothing to restore —
