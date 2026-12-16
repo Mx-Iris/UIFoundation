@@ -570,6 +570,35 @@ struct SettingsCloudSynchronizerTests {
         #expect(keyValueStore.values[appearanceKey] == remoteData)
     }
 
+    @Test("a later load while an adopted value awaits its write does not upload the file's older value, and adopts the iCloud value again")
+    func laterLoadAfterAnAdoptionDoesNotUploadTheFilesOlderValue() async throws {
+        let storage = SynchronizerTestStorage(initialData: try storedSettings())
+        let keyValueStore = InMemoryCloudKeyValueStore()
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore)
+        await store.load()
+
+        let remoteAppearance = SynchronizedSettings.Appearance(theme: "from another device", fontSize: 21)
+        let remoteData = try cloudEncoding(of: remoteAppearance)
+        keyValueStore.replaceValue(remoteData, forKey: appearanceKey)
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .serverChange, changedKeys: [appearanceKey]))
+        #expect(await waitUntil { store.value.appearance == remoteAppearance })
+        // The store's auto-save delay is long, so the adoption is still unwritten.
+        #expect(storage.saveCount == 0)
+        keyValueStore.removeRecordedEvents()
+
+        // The host loads again — say, to resume — and the file still holds
+        // the value from before the adoption.
+        await store.load()
+
+        // The write the adoption scheduled; an auto-save takes the same path.
+        try await store.save()
+
+        #expect(!keyValueStore.writtenKeys.contains(appearanceKey), "the file's older value was uploaded over the other device's newer one")
+        #expect(keyValueStore.values[appearanceKey] == remoteData)
+        #expect(store.value.appearance == remoteAppearance, "the load dropped the other device's value and nothing adopted it again")
+        #expect(try storedValue(of: storage).appearance == remoteAppearance)
+    }
+
     @Test("the first download from iCloud reconciles every branch, named in the change or not")
     func initialSyncChangeReconcilesEveryBranch() async throws {
         let localGeneral = SynchronizedSettings.General(opensAtLogin: true)
