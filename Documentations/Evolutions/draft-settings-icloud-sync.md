@@ -47,7 +47,7 @@
 4. **本机文件仍是启动时的依据。** 同步在第一次 `load()` 成功或得到 `.noStoredData` 之后启动；`load()` 失败、保存被暂停期间不启动，等保存恢复后再启动，否则采纳下来的云端值也存不进本机。启动时：注册 `didChangeExternallyNotification`，调用 `synchronize()`，然后做一次全量对账（第 7 条）。
 5. **上传**：某个同步分支的本机值「落定」之后，它的编码和上次上传或下载的值不同，就 `set(_:forKey:)` 写进键值存储，系统负责之后的上传。上传的是已经写进文件的那份值（store 的分支基准），不是内存里的当前值：异步写盘期间的新编辑、合并时保留的本机未写分支，都要等写盘后才上传。第一次 `load()` 之前的保存不上传，留给启动时的对账。落定指自动保存或 `save()` 成功写盘，或者外部改动回读合并之后。同步版本的 `save()`（退出时刷写）上传之后再调用一次 `synchronize()`，尽量在进程结束前让改动落盘。编码超过 1 MB 的分支不上传，记一条 fault 日志；系统自己报配额超限时也记 fault 日志。
 6. **下载与合并**：收到 `didChangeExternallyNotification` 后，先切到主线程处理：
-   - `ServerChange` / `InitialSyncChange`：对 `ChangedKeys` 里属于同步分支的键逐个处理。解码云端数据；本机这个分支改过、还没写盘（编码和基准不同），就保留本机值，它写盘后会上传，服务器上后写的一方赢；否则写进当前对象。采纳的值要写进本机文件，所以这里**不**抑制观察，让它照常触发自动保存。采纳后把「上次上传或下载的值」设成云端数据，避免把刚下载的值又传回去。
+   - `ServerChange` / `InitialSyncChange`：对 `ChangedKeys` 里属于同步分支的键逐个处理。解码云端数据；本机这个分支改过、还没写盘（编码和基准不同），就保留本机值，它写盘后会上传，服务器上后写的一方赢；否则写进当前对象。采纳的值要写进本机文件，所以这里**不**抑制观察，让它照常触发自动保存。采纳后把「上次上传或下载的值」设成采纳值用本版本重新编码的结果（不存云端原始字节，否则字段不同的两个版本会互相改写），避免把刚下载的值又传回去。采纳的值写盘之前，这个分支不上传文件里的旧基准（`adoptedEncodingsAwaitingWrite`），否则一次外部文件合并或进行中的保存会把旧值传上去盖掉别的设备的改动；判断「本机改过」时，当前编码既不等于基准、也不等于等待写盘的采纳值才算。云端值与本机当前编码相同只做记录，不写进对象。保存暂停期间除配额超限外的变更都先不处理，恢复保存后做一次全量对账。
    - `AccountChange`：换了账号，云端内容整个换了，对所有同步分支做全量对账：云端有这个键就按上一条处理，没有就上传本机值。
    - `QuotaViolationChange`：记 fault 日志，不做别的。
    - 原因值不认识或缺少原因键：当作一次全量对账（第 7 条）。对账可重复执行，Apple 以后加的原因多半也意味着值变了，丢掉反而可能漏掉改动。
@@ -292,16 +292,17 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
 
 3. **启动与上传**（已完成） —— 第 9–12 行
    - 依赖：步骤 2；外部回读提案的步骤 3（基准）
-   - 行为：`synchronizationStartsAfterASuccessfulLoad`；`synchronizationWaitsWhileSavingIsSuspended`；`missingCloudKeyUploadsTheLocalValue`；`savedChangeUploadsOnlyChangedBranches`；`unmarkedBranchIsNeverUploaded`；`terminationFlushSynchronizesAfterUploading`；`tooLongKeyStopsAtConstruction`；`enabledWithoutSynchronizedBranchesLogsOnce`；`synchronousLoadStartsSynchronization`；`differingCloudValueIsNotOverwrittenAtStart`；`keyLengthLimitCountsUTF16CodeUnits`；`keyAtTheLimitConstructs`；`saveBeforeLoadUploadsNothing`；`branchAdoptedFromAnExternalFileChangeIsUploaded`（原列在第 4 步，这一步已实现）
+   - 行为：`synchronizationStartsAfterASuccessfulLoad`；`synchronizationWaitsWhileSavingIsSuspended`；`missingCloudKeyUploadsTheLocalValue`；`savedChangeUploadsOnlyChangedBranches`；`unmarkedBranchIsNeverUploaded`；`terminationFlushSynchronizesAfterUploading`；`tooLongKeyStopsAtConstruction`；`enabledWithoutSynchronizedBranchesLogsOnce`；`synchronousLoadStartsSynchronization`；`keyLengthLimitCountsUTF16CodeUnits`；`keyAtTheLimitConstructs`；`saveBeforeLoadUploadsNothing`；`branchAdoptedFromAnExternalFileChangeIsUploaded`（原列在第 4 步，这一步已实现）
    - 验收：`swift test --traits Settings --filter SettingsCloudSynchronizerTests` 退出码 0（只有单元测试，用内存替身）
    - 证据：先写测试时本机 `--build-tests` 退出码 1（`extra argument 'cloudSynchronization' in call`）。
      MacBook 上 `--filter "SettingsCloudSynchronizerTests|SettingsCloudSynchronizationTests|SettingsStoreExternalChangeTests|SettingsStoreTests"` 连跑 3 次退出码 0，`✔ Test run with 80 tests in 5 suites passed`；键超长由 exit test 证明进程终止。
 
-4. **下载与合并** —— 第 9–12 行
+4. **下载与合并**（已完成） —— 第 9–12 行
    - 依赖：步骤 3；外部回读提案的步骤 4（逐分支合并）
-   - 行为：`serverChangeAdoptsACleanBranchAndSavesItLocally`；`serverChangeKeepsADirtyBranch`；`adoptedValueIsNotUploadedBack`；`initialSyncReconcilesEveryBranch`；`accountChangeReconcilesAndUploadsMissingKeys`；`branchAdoptedFromAnExternalFileChangeIsUploaded`
+   - 行为：`serverChangeAdoptsACleanBranchAndSavesItLocally`；`serverChangeKeepsADirtyBranch`；`adoptedValueIsNotUploadedBack`；`initialSyncReconcilesEveryBranch`；`accountChangeReconcilesAndUploadsMissingKeys`；`unrecognizedReasonReconcilesEveryBranch`；`startReconcileAdoptsADifferingCloudValue`；`secondServerChangeBeforeTheSaveIsAdopted`；`externalFileChangeWhileAnAdoptionAwaitsItsWriteUploadsNothingStale`；`serverChangeWhileSavingIsSuspendedWaitsForResumption`（`branchAdoptedFromAnExternalFileChangeIsUploaded` 已在第 3 步完成）
    - 验收：同上过滤器，退出码 0（只有单元测试）
-   - 证据：
+   - 证据：只有测试时 MacBook 上退出码 1（`89 tests in 5 suites failed … with 32 issues`，10 个新测试全部失败）；反例（去掉「采纳后等写盘」的守卫）让两条竞态测试失败，随后 revert。
+     实现后同一过滤器连跑 3 次退出码 0，`✔ Test run with 89 tests in 5 suites passed`。
 
 5. **出错与限制** —— 第 9、11 行
    - 依赖：步骤 4
@@ -354,3 +355,6 @@ C2. **检查点：全 trait 构建、整套设置测试、真实同步** —— 
 | 2026-12-16 | 变更流按发送者过滤，不把 store 交给 `object:` | `NSUbiquitousKeyValueStore` 在 27.2 SDK 里不是 `Sendable`；这样切到 Swift 6 模式也没有警告 |
 | 2026-12-16 | 上传取 store 的分支基准，不取内存值 | 上传的应是已写进文件的值；异步写盘期间的新编辑与合并时保留的未写分支不该提前出设备 |
 | 2026-12-16 | 打开同步但没有同步分支时不创建同步器 | 只报一次 fault；没有属性表的模型也走这条 |
+| 2026-12-16 | 「上次交换的值」记重新编码的结果 | 记云端原始字节时，字段不同的两个版本会为同一个值来回改写 |
+| 2026-12-16 | 采纳值写盘前不上传该分支的旧基准 | 实现中发现的竞态：外部文件合并或进行中的保存会把文件里的旧值传上去，盖掉别的设备的改动 |
+| 2026-12-16 | 保存暂停时先不处理云端变更，恢复后全量对账 | 与「保存暂停时不启动同步」一致：采纳的值此时存不进本机文件 |
