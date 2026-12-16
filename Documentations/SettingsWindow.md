@@ -893,20 +893,38 @@ for the system's change notification, calls `synchronize()`, and reconciles ever
 
 **What is uploaded.** A branch's value *as written to the local file*, not the value in memory. A
 branch is uploaded when it settles — a successful auto-save or `save()`, or a merge of an
-[external change](#external-changes) read back from the file — and its encoding differs from the
-one last uploaded or downloaded. So an edit is uploaded after its auto-save, an edit made during an
-asynchronous write waits for the next one, and a branch that another process changed in the shared
-file is uploaded once merged here. Saves before the first `load()` upload nothing; the first
+[external change](#external-changes) read back from the file — its encoding differs from the one
+last uploaded or downloaded, and the value in memory is still the one that settled. So an edit is
+uploaded after its auto-save, an edit made during an asynchronous write waits for the next one, and
+a branch that another process changed in the shared file is uploaded once merged here. A branch
+whose memory has moved past the file — an edit not yet written, or a value adopted from iCloud
+and not yet written — is not uploaded when some other write or merge settles the file: the file's
+older value would undo it on every device. Its own write uploads it. Saves before the first `load()` upload nothing; the first
 reconcile covers them. The synchronous `save()` used for the termination flush uploads and then
 calls `synchronize()` once more, for the best chance that the change leaves before the process
 ends.
 
-**First reconcile — iCloud wins.** On start, and again when the Apple account changes, each marked
-branch is compared with its key: no key, and the local value is uploaded; the same encoding, and
-nothing happens; a different one, and the iCloud value is adopted, unless the branch holds a local
-edit not yet written (next paragraph). So the first time synchronization is turned on on a device
-that already has customized settings, the values already in iCloud replace those branches; the
-first device to synchronize sets the starting point for the rest.
+**First reconcile — iCloud wins.** On start, when iCloud's first download for this device arrives,
+and again when the Apple account changes, each marked branch is compared with its key: the same
+value as in memory, and nothing happens; a different one, and the iCloud value is adopted, unless
+the branch holds a local edit not yet written (next paragraph). So the first time synchronization is
+turned on on a device that already has customized settings, the values already in iCloud replace
+those branches; the first device to synchronize sets the starting point for the rest.
+
+**A key iCloud lacks is filled only from a real file.** The first download from iCloud arrives some
+time after `synchronize()` — on a new device or a fresh account, a key may look missing only because
+its value has not come down yet. So a reconcile uploads the local value for a missing key only when
+the store's starting point came from storage: a `load()` that decoded the file, a successful write,
+or a merged read-back. A store whose first `load()` found no file, or failed and was resumed with
+`resumeSaving()`, holds nothing but defaults and uploads nothing at start; each branch goes up once
+an edit to it is written, and a branch never edited never goes up. Once the file has been written,
+a later reconcile (an account change) fills missing keys again.
+
+**The first download.** When the system reports the initial download
+(`NSUbiquitousKeyValueStoreInitialSyncChange`), every marked branch is reconciled, not only the keys
+the change names: a write made while the download was in progress does not take — the system names
+that key in the change — so a key left missing is uploaded again, and every value the download
+brought is adopted.
 
 **Changes from other devices, and conflicts.** When the system reports a change from another
 device, each changed key of a marked branch is handled on the main actor:
@@ -917,7 +935,11 @@ device, each changed key of a marked branch is handled on the main actor:
   that branch's observers. The write schedules the ordinary auto-save, so the adopted value reaches
   the local file; it is not uploaded back, and until it is written the file's older value is not
   uploaded either.
-- A value equal to the local one is only noted. A removed key leaves the local value alone.
+- A value equal to the local one is only noted, and lifts an unreadable mark (table below). A
+  removed key leaves the local value alone.
+- When a branch keeps its unwritten local edit over iCloud's value, iCloud's value is still noted
+  as the last one exchanged: should the edit be undone before it is written, the branch now differs
+  from iCloud and its next write uploads it, instead of the two devices disagreeing for good.
 - While saving is suspended ([§6](#6-persistence)), changes from iCloud are held back; once saving
   resumes, every marked branch is reconciled.
 

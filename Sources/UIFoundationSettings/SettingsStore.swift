@@ -134,6 +134,18 @@ public final class SettingsStore<Value: SettingsModel> {
     @ObservationIgnored
     private var hasRecordedPersistedState = false
 
+    /// Whether ``persistedBaseline`` was taken from what storage really holds:
+    /// a load that decoded the stored data, a successful write, or a merged
+    /// read-back. `false` before any of them, and after a first load that
+    /// found nothing stored or could not read it — there the baseline is only
+    /// the default value in memory — until the first write.
+    ///
+    /// Cloud synchronization reads it before uploading a branch the cloud
+    /// store lacks: defaults that never came from storage must not go up
+    /// while iCloud's first download may still be on its way.
+    @ObservationIgnored
+    private(set) var persistedBaselineCameFromStorage = false
+
     /// Counts merges that wrote an external value into memory. The
     /// asynchronous ``save()`` compares it across its write: a merge made
     /// while the write was in flight left memory ahead of what the write put
@@ -341,7 +353,7 @@ public final class SettingsStore<Value: SettingsModel> {
     private func adopt(_ data: Data) -> LoadOutcome {
         do {
             replaceValue(with: try JSONDecoder().decode(Value.self, from: data))
-            recordPersisted(data, encodings: currentEncodings())
+            recordPersisted(data, encodings: currentEncodings(), cameFromStorage: true)
             return .loaded
         } catch {
             // The bytes stay on record even though they could not be read; see
@@ -365,7 +377,7 @@ public final class SettingsStore<Value: SettingsModel> {
         if hasRecordedPersistedState {
             lastPersistedData = data
         } else {
-            recordPersisted(data, encodings: currentEncodings())
+            recordPersisted(data, encodings: currentEncodings(), cameFromStorage: false)
         }
     }
 
@@ -494,7 +506,7 @@ public final class SettingsStore<Value: SettingsModel> {
             return .undecodable
         }
         let mergeResult = merge(incoming)
-        recordPersisted(data, encodings: mergeResult.baseline)
+        recordPersisted(data, encodings: mergeResult.baseline, cameFromStorage: true)
         _ = recordOutcome(.loaded)
         // The branches taken from storage have settled; the ones kept here
         // settle when their save writes them.
@@ -651,8 +663,13 @@ public final class SettingsStore<Value: SettingsModel> {
 
     /// Records what storage now holds: its bytes, and the encodings taken
     /// when those bytes were produced.
-    private func recordPersisted(_ data: Data?, encodings: Encodings) {
+    ///
+    /// - Parameter cameFromStorage: Whether `encodings` describe what storage
+    ///   holds, rather than the default value standing in for it; see
+    ///   ``persistedBaselineCameFromStorage``.
+    private func recordPersisted(_ data: Data?, encodings: Encodings, cameFromStorage: Bool) {
         hasRecordedPersistedState = true
+        persistedBaselineCameFromStorage = cameFromStorage
         lastPersistedData = data
         persistedBaseline = encodings.branches
         persistedValueEncoding = encodings.value
@@ -685,7 +702,7 @@ public final class SettingsStore<Value: SettingsModel> {
         try await storage.save(data)
         // Storage holds what this write put there, so that is what is
         // recorded, merge or no merge.
-        recordPersisted(data, encodings: encodings)
+        recordPersisted(data, encodings: encodings, cameFromStorage: true)
         cloudSynchronizer?.branchesDidSettle()
         // A merge made meanwhile left memory ahead of storage, and this write
         // may have replaced the external value it merged. The branches it
@@ -721,7 +738,7 @@ public final class SettingsStore<Value: SettingsModel> {
         // anything in between; the asynchronous overload has to check.
         let encodings = currentEncodings()
         try storage.save(data)
-        recordPersisted(data, encodings: encodings)
+        recordPersisted(data, encodings: encodings, cameFromStorage: true)
         cloudSynchronizer?.branchesDidSettle()
         cloudSynchronizer?.synchronizeIfStarted()
     }
