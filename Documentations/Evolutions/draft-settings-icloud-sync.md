@@ -81,6 +81,8 @@
 | `Sources/UIFoundationSettings/SettingsStore.swift` · `SettingsStore` | 修改 | 构造器新增 `cloudSynchronization` 参数；持有同步器；`load()` 之后、恢复保存后启动它；写盘成功、回读合并后通知它 | 接入点 | 3、4 |
 | `Tests/UIFoundationTests/Settings/SettingsCloudSynchronizerTests.swift` | 新增 | 内存替身驱动的上传、下载、对账、账号切换、坏数据、配额、键长度 | 同步的契约 | 3、4、5 |
 | `Tests/UIFoundationTests/Settings/InMemoryCloudKeyValueStore.swift` | 新增 | 测试替身：内存字典 + 可以手动发的变更事件 | 测试支持 | 3 |
+| `Tests/UIFoundationTests/Settings/SettingsCloudSynchronizationTests.swift` | 新增 | 配置类型、默认前缀、`userInfo` 解析与变更流转发 | 第 2 步的契约 | 2 |
+| `Tests/UIFoundationTests/Settings/SettingsCloudSynchronizationTwoDeviceTests.swift` | 新增 | 两台设备共用一个模拟 iCloud 的替身，验证收敛 | 检查点 C1 | C1 |
 | `Documentations/SettingsWindow.md` | 修改 | 新增一节「iCloud synchronization」：标记、打开方式、权限与 provisioning profile、键名与改类型名的后果、首次打开时云端优先、限制 | 使用指南与行为同批改 | 6 |
 | `AgentPlugins/uifoundation/skills/uifoundation-settings-layer/SKILL.md` | 修改 | 增加「跨设备同步」一段：何时标 `@CloudSynchronized`、哪些分支不该标、要哪项权限 | skill 描述的公开 API 变了 | 6 |
 | `AgentPlugins/uifoundation/.claude-plugin/plugin.json`、`.codex-plugin/plugin.json` | 修改 | `version` 1.8.0 → 1.9.0 | 插件只在版本号变化时更新 | 6 |
@@ -104,8 +106,9 @@
 + SettingsCloudSynchronization        .disabled | .keyValueStore(_:keyPrefix:)
 + SettingsCloudSynchronizer<Value>    @MainActor
 +   ├── keys: [propertyName: "<prefix><propertyName>"]
-+   ├── lastExchanged: [propertyName: Data]       last uploaded or downloaded
-+   ├── unreadableKeys: Set<String>               never uploaded this run
++   ├── lastSynchronizedEncodings: [propertyName: Data]   last uploaded or downloaded
++   ├── adoptedEncodingsAwaitingWrite: [propertyName: Data]
++   ├── unreadableBranchNames: Set<String>         never uploaded this run
 +   └── keyValueStore: any CloudKeyValueStore
 + CloudKeyValueStore (internal protocol)
 +   ├── NSUbiquitousKeyValueStore      (production)
@@ -130,14 +133,14 @@ local edit
   appearance.usesLargeText = true
     └─▶ auto-save writes Settings.json
           └─▶ synchronizer.branchesDidSettle()
-                encoded != lastExchanged ? → keyValueStore.set(data, forKey: "Settings.appearance")
+                settled == memory and settled != lastSynchronizedEncodings ? → keyValueStore.set(data, forKey: "Settings.appearance")
 
 other device
   didChangeExternallyNotification (ServerChange, changed keys)
     └─▶ main actor: synchronizer.handle(changedKeys:)
           decode fails      → skip, mark unreadable, log
           locally dirty     → keep local (uploads after its save)
-          else              → copy into value → auto-save to file; lastExchanged = cloud data
+          else              → copy into value → auto-save to file; lastSynchronizedEncodings = re-encoded adoption
 ```
 
 ## 界面原型图
