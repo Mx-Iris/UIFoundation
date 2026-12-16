@@ -580,9 +580,9 @@ struct SettingsModelMacroTests {
 
     // MARK: - @CloudSynchronized
 
-    /// A marked property's table entry says so, whatever form the property takes:
-    /// a qualified attribute name, a backticked name, several bindings in one
-    /// declaration.
+    /// A marked property's table entry says so, under a qualified attribute name
+    /// and with a backticked name too. (A peer macro cannot be attached to a
+    /// declaration with several bindings, so there is no such case.)
     @Test
     func cloudSynchronizedMarksTheTableEntry() {
         assertSettingsModelExpansion(
@@ -592,7 +592,6 @@ struct SettingsModelMacroTests {
                 @CloudSynchronized var appearance = Appearance()
                 @UIFoundationSettings.CloudSynchronized var general = General()
                 @CloudSynchronized var `default` = General()
-                @CloudSynchronized var left = 0, right = 0
             }
             """#,
             expandedSource: #"""
@@ -600,14 +599,11 @@ struct SettingsModelMacroTests {
                 var appearance = Appearance()
                 @UIFoundationSettings.CloudSynchronized var general = General()
                 var `default` = General()
-                var left = 0, right = 0
 
                 @MainActor func accessPersistedValues() {
                     _ = appearance
                     _ = general
                     _ = `default`
-                    _ = left
-                    _ = right
                 }
 
                 @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
@@ -615,8 +611,6 @@ struct SettingsModelMacroTests {
                         UIFoundationSettings.PersistedProperty(\Settings.appearance, name: "appearance", isCloudSynchronized: true),
                         UIFoundationSettings.PersistedProperty(\Settings.general, name: "general", isCloudSynchronized: true),
                         UIFoundationSettings.PersistedProperty(\Settings.`default`, name: "default", isCloudSynchronized: true),
-                        UIFoundationSettings.PersistedProperty(\Settings.left, name: "left", isCloudSynchronized: true),
-                        UIFoundationSettings.PersistedProperty(\Settings.right, name: "right", isCloudSynchronized: true),
                     ]
                 }
             }
