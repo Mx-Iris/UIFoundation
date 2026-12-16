@@ -25,6 +25,11 @@ struct SettingsSearchRevealRequest: Hashable {
 /// environment's ``SwiftUICore/EnvironmentValues/settingsSearchHighlightClock``. Ending it runs in
 /// a task of its own, keyed by the highlighted request: when `onReveal` clears the request, the
 /// reveal task is cancelled but the highlight keeps its full duration.
+///
+/// The highlight belongs to the page it was revealed on. In the macOS sidebar the container stays
+/// where it is when the navigator moves, so its state outlives a page change, and an item
+/// identifier is unique only within its page: the container publishes the highlighted item only
+/// while that page is the one it shows.
 @available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
 struct SettingsSearchRevealContainer: View {
     static let highlightDuration: Duration = .seconds(2)
@@ -41,10 +46,16 @@ struct SettingsSearchRevealContainer: View {
     var body: some View {
         ScrollViewReader { proxy in
             content
-                .environment(\.settingsSearchHighlightedItemID, highlightedRequest?.itemID)
+                .environment(\.settingsSearchHighlightedItemID, highlightedItemID)
                 .task(id: request) { await reveal(using: proxy) }
                 .task(id: highlightedRequest) { await endHighlightAfterDuration() }
         }
+    }
+
+    /// Decided in the same pass that shows a page, so another page never sees the item for a frame.
+    private var highlightedItemID: SettingsSearchItem.ID? {
+        guard let highlightedRequest, highlightedRequest.pageID == pageID else { return nil }
+        return highlightedRequest.itemID
     }
 
     private func reveal(using proxy: ScrollViewProxy) async {
