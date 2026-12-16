@@ -389,9 +389,7 @@ private struct SidebarFixture {
         window.isReleasedWhenClosed = false
         window.setContentSize(NSSize(width: 715, height: 400))
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-        window.setFrameOrigin(NSPoint(x: -4000, y: -4000))
         window.orderBack(nil)
-        print("[DEBUG-sb] fixture window frame \(window.frame) onScreen=\(window.screen != nil)")
         hostingController.view.layoutSubtreeIfNeeded()
 
         let fixture = SidebarFixture(
