@@ -463,6 +463,52 @@ struct SettingsModelMacroTests {
         )
     }
 
+    /// MetaCodable's `@IgnoreCoding` and `@IgnoreEncoding` keep a property out
+    /// of the file, so the macro leaves it out too, at the top level and inside
+    /// `#if` alike. `@IgnoreDecoding` still encodes the value, so it is persisted.
+    @Test
+    func skipsPropertiesExcludedFromCoding() {
+        assertSettingsModelExpansion(
+            #"""
+            @SettingsModel
+            final class Settings: PersistentSettings {
+                @IgnoreCoding var relay: Relay?
+                @IgnoreEncoding var draft = ""
+                @MetaCodable.IgnoreCoding var secondRelay: Relay?
+                @IgnoreDecoding var exportedTitle = ""
+                var title = "Untitled"
+                #if DEBUG
+                @IgnoreCoding var debugRelay: Relay?
+                #endif
+            }
+            """#,
+            expandedSource: #"""
+            final class Settings: PersistentSettings {
+                @IgnoreCoding var relay: Relay?
+                @IgnoreEncoding var draft = ""
+                @MetaCodable.IgnoreCoding var secondRelay: Relay?
+                @IgnoreDecoding var exportedTitle = ""
+                var title = "Untitled"
+                #if DEBUG
+                @IgnoreCoding var debugRelay: Relay?
+                #endif
+
+                @MainActor func accessPersistedValues() {
+                    _ = exportedTitle
+                    _ = title
+                }
+
+                @MainActor static var persistedProperties: [UIFoundationSettings.PersistedProperty<Settings>] {
+                    [
+                        UIFoundationSettings.PersistedProperty(\Settings.exportedTitle, name: "exportedTitle"),
+                        UIFoundationSettings.PersistedProperty(\Settings.title, name: "title"),
+                    ]
+                }
+            }
+            """#
+        )
+    }
+
     @Test
     func warnsWhenNothingIsPersisted() {
         assertSettingsModelExpansion(
