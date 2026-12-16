@@ -1,7 +1,7 @@
 #if Settings
 
 /// Generates ``SettingsModel/accessPersistedValues()`` and
-/// `SettingsModel.persistedProperties` from the class's stored `var`s, and
+/// ``SettingsModel/persistedProperties`` from the class's stored `var`s, and
 /// adds the `SettingsModel` conformance when the class does not declare it.
 ///
 /// ```swift
