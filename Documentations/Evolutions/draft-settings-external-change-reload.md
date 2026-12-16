@@ -51,7 +51,7 @@
 
    一次原子写会触发两三个事件，所以监听器在事件停止 100 ms 之后才产出一个元素。目录不存在时先创建它（保存时本来也会创建）。流结束（store 释放）时取消两个事件源、关闭描述符。
 3. **store 什么时候开始听**：第一次 `load()` 返回之后（不论结果是什么），store 开始迭代这个流，只启动一次。还没 `load()` 的 store 不听：没读过磁盘，就没有基准可以比较。
-4. **基准**：store 记住最近一次成功读入或写出的完整字节（`lastPersistedData`），以及当时每个分支的编码（`persistedBaseline`，按属性表逐项用带 `.sortedKeys` 的 JSON 编码）。读入、写出、合并之后都更新它们。某个分支「本机改过、还没写盘」，就是指它当前的编码和基准里的不一样。
+4. **基准**：store 记住最近一次读入或写出的完整字节（`lastPersistedData`），以及当时每个分支的编码（`persistedBaseline`，按属性表逐项用带 `.sortedKeys` 的 JSON 编码）。读入、写出、合并之后都更新它们。`load()` 没读到数据或读失败时，分支基准取当时的值（默认值），否则之后每个分支都会被当成本机改过；读不懂的字节也记进 `lastPersistedData`，分支基准不动。写盘时，分支基准在写之前取好，挂起期间的新改动不会被误记为已写盘。某个分支「本机改过、还没写盘」，就是指它当前的编码和基准里的不一样。
 5. **收到外部改动时**（`reloadAfterExternalChange()`）：
    1. 同步读一次存储。文件不存在：忽略，内存值保留，下次保存会重建文件。其他读取错误：记日志，忽略。
    2. 读到的字节和 `lastPersistedData` 一样：是本进程自己的写入，或者内容没变，忽略。
@@ -59,7 +59,7 @@
    4. 解码成功：按第 6 条合并，再更新基准。合并后还有本机未写盘的分支，就安排一次自动保存，把合并后的整体写回去，让磁盘也收敛到合并结果。没有的话不写盘，避免两个进程互相回写。
 6. **合并规则**（用户定为逐分支合并）：
    - **模型有属性表**（用了 `@SettingsModel`，或手写了表）：逐个分支比较。本机改过、还没写盘的分支保留本机值；其余分支，外部值和本机值不同就用 key path 写进当前对象。当前对象不换，只有真正变了的分支会通知观察者，界面里持有这个对象的地方照常工作。
-   - **模型没有属性表**：分不出分支，只能整体采纳外部值，替换 `value`，和 `load()` 一样。本机还没写盘的改动（最多一个自动保存间隔，默认 1 秒）会丢。使用指南写明这一点，并建议用宏。
+   - **模型没有属性表**：分不出分支，只能整体采纳外部值，替换 `value`，和 `load()` 一样，并取消已经排好的自动保存。本机还没写盘的改动（最多一个自动保存间隔，默认 1 秒）会丢。使用指南写明这一点，并建议用宏。
    - 合并时写进去的值不能触发保存：写完立刻重新挂观察、换代，让写入引起的回调失效。需要保存时由第 5.4 步明确安排。
 7. **保存前先读一次。** 存储能报告外部改动时（流还没结束），`save()` 的两个重载在写之前先同步读一次存储。读到的内容和 `lastPersistedData` 不一样，就先按第 5、6 条合并，再编码写出。这样即使外部写入发生在本进程处理事件之前，也不会被覆盖。读和写之间仍有几毫秒的空档，本提案接受这个空档（见非目标）。不报告外部改动的存储不做这一步，行为和成本都不变。
 
@@ -251,11 +251,12 @@ private func readStorageBeforeSaving()                     // save() prologue wh
    - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'FileSystemChangeMonitor' in scope`）；反例（安静期改为 0 ms）让 `burstOfWritesYieldsOnce` 失败，随后 revert。
      `remote-build --host macbook -- queued-build swift test --traits Settings --filter "FileSystemChangeMonitorTests|SettingsStoreTests|SettingsStoreExternalChangeTests" …` 连跑 5 次均退出码 0，`✔ Test run with 36 tests in 4 suites passed`。
 
-3. **store 回读：基准、自写过滤、整体采纳** —— 第 4、6 行
+3. **store 回读：基准、自写过滤、整体采纳**（已完成） —— 第 4、6 行
    - 依赖：步骤 1
-   - 行为：`listeningStartsAfterTheFirstLoad`；`ownWriteIsIgnored`；`unchangedContentIsIgnored`；`missingFileIsIgnored`；`undecodableChangeSuspendsSaving`；`laterGoodChangeResumesSaving`；`modelWithoutTableAdoptsTheWholeValue`；`adoptingDoesNotWriteBack`
+   - 行为：`listeningStartsAfterTheFirstLoad`；`ownWriteIsIgnored`；`unchangedContentIsIgnored`；`missingFileIsIgnored`；`undecodableChangeSuspendsSaving`；`laterGoodChangeResumesSaving`；`modelWithoutTableAdoptsTheWholeValue`；`adoptingDoesNotWriteBack`；`releasingTheStoreEndsTheStream`；`baselineRecordsEachBranch`
    - 验收：`swift test --traits Settings --filter SettingsStoreExternalChangeTests` 退出码 0（只有单元测试）
-   - 证据：
+   - 证据：先写测试时本机 `--build-tests` 退出码 1（`has no member 'reloadAfterExternalChange'`、`'persistedBaseline'`）。
+     MacBook 上 `--filter "SettingsStoreExternalChangeTests|SettingsStoreTests|FileSystemChangeMonitorTests"` 连跑 3 次退出码 0（`46 tests in 4 suites`）；连同其余用到 store 的套件复跑一次 `62 tests in 7 suites passed`。
 
 4. **逐分支合并** —— 第 4、6 行
    - 依赖：步骤 3；宏提案的步骤 2（属性表）
@@ -310,3 +311,6 @@ C2. **检查点：全 trait 构建与整套设置测试** —— 依赖：步骤
 | 2026-12-16 | 改动地图删去 `Package.swift` 一行 | 宏提案已让 `UIFoundationSettings` 依赖 `OSToolbox`，日志器也已有 `SettingsStoreLogging` |
 | 2026-12-16 | 安静期用 `DispatchTimeInterval`，不用 `Duration` | `Duration` 要 iOS 16，而 `FileSystemSettingsStorage` 没有可用性标注（包的 iOS 下限是 13）；监听器本来就跑在 `DispatchQueue` 上 |
 | 2026-12-16 | `@Loggable` 直接贴在监听器类上 | 它没有可用性标注，不会和宏生成成员的 macOS 11 标注冲突，不需要 `SettingsStoreLogging` 那样的协议 |
+| 2026-12-16 | 没读到数据时用当时的值记分支基准 | 基准为空时，下一次正常的外部写入会因每个分支都「改过」而被默认值盖掉 |
+| 2026-12-16 | 读不懂的字节也记进 `lastPersistedData` | 文件被改回同样读不懂的内容时不必再报一次；改成能读的内容照常回读并恢复保存 |
+| 2026-12-16 | 整体采纳时取消已排好的自动保存；store 的 `deinit` 取消监听任务 | 被覆盖的本机改动已不在，那次保存只会原样写回外部值；只靠 `[weak self]` 时任务一直等在流上，监听不会结束 |
