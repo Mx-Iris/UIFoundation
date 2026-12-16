@@ -10,7 +10,8 @@
 //  settings themselves. Between them the pages exercise every part of the API —
 //  all three page-icon shapes, conditional and repeated page registration, both
 //  key-path depths of `@AppSettings`, a custom `SettingsStorage`, explicit
-//  saving and loading, and `SettingsPageIcon` used directly.
+//  saving and loading, `SettingsPageIcon` used directly, and sidebar search —
+//  page keywords, per-page search items, and the controls they scroll to.
 //
 //  The panel opens in its own `SettingsWindowController` window — where a
 //  settings panel belongs — in either style: a sidebar of pages, or the pages
@@ -380,8 +381,10 @@ private struct GeneralSettingsPage: View {
         SettingsForm {
             Section {
                 Toggle("Restore Windows on Launch", isOn: $general.restoresWindowsOnLaunch)
+                    .settingsSearchTarget("general.restoresWindowsOnLaunch")
                 Toggle("Reopen Last Project", isOn: $general.reopensLastProject)
                 Toggle("Confirm Before Quitting", isOn: $general.confirmsBeforeQuitting)
+                    .settingsSearchTarget("general.confirmsBeforeQuitting")
             } header: {
                 Text("Startup")
             }
@@ -395,6 +398,7 @@ private struct GeneralSettingsPage: View {
                 Stepper(value: $general.recentDocumentCount, in: 0 ... 50) {
                     LabeledContent("Recent Documents", value: "\(general.recentDocumentCount)")
                 }
+                .settingsSearchTarget("general.recentDocumentCount")
             } header: {
                 Text("Documents")
             } footer: {
@@ -418,6 +422,7 @@ private struct AppearanceSettingsPage: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                .settingsSearchTarget("appearance.theme")
 
                 Picker("Accent", selection: $appearance.accent) {
                     ForEach(WorkbenchSettings.Accent.allCases) { accent in
@@ -428,6 +433,7 @@ private struct AppearanceSettingsPage: View {
                         .tag(accent)
                     }
                 }
+                .settingsSearchTarget("appearance.accent")
 
                 Picker("Density", selection: $appearance.density) {
                     ForEach(WorkbenchSettings.Density.allCases) { density in
@@ -445,6 +451,7 @@ private struct AppearanceSettingsPage: View {
                 } maximumValueLabel: {
                     Text("32")
                 }
+                .settingsSearchTarget("appearance.sidebarIconSize")
 
                 LabeledContent("Preview") {
                     HStack(spacing: 10) {
@@ -480,9 +487,11 @@ private struct EditorSettingsPage: View {
                         Text(choice.displayName).tag(choice)
                     }
                 }
+                .settingsSearchTarget("editor.fontName")
                 Stepper(value: $editor.fontSize, in: 9 ... 24, step: 1) {
                     LabeledContent("Size", value: "\(Int(editor.fontSize)) pt")
                 }
+                .settingsSearchTarget("editor.fontSize")
             } header: {
                 Text("Typography")
             }
@@ -500,6 +509,7 @@ private struct EditorSettingsPage: View {
                 Stepper(value: $editor.tabWidth, in: 1 ... 8) {
                     LabeledContent("Tab Width", value: "\(editor.tabWidth)")
                 }
+                .settingsSearchTarget("editor.tabWidth")
             } header: {
                 Text("Indentation")
             }
@@ -662,6 +672,7 @@ private struct UpdatesSettingsPage: View {
         SettingsForm {
             Section {
                 Toggle("Check for Updates Automatically", isOn: $automaticallyChecks)
+                    .settingsSearchTarget("updates.automaticallyChecks")
                 Toggle("Download Updates Automatically", isOn: $automaticallyDownloads)
                     .disabled(!automaticallyChecks)
                 Picker("Check", selection: $checkInterval) {
@@ -670,10 +681,12 @@ private struct UpdatesSettingsPage: View {
                     }
                 }
                 .disabled(!automaticallyChecks)
+                .settingsSearchTarget("updates.checkInterval")
             }
 
             Section {
                 Toggle("Include Pre-Releases", isOn: $includesPrereleases)
+                    .settingsSearchTarget("updates.includesPrereleases")
             } footer: {
                 Text("Each control here binds a single leaf key path (`\\.updates.automaticallyChecks` and friends) instead of the whole section.")
             }
@@ -697,9 +710,13 @@ private struct WorkspaceSettingsPage: View {
             if let workspaceIndex {
                 Section {
                     LabeledContent("Identifier", value: workspaces[workspaceIndex].id)
+                    // Marked inside the `if let`, on the controls themselves: a marker on the
+                    // conditional around them would not scroll.
                     Toggle("Index This Workspace", isOn: $workspaces[workspaceIndex].isIndexed)
+                        .settingsSearchTarget("workspace.isIndexed")
                     TextField("Notes", text: $workspaces[workspaceIndex].notes, axis: .vertical)
                         .lineLimit(2 ... 4)
+                        .settingsSearchTarget("workspace.notes")
                 } header: {
                     Text(workspaces[workspaceIndex].name)
                 } footer: {
@@ -723,13 +740,16 @@ private struct AdvancedSettingsPage: View {
                         Text(level.displayName).tag(level)
                     }
                 }
+                .settingsSearchTarget("advanced.logLevel")
                 Toggle("Use Experimental Renderer", isOn: $advanced.usesExperimentalRenderer)
+                    .settingsSearchTarget("advanced.usesExperimentalRenderer")
             } header: {
                 Text("Diagnostics")
             }
 
             Section {
                 Toggle("Show Developer Page", isOn: $advanced.showsDeveloperPage)
+                    .settingsSearchTarget("advanced.showsDeveloperPage")
                 Toggle("Show a Page per Workspace", isOn: $advanced.showsWorkspacePages)
             } header: {
                 Text("Page List")
@@ -803,6 +823,13 @@ private struct AboutSettingsPage: View {
 /// Ids are explicit rather than defaulted from the titles: the titles are
 /// display strings, and an id that tracks the title breaks selection the moment
 /// they are localized.
+///
+/// The same goes for the search items each page declares: an item's id is what
+/// the page's `settingsSearchTarget(_:)` marker names, so it is spelled out and
+/// never derived from the title. Declaring items is also what makes the sidebar
+/// show its search field — the configuration's `searchFieldVisibility` is left at
+/// `.automatic`. Page titles are searchable without declaring anything; Indexing
+/// and About declare nothing, so only their titles find them.
 @available(macOS 14.0, *)
 @SettingsPageBuilder
 private func workbenchSettingsPages(
@@ -812,28 +839,65 @@ private func workbenchSettingsPages(
     SettingsPage("General", id: "general", symbol: "gearshape") {
         GeneralSettingsPage()
     }
+    .searchItems {
+        SettingsSearchItem("Restore Windows on Launch", id: "general.restoresWindowsOnLaunch", keywords: ["startup", "reopen"])
+        SettingsSearchItem("Confirm Before Quitting", id: "general.confirmsBeforeQuitting", keywords: ["quit", "exit"])
+        SettingsSearchItem("Recent Documents", id: "general.recentDocumentCount", keywords: ["history", "recent files"])
+    }
+
     SettingsPage("Appearance", id: "appearance", symbol: "paintpalette", tint: .purple) {
         AppearanceSettingsPage()
     }
+    // Words besides the title that find the page itself.
+    .searchKeywords(["look", "style", "dark mode", "colour", "color"])
+    .searchItems {
+        SettingsSearchItem("Theme", id: "appearance.theme", keywords: ["dark mode", "light mode"])
+        SettingsSearchItem("Accent Colour", id: "appearance.accent", keywords: ["accent color", "tint"])
+        SettingsSearchItem("Sidebar Icon Size", id: "appearance.sidebarIconSize", keywords: ["icons"])
+    }
+
     SettingsPage("Editor", id: "editor", symbol: "text.alignleft", tint: .blue) {
         EditorSettingsPage()
     }
+    .searchItems {
+        SettingsSearchItem("Font", id: "editor.fontName", keywords: ["typeface", "monospaced"])
+        SettingsSearchItem("Font Size", id: "editor.fontSize", keywords: ["text size", "zoom"])
+        SettingsSearchItem("Tab Width", id: "editor.tabWidth", keywords: ["indentation", "spaces"])
+    }
+
     SettingsPage("Indexing", id: "indexing", symbol: "square.stack.3d.down.right", tint: .orange) {
         IndexingSettingsPage()
     }
+
     SettingsPage("Updates", id: "updates", symbol: "arrow.down.circle", tint: .green) {
         UpdatesSettingsPage()
     }
+    .searchItems {
+        SettingsSearchItem("Check for Updates Automatically", id: "updates.automaticallyChecks", keywords: ["software update"])
+        SettingsSearchItem("Update Check Interval", id: "updates.checkInterval", keywords: ["frequency", "daily", "weekly"])
+        SettingsSearchItem("Include Pre-Releases", id: "updates.includesPrereleases", keywords: ["beta", "prerelease"])
+    }
 
-    // `for` in the builder: one page per workspace.
+    // `for` in the builder: one page per workspace. Its items are generated from
+    // the workspace's name: items never match on their page's title, so without
+    // the name in their own titles, searching "Client" would list the page alone.
     for workspace in workspacesForPages {
         SettingsPage(workspace.name, id: "workspace.\(workspace.id)", plainSymbol: workspace.symbolName) {
             WorkspaceSettingsPage(workspaceID: workspace.id)
+        }
+        .searchItems {
+            SettingsSearchItem("Index \(workspace.name)", id: "workspace.isIndexed", keywords: ["indexing", "workspace"])
+            SettingsSearchItem("\(workspace.name) Notes", id: "workspace.notes", keywords: ["workspace"])
         }
     }
 
     SettingsPage("Advanced", id: "advanced", icon: .text("A", tint: .gray)) {
         AdvancedSettingsPage()
+    }
+    .searchItems {
+        SettingsSearchItem("Log Level", id: "advanced.logLevel", keywords: ["logging", "debug", "verbose"])
+        SettingsSearchItem("Use Experimental Renderer", id: "advanced.usesExperimentalRenderer", keywords: ["rendering"])
+        SettingsSearchItem("Show Developer Page", id: "advanced.showsDeveloperPage", keywords: ["debug"])
     }
 
     // `if` in the builder.
