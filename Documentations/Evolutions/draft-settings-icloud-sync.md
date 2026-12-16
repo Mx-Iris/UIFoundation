@@ -1,12 +1,12 @@
 # Draft - 设置分支经 iCloud 键值存储在设备间同步
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-16
 - **最后更新**: 2026-12-16
 - **所属愿景**: 无
 - **关联提案**: [draft 用宏生成设置模型的持久化观察](draft-settings-model-macro.md)（属性表与宏，本提案在其上加同步标记）、[draft 设置文件被外部改动时自动回读](draft-settings-external-change-reload.md)（基准与逐分支合并，本提案复用）、[0042 设置存储覆盖全部平台](0042-settings-store-on-all-platforms.md)
-- **实现分支 / PR**: 待定
+- **实现分支 / PR**: `feature/settings-icloud-sync`（叠在 `feature/settings-external-change-reload` 上）
 - **配套文档**: 待定 —— 落地时登记实现说明 / 使用指南的链接
 - **网页版**: 同目录同名的 `.html`
 
@@ -340,3 +340,5 @@ C2. **检查点：全 trait 构建、整套设置测试、真实同步** —— 
 | 2026-12-16 | Developer ID 分发可用 | Apple 能力支持表显示 Developer ID 支持 iCloud key-value storage，以它为准 |
 | 2026-12-16 | 可选工序：用了带验收、做小实验，没用独立方案对比 | 用户选择；本提案的技术事实都能从文档查清，没有单独做实验 |
 | 2026-12-16 | Accepted | 用户批准，与另外三份设置提案一起认可；实现顺序为宏 → 外部回读 → iCloud，搜索可并行 |
+| 2026-12-16 | 叠在 `feature/settings-external-change-reload` 上实现 | 依赖宏提案的属性表与外部回读提案的基准、合并规则；两条分支都已在本地合进 `main`，还没推送 |
+| 2026-12-16 | In Progress；实现方式：每步交给 subagent，照提案跑验收 | 用户为这一组设置提案选的实现方式 |
