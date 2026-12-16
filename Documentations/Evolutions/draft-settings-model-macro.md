@@ -95,7 +95,7 @@ XCOrganizer 在这个方法上写了 15 行注释，专门警告另一个同样�
 | `Sources/UIFoundationSettings/PersistentSettings.swift` · `SettingsModel` | 修改 | 新增要求 `static var persistedProperties`，默认实现返回空数组；更新文档注释示例为宏写法 | 属性表的入口；手写模型照旧编译 | 2 |
 | `Sources/UIFoundationSettingsMacros/SettingsModelMacro.swift` · `SettingsModelMacro` | 新增 | member + extension 宏实现：收集属性、生成两个成员、补遵循、诊断 | 核心 | 3 |
 | `Sources/UIFoundationSettingsMacros/PersistenceIgnoredMacro.swift` · `PersistenceIgnoredMacro` | 新增 | 展开为空的 peer 宏 | 标记 | 3 |
-| `Sources/UIFoundationSettingsMacros/SettingsModelDiagnostic.swift` · `SettingsModelDiagnostic` | 新增 | 三条诊断消息与 fix-it | 宏报错 | 3 |
+| `Sources/UIFoundationSettingsMacros/SettingsModelDiagnostic.swift` · `SettingsModelDiagnostic` | 新增 | 四条诊断消息与 fix-it | 宏报错 | 3 |
 | `Tests/UIFoundationSettingsMacrosTests/SettingsModelMacroTests.swift` | 新增 | 展开快照：各种属性写法、两种顺序、诊断与 fix-it | 宏的契约 | 3 |
 | `Tests/UIFoundationTests/Settings/PersistedPropertyTests.swift` | 新增 | 手写表的四种操作 | 表的契约 | 2 |
 | `Tests/UIFoundationTests/Settings/SettingsModelMacroBehaviorTests.swift` | 新增 | 贴宏的模型接上 store：每个分支的修改都会保存，被排除的不保存，带 `didSet` 的照常 | 端到端行为 | 4 |
@@ -266,10 +266,10 @@ extension SettingsModel {
 
 1. **搭骨架：宏 target、依赖与空声明**（已完成） —— 改动地图第 1–4 行
    - 依赖：无
-   - 行为：`settingsMacroTargetBuildsWithTheSettingsTrait`；`packageResolvedKeepsEveryPinAfterTheManifestEdit`
+   - 行为：`settingsMacroTargetBuildsWithTheSettingsTrait`；`packageResolvedKeepsEveryPinAfterTheManifestEdit`（这两条是构建层面的事实，由下面的验收证明，没有同名测试）
    - 验收：`swift build --traits Settings` 退出码 0；`git diff Package.resolved` 只有 `originHash` 一行变化，AppKitPlus 的 pin 还在
    - 证据：`queued-build swift build --traits Settings --scratch-path …/SwiftPM/UIFoundation-SettingsModelMacro` → 退出码 0，日志含 `UIFoundationSettingsMacros` 与 `Build complete!`。
-     `git diff Package.resolved` 只有 `originHash` 一行，新值 `21ecf214…` 等于 `shasum -a 256 Package.swift`；`appkitplus-release` 0.24.0、`swift-syntax` 603.0.2 的 pin 不变。
+     `git diff Package.resolved` 只有 `originHash` 一行，新值 `21ecf214…` 等于当时的 `shasum -a 256 Package.swift`（第 3 步加测试 target 后随 manifest 更新为 `6c07ac06…`）；`appkitplus-release` 0.24.0、`swift-syntax` 603.0.2 的 pin 不变。
 
 2. **属性表与协议要求**（已完成） —— 第 5、6、11 行
    - 依赖：步骤 1
@@ -306,7 +306,7 @@ C1. **检查点：宏可以替代手写列表**（已完成） —— 依赖：�
 
 6. **示例 App、使用指南、插件 skill**（已完成） —— 第 14–18 行
    - 依赖：步骤 4、5
-   - 行为：`exampleSettingsModelUsesTheMacro`
+   - 行为：`exampleSettingsModelUsesTheMacro`（示例 App 没有测试 target，由下面的构建验收证明）
    - 验收：从名为 `UIFoundation` 的目录构建示例 App（`swift-xcode-build build --project UIFoundationExample-macOS/UIFoundationExample-macOS.xcodeproj --scheme UIFoundationExample-macOS -- CODE_SIGNING_ALLOWED=NO`）退出码 0；`rg -n "accessPersistedValues" Documentations/SettingsWindow.md AgentPlugins/` 只剩「不用宏时」的说明；两个 `plugin.json` 都是 1.7.0
    - 证据：示例 App 先删手写方法、不加宏时构建退出码 65（`Type 'WorkbenchSettings' does not conform to protocol 'SettingsModel'`）；贴上 `@SettingsModel` 后从名为 `UIFoundation` 的临时副本构建 → 退出码 0，`** BUILD SUCCEEDED **`。
      `rg -n "accessPersistedValues" Documentations/SettingsWindow.md AgentPlugins/` 只剩机制说明、宏的生成结果与「不用宏时」的写法；两个 `plugin.json` 都是 1.7.0。
