@@ -1,12 +1,12 @@
 # Draft - 设置文件被外部改动时自动回读
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-16
 - **最后更新**: 2026-12-16
 - **所属愿景**: 无
 - **关联提案**: [0005 可观察的设置模型](0005-observable-settings-model.md)、[draft 用宏生成设置模型的持久化观察](draft-settings-model-macro.md)（本提案的逐分支合并依赖它的属性表）、[draft 设置分支经 iCloud 同步](draft-settings-icloud-sync.md)（复用本提案的合并规则）
-- **实现分支 / PR**: 待定
+- **实现分支 / PR**: `feature/settings-external-change-reload`（叠在 `feature/settings-model-macro` 上）
 - **配套文档**: 待定 —— 落地时登记实现说明 / 使用指南的链接
 - **网页版**: 同目录同名的 `.html`
 
@@ -78,9 +78,8 @@
 |---|---|---|---|---|
 | `Sources/UIFoundationSettings/SettingsStorage.swift` · `SettingsStorage` | 修改 | 新增要求 `makeExternalChangeStream()`，默认实现返回立刻结束的流 | 存储报告外部改动的入口 | 1 |
 | `Sources/UIFoundationSettings/SettingsStorage.swift` · `FileSystemSettingsStorage` | 修改 | 实现 `makeExternalChangeStream()`，创建监听器 | 文件存储能报告外部改动 | 2 |
-| `Sources/UIFoundationSettings/FileSystemChangeMonitor.swift` · `FileSystemChangeMonitor` | 新增 | internal：目录与文件描述符两个事件源、重新挂载、100 ms 合并、取消；状态放在一个 `Mutex<State>` 里 | 小实验得出的监听组合 | 2 |
+| `Sources/UIFoundationSettings/FileSystemChangeMonitor.swift` · `FileSystemChangeMonitor` | 新增 | internal（`UIFoundationSettings` 已由宏提案接上 `OSToolbox`，`Package.swift` 不用再改）：目录与文件描述符两个事件源、重新挂载、100 ms 合并、取消；状态放在一个 `Mutex<State>` 里 | 小实验得出的监听组合 | 2 |
 | `Sources/UIFoundationSettings/SettingsStore.swift` · `SettingsStore` | 修改 | 新增 `lastPersistedData`、`persistedBaseline`；读入、写出时更新；首次 `load()` 后开始听流；`reloadAfterExternalChange()`；`merge(_:)`；`save()` 写前先读 | 回读、合并、写前比对 | 3、4、5 |
-| `Package.swift` | 修改 | `UIFoundationSettings` 依赖 `OSToolbox`（宏提案已加的话这一行跳过） | `Mutex` 与日志宏 | 2 |
 | `Tests/UIFoundationTests/Settings/SettingsStoreExternalChangeTests.swift` | 新增 | 用可控的替身存储测回读与合并的各条规则 | store 的契约 | 3、4、5 |
 | `Tests/UIFoundationTests/Settings/FileSystemChangeMonitorTests.swift` | 新增 | 真文件：原子写、普通写、删除重建、连续写合并、另一个进程（`Process` 跑 `/bin/sh`）写入 | 监听器的契约 | 2 |
 | `Documentations/SettingsWindow.md` | 修改 | §6 表格加「External changes」一行；§8 补合并粒度与「没有属性表时整体采纳」；`init(fileURL:)` 与 App Group 的说明 | 使用指南与行为同批改 | 6 |
@@ -303,3 +302,6 @@ C2. **检查点：全 trait 构建与整套设置测试** —— 依赖：步骤
 | 2026-12-16 | 保存前先读一次，只对能报告改动的存储做 | 堵住「外部写入早于事件处理」的覆盖；别的存储不付这个成本 |
 | 2026-12-16 | 可选工序：用了带验收、做小实验，没用独立方案对比 | 用户选择 |
 | 2026-12-16 | Accepted | 用户批准，与另外三份设置提案一起认可；实现顺序为宏 → 外部回读 → iCloud，搜索可并行 |
+| 2026-12-16 | 叠在 `feature/settings-model-macro` 上实现 | 第 4 步要用宏提案的属性表；宏分支已在本地合进 `main`，还没推送 |
+| 2026-12-16 | In Progress；实现方式：每步交给 subagent，照提案跑验收 | 用户为这一组设置提案选的实现方式 |
+| 2026-12-16 | 改动地图删去 `Package.swift` 一行 | 宏提案已让 `UIFoundationSettings` 依赖 `OSToolbox`，日志器也已有 `SettingsStoreLogging` |
