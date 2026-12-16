@@ -720,11 +720,12 @@ release note 写一句：设置界面新增搜索——`SettingsPage` 上声明 
    - 验收：`--filter "SettingsSearchSidebarTests|SettingsConfigurationTests"` 通过；`SettingsWindowChromeTests`（侧栏 185 pt、收起按钮被移除）与 `SettingsNavigationControlsTests` 仍然通过。`revealRunsRightAfterNavigatingToAnotherPage` 失败时按方案「揭示」一节的退路改实现并记决策日志，不改测试
    - 证据：空壳实现时 MacBook 上退出码 1（`40 tests in 5 suites failed … with 13 issues`）；反例（`markRevealed` 不做事）让 3 条揭示测试失败，随后 revert。
      实现后同一过滤器连跑 3 次退出码 0，`✔ Test run with 40 tests in 5 suites passed`；端到端揭示只让出一次主线程即落地，没有用到退路。
-5. **三个 macOS 宿主都有搜索** —— 第 14、15 行
+5. **三个 macOS 宿主都有搜索**（已完成） —— 第 14、15 行
    - 依赖：4
    - 行为：`windowControllerShowsTheSearchField`、`embeddedRootViewShowsTheSearchField`（`NSHostingView` 嵌在宿主自己的视图里，窗口没有 SwiftUI 工具栏）、`sidebarSceneShowsTheSearchField`（退出测试，子进程结尾打印 `DONE`，照 `SettingsSceneTests` 现有写法）
    - 验收：`--filter "SettingsSearchSidebarTests|SettingsSceneTests"` 通过（scene 测试要 macOS 26 及以上）
-   - 证据：（实现时填）
+   - 证据：三个入口经第 4 步已自然带上搜索框，这一步只补测试；反例（`showsSearchField` 恒为假）让 3 条新测试全部失败（scene 子进程输出 `FAILURE: expected one search field, found 0`），随后 revert。
+     MacBook（27.2.1）上 `--filter "SettingsSearchSidebarTests|SettingsSceneTests"` 连跑 3 次退出码 0，`✔ Test run with 17 tests in 2 suites passed`。
 6. **示例 App：Workbench 设置可搜** —— 第 16 行
    - 依赖：4
    - 行为：General、Appearance、Editor、Updates、Advanced 各声明两三个单项，对应控件标上 `settingsSearchTarget`；Appearance 加页面搜索词；工作区页按工作区名生成单项
@@ -796,3 +797,4 @@ C2. **检查点：全量** —— 依赖：1 到 8
 | 2026-12-16 | 「查询改变时清掉选中」放在 `SettingsSearchSession.query` 的 `didSet` | 任何写查询的路径都管得到，也不依赖窗口 |
 | 2026-12-16 | `SettingsRootView` 加一个 internal 初始化器注入会话 | 测试要驱动会话；公开初始化器签名不变 |
 | 2026-12-16 | 端到端揭示只让出一次主线程，不用退路 | 实测导航后让出一次即可滚到目标 |
+| 2026-12-16 | 第 5 步不改源码，只补三个入口的测试 | 搜索框挂在 `SettingsRootView` 的侧栏里，三个入口都经它构建 |
