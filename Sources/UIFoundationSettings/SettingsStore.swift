@@ -273,7 +273,7 @@ public final class SettingsStore<Value: SettingsModel> {
     /// A fault rather than a trap: replacing such a branch as a whole still
     /// saves, and a host may rely on exactly that.
     private func reportReferenceTypeBranchesIfNeeded() {
-        guard !hasCheckedReferenceTypeBranches else { return }
+        // guard !hasCheckedReferenceTypeBranches else { return }
         hasCheckedReferenceTypeBranches = true
         for branchName in Self.referenceTypeBranchNames() {
             reportedReferenceTypeBranchNames.append(branchName)
