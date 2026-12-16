@@ -92,6 +92,34 @@ public final class SettingsStore<Value: SettingsModel> {
     @ObservationIgnored
     private(set) var reportedReferenceTypeBranchNames: [String] = []
 
+    /// The bytes last read from or written to storage — `nil` before the
+    /// first load and when nothing is stored. A reported change that reads
+    /// back these same bytes is this store's own write, or no change at all.
+    ///
+    /// Bytes read back but not decodable are recorded too, so restoring the
+    /// file to what was there before still reads as a change and resumes
+    /// saving.
+    @ObservationIgnored
+    private var lastPersistedData: Data?
+
+    /// Each branch's sorted-keys encoding as of the last load, save or
+    /// adopted external change, keyed by ``PersistedProperty/name``. A
+    /// branch whose current encoding differs was changed here and not yet
+    /// written. Empty for a model without a property table.
+    @ObservationIgnored
+    private(set) var persistedBaseline: [String: Data] = [:]
+
+    /// Iterates the storage's external change stream; started by the first
+    /// load, cancelled when the store goes away.
+    @ObservationIgnored
+    private var externalChangeTask: Task<Void, Never>?
+
+    /// Whether the storage's change stream is still open. A storage that
+    /// cannot report changes ends it at once, which sets this back to
+    /// `false`.
+    @ObservationIgnored
+    private var storageReportsExternalChanges = false
+
     /// - Parameters:
     ///   - defaultValue: Used until ``load()`` replaces it, and kept as-is if
     ///     there is nothing stored.
@@ -109,19 +137,31 @@ public final class SettingsStore<Value: SettingsModel> {
         armPersistenceObservation()
     }
 
+    deinit {
+        // The task holds the store weakly but waits on the stream for good;
+        // cancelling it ends the iteration, which ends the stream and with it
+        // the storage's watching.
+        externalChangeTask?.cancel()
+    }
+
     /// Reads stored settings and adopts them, keeping the default value if
     /// there is nothing to read.
     ///
     /// Call once at launch. Run any data migration *after* this returns — the
     /// replacement model is already being observed, so a migration edit takes
     /// the normal auto-save path.
+    ///
+    /// After the first call, whatever its outcome, the store listens for
+    /// changes the storage reports (see
+    /// ``SettingsStorage/makeExternalChangeStream()``) and reads them back.
     @discardableResult
     public func load() async -> LoadOutcome {
+        defer { startListeningForExternalChangesIfNeeded() }
         let data: Data
         do {
             data = try await storage.load()
         } catch {
-            return recordOutcome(Self.outcome(ofFailedLoad: error))
+            return recordOutcome(recordFailedRead(error))
         }
         return recordOutcome(adopt(data))
     }
@@ -137,11 +177,12 @@ public final class SettingsStore<Value: SettingsModel> {
     /// by then, so the scene would read the default value.
     @discardableResult
     public func load() -> LoadOutcome {
+        defer { startListeningForExternalChangesIfNeeded() }
         let data: Data
         do {
             data = try storage.load()
         } catch {
-            return recordOutcome(Self.outcome(ofFailedLoad: error))
+            return recordOutcome(recordFailedRead(error))
         }
         return recordOutcome(adopt(data))
     }
@@ -178,18 +219,115 @@ public final class SettingsStore<Value: SettingsModel> {
         return .failed(error)
     }
 
+    /// Records a load that read nothing. The value in effect — the default,
+    /// or whatever was loaded before — becomes the baseline, so an external
+    /// change arriving later finds no branch changed here.
+    private func recordFailedRead(_ error: any Error) -> LoadOutcome {
+        recordPersisted(nil, branches: encodedBranches())
+        return Self.outcome(ofFailedLoad: error)
+    }
+
     /// Decodes a stored payload and makes it the current value.
     private func adopt(_ data: Data) -> LoadOutcome {
         do {
-            value = try JSONDecoder().decode(Value.self, from: data)
-            // Re-arm synchronously before returning. The callback registered on
-            // the old object is deferred to the main actor and will discard
-            // itself after seeing the newer generation.
-            armPersistenceObservation()
+            replaceValue(with: try JSONDecoder().decode(Value.self, from: data))
+            recordPersisted(data, branches: encodedBranches())
             return .loaded
         } catch {
+            // The bytes stay on record even though they could not be read; see
+            // `lastPersistedData`.
+            recordPersisted(data, branches: encodedBranches())
             return .failed(error)
         }
+    }
+
+    /// Makes `newValue` the current value without that replacement
+    /// scheduling a save.
+    private func replaceValue(with newValue: Value) {
+        value = newValue
+        // Re-arm synchronously before returning. The callback registered on
+        // the old object is deferred to the main actor and will discard
+        // itself after seeing the newer generation.
+        armPersistenceObservation()
+    }
+
+    // MARK: - External changes
+
+    /// Starts iterating the storage's external change stream, once per store.
+    private func startListeningForExternalChangesIfNeeded() {
+        guard externalChangeTask == nil else { return }
+        let externalChanges = storage.makeExternalChangeStream()
+        storageReportsExternalChanges = true
+        externalChangeTask = Task { [weak self] in
+            for await _ in externalChanges {
+                guard let self else { return }
+                self.reloadAfterExternalChange()
+            }
+            // A storage that cannot report changes ends the stream at once.
+            self?.storageReportsExternalChanges = false
+        }
+    }
+
+    /// Reads the storage back after it reported a change and adopts what it
+    /// finds, unless it is what this store last read or wrote.
+    ///
+    /// Nothing stored, or a read that fails, leaves the value alone: the
+    /// next save writes it again. Bytes that do not decode suspend saving,
+    /// as a failed ``load()`` does, so nothing is written over them; a later
+    /// readable change resumes it.
+    func reloadAfterExternalChange() {
+        let data: Data
+        do {
+            data = try storage.load()
+        } catch FileSystemSettingsStorage.LoadError.noStoredData {
+            #log(.info, "Settings for \(String(describing: Value.self), privacy: .public) were removed from storage; keeping the current value, the next save writes it again")
+            return
+        } catch {
+            #log(.error, "Could not read back settings for \(String(describing: Value.self), privacy: .public) after an external change: \(String(describing: error), privacy: .public)")
+            return
+        }
+        guard data != lastPersistedData else { return }
+
+        let incoming: Value
+        do {
+            incoming = try JSONDecoder().decode(Value.self, from: data)
+        } catch {
+            #log(.error, "Settings for \(String(describing: Value.self), privacy: .public) were changed externally into something this build cannot decode; saving is suspended so they are not overwritten: \(String(describing: error), privacy: .public)")
+            lastPersistedData = data
+            _ = recordOutcome(.failed(error))
+            return
+        }
+        merge(incoming)
+        recordPersisted(data, branches: encodedBranches())
+        _ = recordOutcome(.loaded)
+    }
+
+    /// Brings an externally changed value into the current one.
+    ///
+    /// Takes it whole: the local value is replaced, and an unsaved local edit
+    /// goes with it. The pending save of such an edit is dropped too — it
+    /// would only write the external value straight back.
+    private func merge(_ incoming: Value) {
+        autoSaveTask?.cancel()
+        autoSaveTask = nil
+        replaceValue(with: incoming)
+    }
+
+    /// Each branch's sorted-keys encoding, keyed by name. A branch that fails
+    /// to encode is left out, so it never matches the current encoding.
+    private func encodedBranches() -> [String: Data] {
+        var encodings: [String: Data] = [:]
+        for property in Value.persistedProperties {
+            encodings[property.name] = try? property.encodedValue(value)
+        }
+        return encodings
+    }
+
+    /// Records what storage now holds: its bytes, and the branches' encodings
+    /// taken when those bytes were produced.
+    private func recordPersisted(_ data: Data?, branches: [String: Data]) {
+        lastPersistedData = data
+        persistedBaseline = branches
     }
 
     /// Writes immediately instead of waiting out the auto-save delay, and
@@ -200,7 +338,12 @@ public final class SettingsStore<Value: SettingsModel> {
     public func save() async throws {
         prepareForExplicitSave()
         guard !isSavingSuspended else { throw SaveError.storedDataNotLoaded }
-        try await storage.save(JSONEncoder().encode(value))
+        let data = try JSONEncoder().encode(value)
+        // Taken before the write suspends, so an edit made meanwhile still
+        // counts as unsaved.
+        let branches = encodedBranches()
+        try await storage.save(data)
+        recordPersisted(data, branches: branches)
     }
 
     /// Synchronous counterpart of ``save()`` — the same immediate write,
@@ -216,7 +359,10 @@ public final class SettingsStore<Value: SettingsModel> {
     public func save() throws {
         prepareForExplicitSave()
         guard !isSavingSuspended else { throw SaveError.storedDataNotLoaded }
-        try storage.save(JSONEncoder().encode(value))
+        let data = try JSONEncoder().encode(value)
+        let branches = encodedBranches()
+        try storage.save(data)
+        recordPersisted(data, branches: branches)
     }
 
     /// A property mutation may have fired Observation's callback but not yet
