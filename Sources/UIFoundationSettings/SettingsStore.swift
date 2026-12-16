@@ -119,7 +119,7 @@ public final class SettingsStore<Value: SettingsModel> {
     /// cannot report changes ends it at once, which sets this back to
     /// `false`.
     @ObservationIgnored
-    private var storageReportsExternalChanges = false
+    private(set) var storageReportsExternalChanges = false
 
     /// - Parameters:
     ///   - defaultValue: Used until ``load()`` replaces it, and kept as-is if

@@ -35,6 +35,48 @@ private final class SaveAndLoadOnlyStorage: SettingsStorage {
     }
 }
 
+/// Counts reads, and reports no external changes: it keeps the protocol's
+/// default stream, which finishes at once.
+private final class LoadCountingStorage: SettingsStorage {
+    private struct State {
+        var storedData: Data?
+        var loadCount = 0
+        var saveCount = 0
+    }
+
+    private let state: Mutex<State>
+
+    init(initialData: Data? = nil) {
+        state = Mutex(State(storedData: initialData))
+    }
+
+    var loadCount: Int { state.withLock { $0.loadCount } }
+    var saveCount: Int { state.withLock { $0.saveCount } }
+
+    func save(_ data: Data) throws {
+        state.withLock { state in
+            state.saveCount += 1
+            state.storedData = data
+        }
+    }
+
+    func load() throws -> Data {
+        let storedData = state.withLock { state in
+            state.loadCount += 1
+            return state.storedData
+        }
+        guard let storedData else {
+            throw FileSystemSettingsStorage.LoadError.noStoredData
+        }
+        return storedData
+    }
+
+    /// Another process writing the file.
+    func replaceStoredData(_ data: Data) {
+        state.withLock { $0.storedData = data }
+    }
+}
+
 /// What iterating a stream produced before it finished, or before the time
 /// limit ran out.
 private struct StreamOutcome: Sendable {
@@ -76,6 +118,7 @@ private final class ControllableStorage: SettingsStorage {
     private struct State {
         var storedData: Data?
         var saveCount = 0
+        var loadCount = 0
         var streamCreationCount = 0
         var continuation: AsyncStream<Void>.Continuation?
         var streamTerminationCount = 0
@@ -88,6 +131,7 @@ private final class ControllableStorage: SettingsStorage {
     }
 
     var saveCount: Int { state.withLock { $0.saveCount } }
+    var loadCount: Int { state.withLock { $0.loadCount } }
     var streamCreationCount: Int { state.withLock { $0.streamCreationCount } }
     var streamTerminationCount: Int { state.withLock { $0.streamTerminationCount } }
     var storedData: Data? { state.withLock { $0.storedData } }
@@ -100,7 +144,11 @@ private final class ControllableStorage: SettingsStorage {
     }
 
     func load() throws -> Data {
-        guard let storedData = state.withLock({ $0.storedData }) else {
+        let storedData = state.withLock { state in
+            state.loadCount += 1
+            return state.storedData
+        }
+        guard let storedData else {
             throw FileSystemSettingsStorage.LoadError.noStoredData
         }
         return storedData
@@ -713,6 +761,114 @@ struct SettingsStoreExternalChangeTests {
         #expect(store.value.title == "agreed")
         await waitPastShortAutoSave()
         #expect(storage.saveCount == 0, "a branch already equal to storage was written again")
+    }
+    // MARK: - Reading before saving
+
+    @Test("a save merges an external write whose report has not been handled yet")
+    func saveMergesAnExternalWriteItHasNotSeenYet() async throws {
+        let storage = ControllableStorage(initialData: try encodedSettings(depth: 5, title: "stored"))
+        let store = SettingsStore(defaultValue: TabledSettings(), storage: storage, autoSaveDelay: longAutoSaveDelay)
+        await store.load()
+        let modelBeforeSave = store.value
+
+        // Another process writes; its report is still on the way.
+        store.value.title = "local"
+        storage.replaceStoredData(try encodedSettings(depth: 8, title: "external"))
+        try await store.save()
+
+        #expect(storage.saveCount == 1)
+        let persisted = try storage.storedData.map { try JSONDecoder().decode(TabledSettings.self, from: $0) }
+        #expect(persisted?.title == "local", "the save lost the local edit")
+        #expect(persisted?.general.depth == 8, "the save overwrote the external write it had not seen")
+        #expect(store.value === modelBeforeSave, "reading before the save replaced the model object")
+        #expect(store.value.general.depth == 8, "the external branch never reached memory")
+
+        // The report arriving afterwards reads back the store's own write.
+        storage.reportExternalChange()
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(storage.saveCount == 1, "the late report caused another write")
+        #expect(store.value.title == "local")
+    }
+
+    @Test("the synchronous save reads storage first too")
+    func synchronousSaveAlsoReadsFirst() async throws {
+        let storage = ControllableStorage(initialData: try encodedSettings(depth: 5, title: "stored"))
+        let store = SettingsStore(defaultValue: TabledSettings(), storage: storage, autoSaveDelay: longAutoSaveDelay)
+        await store.load()
+
+        store.value.title = "local"
+        storage.replaceStoredData(try encodedSettings(depth: 8, title: "external"))
+        let saveWithoutSuspending: () throws -> Void = store.save
+        try saveWithoutSuspending()
+
+        #expect(storage.saveCount == 1)
+        let persisted = try storage.storedData.map { try JSONDecoder().decode(TabledSettings.self, from: $0) }
+        #expect(persisted?.title == "local", "the synchronous save lost the local edit")
+        #expect(persisted?.general.depth == 8, "the synchronous save overwrote the external write")
+        #expect(store.value.general.depth == 8)
+    }
+
+    @Test("a save that reads back bytes it cannot decode writes nothing and suspends saving")
+    func saveOverUndecodableExternalWriteSuspendsSaving() async throws {
+        let storage = ControllableStorage(initialData: try encodedSettings(title: "stored"))
+        let store = SettingsStore(defaultValue: TabledSettings(), storage: storage, autoSaveDelay: shortAutoSaveDelay)
+        await store.load()
+        let undecodableData = Data("not json".utf8)
+
+        store.value.title = "local"
+        storage.replaceStoredData(undecodableData)
+
+        await #expect(throws: SettingsStore<TabledSettings>.SaveError.self) {
+            try await store.save()
+        }
+        #expect(store.isSavingSuspended)
+        #expect(storage.saveCount == 0, "the save wrote over data this build could not read")
+        #expect(storage.storedData == undecodableData)
+        #expect(store.value.title == "local", "the local edit was dropped")
+
+        // The synchronous save refuses the same way, and so does auto-save.
+        let saveWithoutSuspending: () throws -> Void = store.save
+        #expect(throws: SettingsStore<TabledSettings>.SaveError.self) {
+            try saveWithoutSuspending()
+        }
+        store.value.title = "edited again"
+        await waitPastShortAutoSave()
+        #expect(storage.saveCount == 0)
+        #expect(storage.storedData == undecodableData)
+    }
+
+    @Test("a storage that cannot report external changes is not read before saving")
+    func storageWithoutChangeReportingSkipsTheRead() async throws {
+        let storage = LoadCountingStorage(initialData: try encodedSettings(title: "stored"))
+        let store = SettingsStore(defaultValue: TabledSettings(), storage: storage, autoSaveDelay: longAutoSaveDelay)
+        await store.load()
+        #expect(storage.loadCount == 1)
+        // The default stream finishes at once; the store notices on its next
+        // main-actor turn.
+        #expect(await waitUntil { !store.storageReportsExternalChanges }, "the store never saw the stream finish")
+
+        store.value.title = "local"
+        storage.replaceStoredData(try encodedSettings(depth: 8, title: "external"))
+        try await store.save()
+        let saveWithoutSuspending: () throws -> Void = store.save
+        try saveWithoutSuspending()
+
+        #expect(storage.loadCount == 1, "a storage that cannot report changes was read before saving")
+        #expect(storage.saveCount == 2)
+        // Without the read the save overwrites, as it always has.
+        let persisted = try JSONDecoder().decode(TabledSettings.self, from: try storage.load())
+        #expect(persisted.general.depth == 3)
+
+        // Control: a storage that does report changes is read once per save,
+        // so the counter above would have seen a read.
+        let reportingStorage = ControllableStorage(initialData: try encodedSettings(title: "stored"))
+        let reportingStore = SettingsStore(defaultValue: TabledSettings(), storage: reportingStorage, autoSaveDelay: longAutoSaveDelay)
+        await reportingStore.load()
+        #expect(reportingStorage.loadCount == 1)
+        try await reportingStore.save()
+        let reportingSaveWithoutSuspending: () throws -> Void = reportingStore.save
+        try reportingSaveWithoutSuspending()
+        #expect(reportingStorage.loadCount == 3, "a storage that reports changes was not read before each save")
     }
 }
 
