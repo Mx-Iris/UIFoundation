@@ -389,8 +389,8 @@ private struct SidebarFixture {
         window.isReleasedWhenClosed = false
         window.setContentSize(NSSize(width: 715, height: 400))
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-        window.orderBack(nil)
         window.setFrameOrigin(NSPoint(x: -4000, y: -4000))
+        window.orderBack(nil)
         print("[DEBUG-sb] fixture window frame \(window.frame) onScreen=\(window.screen != nil)")
         hostingController.view.layoutSubtreeIfNeeded()
 
@@ -460,7 +460,6 @@ private struct SidebarFixture {
         var debugLayout = Duration.zero
         var debugTurns = 0
         var debugMaxLayout = Duration.zero
-        let debugCPUStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         for _ in 0 ..< 400 where !condition() {
             await Task.yield()
             let layoutStart = debugClock.now
@@ -470,7 +469,7 @@ private struct SidebarFixture {
             debugMaxLayout = max(debugMaxLayout, layoutTime)
             debugTurns += 1
         }
-        print("[DEBUG-sb] until line \(line) mainCPU=\(Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - debugCPUStart) / 1e9) turns=\(debugTurns) met=\(condition()) total=\(debugStart.duration(to: debugClock.now)) layout=\(debugLayout) maxLayout=\(debugMaxLayout)")
+        print("[DEBUG-sb] until line \(line) turns=\(debugTurns) met=\(condition()) total=\(debugStart.duration(to: debugClock.now)) layout=\(debugLayout) maxLayout=\(debugMaxLayout)")
     }
 
     func yield(times count: Int, line: Int = #line) async {
