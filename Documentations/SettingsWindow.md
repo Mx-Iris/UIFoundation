@@ -803,8 +803,11 @@ matters is the static type between the page's body and the marked view.
 
 #### Matching
 
-- Query and candidate text are folded for case, diacritics and full-width forms (current locale).
-  The query splits at whitespace; an empty or whitespace-only query shows the page list.
+- Query and candidate text are folded for case, diacritics and full-width forms, twice — with the
+  current locale's rules and with none — and a candidate matches if either folding does, at the
+  better tier. Under a Turkish locale `I` folds to a dotless `ı`, so with the locale's folding
+  alone an English title such as "Indexing" would no longer match "index". The query splits at
+  whitespace; an empty or whitespace-only query shows the page list.
 - Every word of the query has to match the same candidate.
 - A page is matched on its title and keywords; an item on its own title and keywords — **never on
   its page's title**, or searching a page's name would list every item on it. An item meant to be

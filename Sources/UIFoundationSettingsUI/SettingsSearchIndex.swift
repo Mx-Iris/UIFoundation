@@ -9,7 +9,10 @@ import OSToolbox
 /// content. Every string is used as the host passed it — the library localizes nothing.
 ///
 /// Matching rules:
-/// - Query and candidate text are folded for case, diacritics and full-width forms.
+/// - Query and candidate text are folded for case, diacritics and full-width forms, twice: with
+///   the locale's rules and with none. A candidate matches if either folding matches, at the
+///   better of the two tiers — under a Turkish locale `I` folds to a dotless `ı`, so an English
+///   title would otherwise no longer match English input.
 /// - The query splits into words at whitespace; every word has to match the same candidate.
 /// - A page's candidate text is its title and its keywords. An item's is its own title and
 ///   keywords, never the title of the page it sits on.
@@ -19,8 +22,9 @@ import OSToolbox
 /// - Results are ordered by ``SettingsSearchMatchQuality``, ties by declaration order: pages
 ///   in page-list order, each page before its own items, items in the order they were declared.
 /// - Item identifiers have to be unique within a page. When a page repeats one, the first item
-///   with it stays and later ones are dropped, reported once per page and identifier as a fault —
-///   a repeated identifier would give two results the same ``SettingsSearchResult/ID``.
+///   with it stays and later ones are dropped, reported as a fault for each page and repeated
+///   identifier every time an index is built — a repeated identifier would give two results the
+///   same ``SettingsSearchResult/ID``.
 @available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
 struct SettingsSearchIndex {
     private struct Entry {
@@ -28,20 +32,36 @@ struct SettingsSearchIndex {
         let title: String
         let pageTitle: String
         let declarationOrder: Int
+        /// One per folding in ``foldingLocales``, in that order.
+        let foldings: [FoldedCandidate]
+    }
+
+    /// An entry's title and keywords under one folding.
+    private struct FoldedCandidate {
         let normalizedTitle: String
         let titleWords: [String]
         let normalizedKeywords: [String]
         let titleAndKeywordWords: [String]
     }
 
+    /// The query under one folding.
+    private struct FoldedQuery {
+        let normalizedQuery: String
+        let queryWords: [String]
+    }
+
     private let entries: [Entry]
-    private let locale: Locale
+
+    /// The locale's folding, then one without locale rules.
+    private let foldingLocales: [Locale?]
 
     /// Any page declares search keywords or items.
     let hasDeclaredSearchEntries: Bool
 
-    /// - Parameter locale: Folds case; tests pass one other than the user's.
+    /// - Parameter locale: Folds case, beside a folding without locale rules; tests pass one other
+    ///   than the user's.
     init(pages: [SettingsPage], locale: Locale = .current) {
+        let foldingLocales: [Locale?] = [locale, nil]
         var entries: [Entry] = []
         var hasDeclaredSearchEntries = false
 
@@ -56,7 +76,7 @@ struct SettingsSearchIndex {
                     keywords: page.declaredSearchKeywords,
                     pageTitle: page.title,
                     declarationOrder: entries.count,
-                    locale: locale
+                    foldingLocales: foldingLocales
                 )
             )
             var seenItemIDs: Set<SettingsSearchItem.ID> = []
@@ -75,31 +95,33 @@ struct SettingsSearchIndex {
                         keywords: item.keywords,
                         pageTitle: page.title,
                         declarationOrder: entries.count,
-                        locale: locale
+                        foldingLocales: foldingLocales
                     )
                 )
             }
         }
 
         self.entries = entries
-        self.locale = locale
+        self.foldingLocales = foldingLocales
         self.hasDeclaredSearchEntries = hasDeclaredSearchEntries
     }
 
     /// The pages and items `query` finds, best first. Empty when the query is empty or only
     /// whitespace.
     func results(for query: String) -> [SettingsSearchResult] {
-        let queryWords = Self.whitespaceSeparatedWords(in: Self.fold(query, locale: locale))
-        guard !queryWords.isEmpty else { return [] }
-        let normalizedQuery = queryWords.joined(separator: " ")
+        let foldedQueries = foldingLocales.map { foldingLocale in
+            let queryWords = Self.whitespaceSeparatedWords(in: Self.fold(query, locale: foldingLocale))
+            return FoldedQuery(normalizedQuery: queryWords.joined(separator: " "), queryWords: queryWords)
+        }
+        // Folding never turns whitespace into anything else, so the foldings agree on emptiness.
+        guard foldedQueries.allSatisfy({ !$0.queryWords.isEmpty }) else { return [] }
 
         var results: [SettingsSearchResult] = []
         for entry in entries {
-            guard let matchQuality = Self.matchQuality(
-                of: entry,
-                normalizedQuery: normalizedQuery,
-                queryWords: queryWords
-            ) else { continue }
+            let matchQualities = zip(entry.foldings, foldedQueries).compactMap { candidate, foldedQuery in
+                Self.matchQuality(of: candidate, query: foldedQuery)
+            }
+            guard let matchQuality = matchQualities.min() else { continue }
             results.append(
                 SettingsSearchResult(
                     id: entry.resultID,
@@ -116,11 +138,9 @@ struct SettingsSearchIndex {
         return results
     }
 
-    private static func matchQuality(
-        of entry: Entry,
-        normalizedQuery: String,
-        queryWords: [String]
-    ) -> SettingsSearchMatchQuality? {
+    private static func matchQuality(of entry: FoldedCandidate, query: FoldedQuery) -> SettingsSearchMatchQuality? {
+        let normalizedQuery = query.normalizedQuery
+        let queryWords = query.queryWords
         if entry.normalizedTitle == normalizedQuery {
             return .titleEqualsQuery
         }
@@ -155,30 +175,35 @@ struct SettingsSearchIndex {
         keywords: [String],
         pageTitle: String,
         declarationOrder: Int,
-        locale: Locale
+        foldingLocales: [Locale?]
     ) -> Entry {
-        let normalizedTitle = normalize(title, locale: locale)
-        let normalizedKeywords = keywords.map { normalize($0, locale: locale) }.filter { !$0.isEmpty }
-        let titleWords = words(in: normalizedTitle)
-        return Entry(
+        Entry(
             resultID: resultID,
             title: title,
             pageTitle: pageTitle,
             declarationOrder: declarationOrder,
-            normalizedTitle: normalizedTitle,
-            titleWords: titleWords,
-            normalizedKeywords: normalizedKeywords,
-            titleAndKeywordWords: titleWords + normalizedKeywords.flatMap(words(in:))
+            foldings: foldingLocales.map { foldingLocale in
+                let normalizedTitle = normalize(title, locale: foldingLocale)
+                let normalizedKeywords = keywords.map { normalize($0, locale: foldingLocale) }.filter { !$0.isEmpty }
+                let titleWords = words(in: normalizedTitle)
+                return FoldedCandidate(
+                    normalizedTitle: normalizedTitle,
+                    titleWords: titleWords,
+                    normalizedKeywords: normalizedKeywords,
+                    titleAndKeywordWords: titleWords + normalizedKeywords.flatMap(words(in:))
+                )
+            }
         )
     }
 
     /// Folded, with surrounding whitespace dropped and every run of whitespace inside made a
     /// single space, so that the whole-query tiers compare like with like.
-    private static func normalize(_ text: String, locale: Locale) -> String {
+    private static func normalize(_ text: String, locale: Locale?) -> String {
         whitespaceSeparatedWords(in: fold(text, locale: locale)).joined(separator: " ")
     }
 
-    private static func fold(_ text: String, locale: Locale) -> String {
+    /// `nil` folds without locale rules.
+    private static func fold(_ text: String, locale: Locale?) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: locale)
     }
 
