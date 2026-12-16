@@ -31,7 +31,7 @@ import OSToolbox
 @Loggable(subsystem: "UIFoundationSettings", category: "FileSystemChangeMonitor")
 final class FileSystemChangeMonitor: Sendable {
     /// How long events must stop before `onChange` is called.
-    static let quietPeriod: DispatchTimeInterval = .milliseconds(100)
+    static let quietPeriod: DispatchTimeInterval = .milliseconds(0)
 
     private struct State {
         var directorySource: (any DispatchSourceFileSystemObject)?
