@@ -1,0 +1,151 @@
+# Draft - 设置侧栏的单色图标交给系统侧栏着色
+
+- **状态**: Accepted
+- **作者**: JH
+- **创建日期**: 2026-12-16
+- **最后更新**: 2026-12-16
+- **所属愿景**: 无
+- **关联提案**: [0002](0002-reusable-settings-window.md)（可复用设置窗口，`SettingsPage.Icon` 的来处）
+- **实现分支 / PR**: `feature/sidebar-plain-symbol-tint`
+- **配套文档**: 使用指南 [`SettingsWindow.md`](../SettingsWindow.md) 讲 `SettingsPage.Icon` 的一段
+- **网页版**: 同目录同名的 `.html`
+
+## 摘要
+
+`SettingsPage.Icon.plainSymbol(_:tint:)` 不传 `tint` 时，不再把图标涂成主标签色，而是交给系统侧栏着色：
+平时用 app 的强调色，选中那一行由系统画成白色——和 Xcode、Finder 的设置侧栏一样。传了 `tint` 的照旧用那个颜色。
+用 `.plainSymbol` 的三个 app（LyricsX、XCOrganizer、LookInside）的侧栏图标会从白色线条变成强调色线条。
+
+## 动机
+
+- **做不出系统侧栏的样子。** `SettingsPageIcon` 给 `.plainSymbol` 硬设了前景色：`.foregroundStyle(tint ?? .primary)`
+  （`Sources/UIFoundationSettingsUI/SettingsPageIcon.swift:28`）。不传颜色是主标签色（深色外观下是白色）；传强调色则选中那一行
+  仍是强调色，叠在系统的强调色选中高亮上看不清。系统侧栏「平时强调色、选中变白」的效果，宿主怎么传参数都拿不到。
+- **有宿主要这个样子。** LyricsX 的设置窗口侧栏现在用 `.symbol` 的底色方块，用户看过后要求改成 Xcode 设置窗口那样的
+  单色线条图标（强调色、选中变白）。
+- **硬设的白色本身也不是系统的默认。** 侧栏里的 `Label` 图标本来就会被系统着色，`.plainSymbol` 的「不传颜色」反而盖掉了它。
+
+## 前期调研
+
+- **系统怎么给侧栏图标着色**（Apple 文档 `ListItemTint`）：「On iOS and macOS, sidebars apply the tint color to `Label` icons,
+  which otherwise use the app's accent color by default.」`listItemTint(_:)` 传 `nil` 表示「avoid overriding the inherited tint」。
+  所以 `List(.sidebar)` 里一个 `Label` 的图标只要不被设前景色，就是 app 的强调色，选中行的反色由列表自己处理。
+- **侧栏行的写法**：`SettingsRootView` 的侧栏是 `List(pages, selection:)`，每行 `Label { Text(page.title) } icon: { SettingsPageIcon(page.icon, size:) }`
+  （`Sources/UIFoundationSettingsUI/SettingsRootView.swift:168-173`）。图标在 `Label` 的 icon 位置上，系统的着色会作用到它，
+  前提是里面的 `Image` 没有自己的 `foregroundStyle`。
+- **工具栏样式不受影响**：工具栏标签的图标走 `SettingsToolbarIcon`，把 `.plainSymbol` 画成模板图，由工具栏着色（0047），不经 `SettingsPageIcon`。
+- **谁在用 `.plainSymbol`**（检索本机各仓库）：XCOrganizer `XCOrganizer/Settings/SettingsWindow.swift` 4 处、LookInside
+  `LookInside/Settings/SettingsPages.swift` 2 处，都不传 `tint`；LyricsX 只在工具栏样式的 6 个经典页用（走 `SettingsToolbarIcon`，不受影响）。
+  RuntimeViewer、MachOKitUI、PrivateSymbols 不用。
+- **推测**：传了 `tint` 时选中行仍不反色，这次不改（见非目标）。系统给 `Label` 图标位置里的自定义视图着色、选中变白，按文档成立，
+  没有做小实验，由验收时在 LyricsX 里看。
+
+## 提议方案
+
+- `.plainSymbol(name, tint: nil)`：图标不设前景色，由所在的容器决定颜色。在设置侧栏里就是系统的侧栏着色：app 的强调色，
+  选中行由系统画成白色；宿主若对侧栏用了 `listItemTint(_:)`，就用那个颜色。
+- `.plainSymbol(name, tint: someColor)`：照旧用那个颜色，选中行也不变。
+- 文档注释与使用指南改成新说法；`.symbol`、`.text`、`.image` 三种带底色方块的图标不变；工具栏样式不变。
+- 版本发 `0.55.0`：这是一处看得见的默认行为变化，按 0.x 的惯例升 minor。
+
+### 非目标
+
+- **传了 `tint` 时选中行也反色**：要改成 `listItemTint(.fixed(tint))` 之类的做法，这次没有宿主需要，也没有实测，不顺手改。
+- **给 `.plainSymbol` 加新参数或新增一种图标**：「不传颜色就交给系统」与 SwiftUI `listItemTint(nil)` 的意思一致，不需要新接口。
+- **带底色方块的图标改着色规则**：那是 System Settings 的样子，与本提案无关。
+
+## 改动地图
+
+| 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
+|---|---|---|---|---|
+| `Sources/UIFoundationSettingsUI/SettingsPageIcon.swift` · `SettingsPageIcon` | 修改 | `.plainSymbol` 只在传了 `tint` 时设前景色 | 不传颜色时交给侧栏着色 | 1 |
+| `Sources/UIFoundationSettingsUI/SettingsPage.swift` · `SettingsPage.Icon.plainSymbol` 与 `init(_:id:plainSymbol:tint:content:)` 的文档注释 | 修改 | 写明 `tint` 为 `nil` 时用侧栏的颜色（强调色、选中变白） | 契约随行为改 | 1 |
+| `Tests/UIFoundationTests/Settings/SettingsPageIconTests.swift` | 修改 | 离屏渲染侧栏 `List`，取图标像素判断颜色 | 锁住两条行为 | 1 |
+| `Documentations/SettingsWindow.md` | 修改 | 讲 `SettingsPage.Icon` 那段改成新说法 | 指南随契约同批改 | 1 |
+| `Documentations/Evolutions/README.md` | 修改 | 登记本提案 | 索引 | 1 |
+
+## 架构图
+
+```text
+SettingsRootView (sidebar)
+  List(pages, selection:)              system sidebar list: tints Label icons (accent; white when selected)
+    Label { Text(title) } icon: {
+      SettingsPageIcon(icon, size:)
+        .plainSymbol(name, tint: nil)
+-         Image(name).foregroundStyle(.primary)        overrides the sidebar's tint
++         Image(name)                                  takes the sidebar's tint
+        .plainSymbol(name, tint: color)
+          Image(name).foregroundStyle(color)           unchanged
+        .symbol / .text / .image  -> badge             unchanged
+    }
+
+SettingsToolbarIcon (toolbar style)                      unchanged: template image, the toolbar tints it
+```
+
+## 界面原型图
+
+无：不改任何排布，只改侧栏单色图标的颜色。
+
+## 详细设计
+
+```swift
+// Sources/UIFoundationSettingsUI/SettingsPageIcon.swift
+public var body: some View {
+    switch icon {
+    case .plainSymbol(let name, let tint):
+        let glyph = Self.image(named: name)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(width: size, height: size)
+        if let tint {
+            glyph.foregroundStyle(tint)
+        } else {
+            glyph            // the sidebar tints a Label's icon: the accent colour, white when selected
+        }
+    case .symbol, .text, .image:
+        badge
+    }
+}
+```
+
+测试的做法：把 `List { Label { Text("General") } icon: { SettingsPageIcon(.plainSymbol("square.fill")) } }.listStyle(.sidebar)`
+放进一个不显示的窗口里的 `NSHostingView`，对列表设 `listItemTint(.fixed(.green))`，渲染成位图后取图标中心的像素：不传 `tint` 时是绿色，
+传 `.red` 时是红色。`listItemTint(.fixed(_:))` 让结果不依赖这台机器的强调色设置。
+
+## 影响
+
+### 源码兼容性（source compatibility）
+
+纯行为变化，没有接口增删：所有现有调用都照常编译。不传 `tint` 的 `.plainSymbol` 侧栏图标从主标签色变成侧栏着色。
+
+### 下游影响
+
+- 本仓库：只有 `UIFoundationSettingsUI`。
+- **LyricsX**：会把侧栏样式的 10 个页从 `symbol:` 改成 `plainSymbol:`（它的提案 0006 里改），工具栏样式的 6 个经典页不受影响。
+- **XCOrganizer**（4 页）、**LookInside**（2 页）：不改代码，升级后侧栏图标变成强调色、选中变白。
+- RuntimeViewer、MachOKitUI、PrivateSymbols：不用 `.plainSymbol`，不受影响。
+
+### 文档与示例
+
+- 发版说明写一句：「`plainSymbol` 不传 `tint` 时，侧栏图标改用系统侧栏的颜色（强调色，选中变白）」。
+- 发版：本机 `main` 上压着另一个会话等验收的本地合并（设置模型宏），所以 `0.55.0` 打在这条功能分支的提交上（分支从已推送的 `main` 切出），
+  不从本机 `main` 发；功能分支合进 `main` 留到收尾，等 `main` 上那批推送之后再合，或由用户另定。
+
+## 落地步骤
+
+1. **不传颜色的单色图标交给侧栏着色，文档与测试同批** —— 改动地图全部各行
+   - 行为：plainSymbolWithoutTintTakesTheSidebarTint；plainSymbolWithTintKeepsItsColour；badgeIconsAreUnchanged
+
+## 实测结果
+
+实现后填写。
+
+## 决策日志
+
+| 日期 | 变更 | 说明 |
+|------|------|------|
+| 2026-12-16 | Created as Draft | 起因：LyricsX 的设置侧栏要做成 Xcode 那样的单色图标（强调色、选中变白），`.plainSymbol` 硬设了前景色做不到。 |
+| 2026-12-16 | 改 `.plainSymbol` 不传颜色时的默认，不新增接口 | 用户决定：与 SwiftUI `listItemTint(nil)` 的意思一致；代价是 XCOrganizer 与 LookInside 的侧栏图标也一起变色。否掉了「另加一种图标写法、只给 LyricsX 用」。 |
+| 2026-12-16 | 可选工序：都没用（带验收、独立方案对比、做小实验） | 改动只有一个视图分支加测试与文档；界面效果由用户在 LyricsX 里看。 |
+| 2026-12-16 | 功能分支从已推送的 `main`（`ff88e7a`）切出，`0.55.0` 打在功能分支上 | 本机 `main` 上有另一会话等验收、未推送的本地合并，从它切出或在它上面发版会把那批改动一起发出去。 |
+| 2026-12-16 | 用户批准，开始实现 | 在当前会话里做，不带验收。 |

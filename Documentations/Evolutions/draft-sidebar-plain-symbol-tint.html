@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 设置侧栏的单色图标交给系统侧栏着色</title>
+<style>
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   Copy this whole <style> block verbatim. Page-specific rules, if any, go only
+   in the marked block at the end. Must render in WebKit (Safari, Xcode preview,
+   Quick Look): no JavaScript, no external resources. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+
+/* ===== Page-specific styles (only for elements the shared style lacks, e.g. UI mockups) ===== */
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 设置侧栏的单色图标交给系统侧栏着色</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-draft">Draft</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-16</dd></div>
+    <div><dt>作者</dt><dd>JH</dd></div>
+    <div><dt>创建日期</dt><dd>2026-12-16</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-sidebar-plain-symbol-tint.md</code></dd></div>
+    <div><dt>所属愿景</dt><dd>无</dd></div>
+    <div><dt>关联提案</dt><dd><a href="0002-reusable-settings-window.md">0002</a>（可复用设置窗口，<code>SettingsPage.Icon</code> 的来处）</dd></div>
+    <div><dt>实现分支 / PR</dt><dd><code>feature/sidebar-plain-symbol-tint</code></dd></div>
+    <div><dt>配套文档</dt><dd>使用指南 <a href="../SettingsWindow.md"><code>SettingsWindow.md</code></a> 讲 <code>SettingsPage.Icon</code> 的一段</dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p><code>SettingsPage.Icon.plainSymbol(_:tint:)</code> 不传 <code>tint</code> 时，不再把图标涂成主标签色，而是交给系统侧栏着色：平时用 app 的强调色，选中那一行由系统画成白色——和 Xcode、Finder 的设置侧栏一样。传了 <code>tint</code> 的照旧用那个颜色。</p>
+  <p>用 <code>.plainSymbol</code> 的三个 app（LyricsX、XCOrganizer、LookInside）的侧栏图标会从白色线条变成强调色线条。</p>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 300" role="img" aria-label="Where the sidebar tint reaches a plain symbol icon">
+    <rect class="group" x="10" y="10" width="700" height="280" rx="10"/>
+    <text class="group-label" x="22" y="30">SettingsRootView (sidebar)</text>
+    <rect class="box-kept" x="25" y="44" width="300" height="44" rx="6"/><text x="35" y="62">List(pages, selection:)</text><text class="caption" x="35" y="79">system sidebar list: tints Label icons</text>
+    <rect class="box-kept" x="45" y="100" width="280" height="44" rx="6"/><text x="55" y="118">Label { Text(title) } icon:</text><text class="caption" x="55" y="135">the icon slot the sidebar tints</text>
+    <rect class="box-changed" x="65" y="156" width="260" height="44" rx="6"/><text x="75" y="174">SettingsPageIcon(icon, size:)</text><text class="caption" x="75" y="191">switch icon</text>
+
+    <rect class="box-changed" x="390" y="44" width="305" height="80" rx="6"/><text x="400" y="62">.plainSymbol(name, tint: nil)</text>
+    <text class="caption strike" x="400" y="82">Image(name).foregroundStyle(.primary)</text>
+    <text class="caption" x="400" y="98">Image(name) — takes the sidebar's tint</text>
+    <text class="caption" x="400" y="114">accent colour; white when selected</text>
+    <rect class="box-kept" x="390" y="140" width="305" height="54" rx="6"/><text x="400" y="160">.plainSymbol(name, tint: color)</text><text class="caption" x="400" y="178">Image(name).foregroundStyle(color)</text>
+    <rect class="box-kept" x="390" y="210" width="305" height="54" rx="6"/><text x="400" y="230">.symbol / .text / .image</text><text class="caption" x="400" y="248">badge</text>
+
+    <path class="arrow arrow-weak" d="M 325 60 L 390 60"/>
+    <path class="arrow" d="M 325 172 L 355 172 L 355 100 L 390 100"/>
+    <path class="arrow" d="M 325 178 L 390 167"/>
+    <path class="arrow" d="M 325 184 L 355 184 L 355 237 L 390 237"/>
+
+    <rect class="group" x="740" y="10" width="250" height="110" rx="10"/>
+    <text class="group-label" x="752" y="30">Toolbar style</text>
+    <rect class="box-kept" x="755" y="44" width="220" height="60" rx="6"/><text x="765" y="64">SettingsToolbarIcon</text><text class="caption" x="765" y="81">template image,</text><text class="caption" x="765" y="95">the toolbar tints it</text>
+  </svg>
+  </div>
+  <p class="figure-caption">只有 <code>tint</code> 为 <code>nil</code> 的那条分支变：图标不再自己设前景色，系统侧栏对 <code>Label</code> 图标的着色才能落到它上面。工具栏样式走 <code>SettingsToolbarIcon</code>，不经 <code>SettingsPageIcon</code>。</p>
+  <details>
+    <summary>文本版（与提案原文相同）</summary>
+    <div class="details-body">
+<pre><code>SettingsRootView (sidebar)
+  List(pages, selection:)              system sidebar list: tints Label icons (accent; white when selected)
+    Label { Text(title) } icon: {
+      SettingsPageIcon(icon, size:)
+        .plainSymbol(name, tint: nil)
+-         Image(name).foregroundStyle(.primary)        overrides the sidebar's tint
++         Image(name)                                  takes the sidebar's tint
+        .plainSymbol(name, tint: color)
+          Image(name).foregroundStyle(color)           unchanged
+        .symbol / .text / .image  -&gt; badge             unchanged
+    }
+
+SettingsToolbarIcon (toolbar style)                      unchanged: template image, the toolbar tints it</code></pre>
+    </div>
+  </details>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <p>无：不改任何排布，只改侧栏单色图标的颜色。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsPageIcon.swift</code> · <code>SettingsPageIcon</code></td><td><span class="tag tag-changed">修改</span></td><td><code>.plainSymbol</code> 只在传了 <code>tint</code> 时设前景色</td><td>不传颜色时交给侧栏着色</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsPage.swift</code> · <code>SettingsPage.Icon.plainSymbol</code> 与 <code>init(_:id:plainSymbol:tint:content:)</code> 的文档注释</td><td><span class="tag tag-changed">修改</span></td><td>写明 <code>tint</code> 为 <code>nil</code> 时用侧栏的颜色（强调色、选中变白）</td><td>契约随行为改</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsPageIconTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>离屏渲染侧栏 <code>List</code>，取图标像素判断颜色</td><td>锁住两条行为</td><td class="numeric">1</td></tr>
+      <tr><td><code>Documentations/SettingsWindow.md</code></td><td><span class="tag tag-changed">修改</span></td><td>讲 <code>SettingsPage.Icon</code> 那段改成新说法</td><td>指南随契约同批改</td><td class="numeric">1</td></tr>
+      <tr><td><code>Documentations/Evolutions/README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>登记本提案</td><td>索引</td><td class="numeric">1</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <ul>
+    <li><code>.plainSymbol(name, tint: nil)</code>：图标不设前景色，由所在的容器决定颜色。在设置侧栏里就是系统的侧栏着色：app 的强调色，选中行由系统画成白色；宿主若对侧栏用了 <code>listItemTint(_:)</code>，就用那个颜色。</li>
+    <li><code>.plainSymbol(name, tint: someColor)</code>：照旧用那个颜色，选中行也不变。</li>
+    <li>文档注释与使用指南改成新说法；<code>.symbol</code>、<code>.text</code>、<code>.image</code> 三种带底色方块的图标不变；工具栏样式不变。</li>
+    <li>版本发 <code>0.55.0</code>：这是一处看得见的默认行为变化，按 0.x 的惯例升 minor。</li>
+  </ul>
+  <h3>非目标</h3>
+  <ul>
+    <li><strong>传了 <code>tint</code> 时选中行也反色</strong>：要改成 <code>listItemTint(.fixed(tint))</code> 之类的做法，这次没有宿主需要，也没有实测，不顺手改。</li>
+    <li><strong>给 <code>.plainSymbol</code> 加新参数或新增一种图标</strong>：「不传颜色就交给系统」与 SwiftUI <code>listItemTint(nil)</code> 的意思一致，不需要新接口。</li>
+    <li><strong>带底色方块的图标改着色规则</strong>：那是 System Settings 的样子，与本提案无关。</li>
+  </ul>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <ul>
+    <li><strong>做不出系统侧栏的样子。</strong><code>SettingsPageIcon</code> 给 <code>.plainSymbol</code> 硬设了前景色：<code>.foregroundStyle(tint ?? .primary)</code>（<code>Sources/UIFoundationSettingsUI/SettingsPageIcon.swift:28</code>）。不传颜色是主标签色（深色外观下是白色）；传强调色则选中那一行仍是强调色，叠在系统的强调色选中高亮上看不清。系统侧栏「平时强调色、选中变白」的效果，宿主怎么传参数都拿不到。</li>
+    <li><strong>有宿主要这个样子。</strong>LyricsX 的设置窗口侧栏现在用 <code>.symbol</code> 的底色方块，用户看过后要求改成 Xcode 设置窗口那样的单色线条图标（强调色、选中变白）。</li>
+    <li><strong>硬设的白色本身也不是系统的默认。</strong>侧栏里的 <code>Label</code> 图标本来就会被系统着色，<code>.plainSymbol</code> 的「不传颜色」反而盖掉了它。</li>
+  </ul>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details open>
+    <summary><code>SettingsPageIcon.body</code> 与测试做法</summary>
+    <div class="details-body">
+<pre><code><span class="token-comment">// Sources/UIFoundationSettingsUI/SettingsPageIcon.swift</span>
+<span class="token-keyword">public var</span> body: <span class="token-keyword">some</span> <span class="token-type">View</span> {
+    <span class="token-keyword">switch</span> icon {
+    <span class="token-keyword">case</span> .plainSymbol(<span class="token-keyword">let</span> name, <span class="token-keyword">let</span> tint):
+        <span class="token-keyword">let</span> glyph = <span class="token-type">Self</span>.image(named: name)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(width: size, height: size)
+        <span class="token-keyword">if let</span> tint {
+            glyph.foregroundStyle(tint)
+        } <span class="token-keyword">else</span> {
+            glyph            <span class="token-comment">// the sidebar tints a Label's icon: the accent colour, white when selected</span>
+        }
+    <span class="token-keyword">case</span> .symbol, .text, .image:
+        badge
+    }
+}</code></pre>
+      <p>测试的做法：把 <code>List { Label { Text("General") } icon: { SettingsPageIcon(.plainSymbol("square.fill")) } }.listStyle(.sidebar)</code> 放进一个不显示的窗口里的 <code>NSHostingView</code>，对列表设 <code>listItemTint(.fixed(.green))</code>，渲染成位图后取图标中心的像素：不传 <code>tint</code> 时是绿色，传 <code>.red</code> 时是红色。<code>listItemTint(.fixed(_:))</code> 让结果不依赖这台机器的强调色设置。</p>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <details>
+    <summary>前期调研：系统着色规则、侧栏写法、受影响的宿主</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>系统怎么给侧栏图标着色</strong>（Apple 文档 <code>ListItemTint</code>）：「On iOS and macOS, sidebars apply the tint color to <code>Label</code> icons, which otherwise use the app's accent color by default.」<code>listItemTint(_:)</code> 传 <code>nil</code> 表示「avoid overriding the inherited tint」。所以 <code>List(.sidebar)</code> 里一个 <code>Label</code> 的图标只要不被设前景色，就是 app 的强调色，选中行的反色由列表自己处理。</li>
+        <li><strong>侧栏行的写法</strong>：<code>SettingsRootView</code> 的侧栏是 <code>List(pages, selection:)</code>，每行 <code>Label { Text(page.title) } icon: { SettingsPageIcon(page.icon, size:) }</code>（<code>Sources/UIFoundationSettingsUI/SettingsRootView.swift:168-173</code>）。图标在 <code>Label</code> 的 icon 位置上，系统的着色会作用到它，前提是里面的 <code>Image</code> 没有自己的 <code>foregroundStyle</code>。</li>
+        <li><strong>工具栏样式不受影响</strong>：工具栏标签的图标走 <code>SettingsToolbarIcon</code>，把 <code>.plainSymbol</code> 画成模板图，由工具栏着色（<a href="0047-settings-toolbar-style.md">0047</a>），不经 <code>SettingsPageIcon</code>。</li>
+        <li><strong>谁在用 <code>.plainSymbol</code></strong>（检索本机各仓库）：XCOrganizer <code>XCOrganizer/Settings/SettingsWindow.swift</code> 4 处、LookInside <code>LookInside/Settings/SettingsPages.swift</code> 2 处，都不传 <code>tint</code>；LyricsX 只在工具栏样式的 6 个经典页用（走 <code>SettingsToolbarIcon</code>，不受影响）。RuntimeViewer、MachOKitUI、PrivateSymbols 不用。</li>
+      </ul>
+      <div class="callout callout-note">
+        <p class="callout-title">推测</p>
+        <p>传了 <code>tint</code> 时选中行仍不反色，这次不改（见非目标）。系统给 <code>Label</code> 图标位置里的自定义视图着色、选中变白，按文档成立，没有做小实验，由验收时在 LyricsX 里看。</p>
+      </div>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <h3>源码兼容性（source compatibility）</h3>
+  <p>纯行为变化，没有接口增删：所有现有调用都照常编译。不传 <code>tint</code> 的 <code>.plainSymbol</code> 侧栏图标从主标签色变成侧栏着色。</p>
+  <h3>下游影响</h3>
+  <ul>
+    <li>本仓库：只有 <code>UIFoundationSettingsUI</code>。</li>
+    <li><strong>LyricsX</strong>：会把侧栏样式的 10 个页从 <code>symbol:</code> 改成 <code>plainSymbol:</code>（它的提案 0006 里改），工具栏样式的 6 个经典页不受影响。</li>
+    <li><strong>XCOrganizer</strong>（4 页）、<strong>LookInside</strong>（2 页）：不改代码，升级后侧栏图标变成强调色、选中变白。</li>
+    <li>RuntimeViewer、MachOKitUI、PrivateSymbols：不用 <code>.plainSymbol</code>，不受影响。</li>
+  </ul>
+  <h3>文档与示例</h3>
+  <ul>
+    <li>发版说明写一句：「<code>plainSymbol</code> 不传 <code>tint</code> 时，侧栏图标改用系统侧栏的颜色（强调色，选中变白）」。</li>
+    <li>发版：本机 <code>main</code> 上压着另一个会话等验收的本地合并（设置模型宏），所以 <code>0.55.0</code> 打在这条功能分支的提交上（分支从已推送的 <code>main</code> 切出），不从本机 <code>main</code> 发；功能分支合进 <code>main</code> 留到收尾，等 <code>main</code> 上那批推送之后再合，或由用户另定。</li>
+  </ul>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <ol>
+    <li><strong>不传颜色的单色图标交给侧栏着色，文档与测试同批</strong> —— 改动地图全部各行
+      <ul>
+        <li>行为：<code>plainSymbolWithoutTintTakesTheSidebarTint</code>；<code>plainSymbolWithTintKeepsItsColour</code>；<code>badgeIconsAreUnchanged</code></li>
+      </ul>
+    </li>
+  </ol>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>4 条，最近一条：功能分支从已推送的 <code>main</code> 切出，<code>0.55.0</code> 打在功能分支上</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-16</td><td>Created as Draft</td><td>起因：LyricsX 的设置侧栏要做成 Xcode 那样的单色图标（强调色、选中变白），<code>.plainSymbol</code> 硬设了前景色做不到。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>改 <code>.plainSymbol</code> 不传颜色时的默认，不新增接口</td><td>用户决定：与 SwiftUI <code>listItemTint(nil)</code> 的意思一致；代价是 XCOrganizer 与 LookInside 的侧栏图标也一起变色。否掉了「另加一种图标写法、只给 LyricsX 用」。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>可选工序：都没用（带验收、独立方案对比、做小实验）</td><td>改动只有一个视图分支加测试与文档；界面效果由用户在 LyricsX 里看。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>功能分支从已推送的 <code>main</code>（<code>ff88e7a</code>）切出，<code>0.55.0</code> 打在功能分支上</td><td>本机 <code>main</code> 上有另一会话等验收、未推送的本地合并，从它切出或在它上面发版会把那批改动一起发出去。</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
