@@ -283,7 +283,8 @@ public final class SettingsStore<Value: SettingsModel> {
     /// data deleted, resumes saving on its own. Does nothing when saving is
     /// not suspended.
     ///
-    /// Starts cloud synchronization if a failed load held it back.
+    /// Starts cloud synchronization if a failed load held it back, and
+    /// reconciles a cloud change that arrived while saving was suspended.
     public func resumeSaving() {
         isSavingSuspended = false
         startCloudSynchronizationIfReady()
@@ -310,10 +311,16 @@ public final class SettingsStore<Value: SettingsModel> {
 
     /// Starts cloud synchronization once a load has run and saving is not
     /// suspended: a value adopted from the cloud has to be writable to the
-    /// local file. Does nothing when it is off or already started.
+    /// local file. Once started, tells it saving is possible, so it can
+    /// reconcile a cloud change it held back while saving was suspended.
+    /// Does nothing when synchronization is off.
     private func startCloudSynchronizationIfReady() {
-        guard hasRecordedLoadOutcome, !isSavingSuspended, let cloudSynchronizer, !cloudSynchronizer.isStarted else { return }
-        cloudSynchronizer.start(store: self)
+        guard hasRecordedLoadOutcome, !isSavingSuspended, let cloudSynchronizer else { return }
+        if cloudSynchronizer.isStarted {
+            cloudSynchronizer.savingDidResume()
+        } else {
+            cloudSynchronizer.start(store: self)
+        }
     }
 
     /// Nothing stored is not a failure: the default value simply stays.

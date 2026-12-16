@@ -17,6 +17,14 @@ import Foundation
 /// What a branch "is" here is the store's ``SettingsStore/persistedBaseline``
 /// entry for it — what storage holds — not the value in memory, which may
 /// carry an edit not yet written.
+///
+/// Another device's value is adopted into the store's current value only
+/// when the branch holds no edit made here and not yet written; otherwise the
+/// local value is kept, and uploads once its save writes it — the later
+/// write wins on the server. An adopted value is written to the file by the
+/// store's ordinary auto-save, which it schedules like any edit; until that
+/// write the branch "awaits" it, and the file's older value is not uploaded
+/// in the meantime.
 @available(macOS 14.0, iOS 17.0, macCatalyst 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *)
 @MainActor
 final class SettingsCloudSynchronizer<Value: SettingsModel> {
@@ -41,10 +49,22 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
     /// Set by ``start(store:)``. Weak: the store owns this synchronizer.
     private weak var store: SettingsStore<Value>?
 
-    /// Per branch name, the encoding last uploaded, or found already in the
-    /// cloud store. A settled branch whose encoding equals its entry is not
-    /// uploaded again.
+    /// Per branch name, the encoding last uploaded, found already in the
+    /// cloud store, or adopted from it. A settled branch whose encoding equals
+    /// its entry is not uploaded again.
     private(set) var lastSynchronizedEncodings: [String: Data] = [:]
+
+    /// Per branch name, the encoding of a value adopted from the cloud store
+    /// that the local file does not hold yet. While the branch's value in
+    /// memory is still this one it is no edit made here — another adoption
+    /// may replace it — and its stale settled encoding is not uploaded.
+    /// Cleared once a write settles the branch at it, or memory moves on.
+    private var adoptedEncodingsAwaitingWrite: [String: Data] = [:]
+
+    /// Whether a change from the cloud store arrived while the store's saving
+    /// was suspended. A value adopted then could not reach the local file, so
+    /// the change waits, and ``savingDidResume()`` reconciles every branch.
+    private var hasReconcileDeferredBySuspendedSaving = false
 
     /// Iterates the cloud store's external change stream; started by
     /// ``start(store:)``.
@@ -102,15 +122,36 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
     /// Uploads each synchronized branch whose settled encoding differs from
     /// what was last uploaded or found in the cloud store. Does nothing
     /// before ``start(store:)``: starting reconciles everything anyway.
+    ///
+    /// A branch whose value in memory is an adopted cloud value the write has
+    /// not caught up with is skipped: what settled is the older value, and
+    /// uploading it would undo the other device's change. Its own write
+    /// settles it later.
     func branchesDidSettle() {
         guard isStarted, let store else { return }
         for branch in synchronizedBranches {
+            let name = branch.property.name
             // A branch that failed to encode has no entry; nothing to send.
-            guard let settledEncoding = store.persistedBaseline[branch.property.name],
-                  settledEncoding != lastSynchronizedEncodings[branch.property.name]
-            else { continue }
+            let settledEncoding = store.persistedBaseline[name]
+            if let adoptedEncoding = adoptedEncodingsAwaitingWrite[name] {
+                if settledEncoding != adoptedEncoding,
+                   (try? branch.property.encodedValue(store.value)) == adoptedEncoding {
+                    continue
+                }
+                adoptedEncodingsAwaitingWrite[name] = nil
+            }
+            guard let settledEncoding, settledEncoding != lastSynchronizedEncodings[name] else { continue }
             upload(settledEncoding, for: branch)
         }
+    }
+
+    /// Reconciles every branch if a change from the cloud store was held back
+    /// while saving was suspended. The store calls it whenever saving is
+    /// possible again; otherwise it does nothing.
+    func savingDidResume() {
+        guard isStarted, hasReconcileDeferredBySuspendedSaving else { return }
+        hasReconcileDeferredBySuspendedSaving = false
+        reconcileEveryBranch()
     }
 
     /// Asks the cloud store to push pending writes now; for the flush at
@@ -122,7 +163,8 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
 
     /// Brings every synchronized branch and its key level: a key the cloud
     /// store does not have gets the local value; a key holding the local
-    /// value is only noted.
+    /// value is only noted; a key holding another value is adopted, unless
+    /// the branch holds an edit made here and not yet written.
     private func reconcileEveryBranch() {
         guard let store else { return }
         for branch in synchronizedBranches {
@@ -139,19 +181,82 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
     }
 
     /// The cloud store holds a value for `branch` that differs from the
-    /// local one.
-    ///
-    /// Adopting it — the cloud value wins at a reconcile — is the next
-    /// step's work; until then the branch is left alone on both sides and
-    /// nothing is recorded, so the local value is not taken for synchronized.
-    private func cloudValueDiffers(_ cloudEncoding: Data, for branch: SynchronizedBranch) {}
+    /// local file's: adopt it, as at any download.
+    private func cloudValueDiffers(_ cloudEncoding: Data, for branch: SynchronizedBranch) {
+        adoptCloudValue(cloudEncoding, for: branch)
+    }
 
     /// A change reported by the cloud store: another device's write, the
     /// first download, an account change, a quota violation.
     ///
-    /// Downloading and merging is the next step's work; this is where it
-    /// plugs in.
-    private func handleExternalChange(_ change: CloudKeyValueStoreChange) {}
+    /// Another device's write and the first download name their keys, and
+    /// each one of a synchronized branch is adopted or kept. An account
+    /// change replaced the whole store, and a reason this build does not
+    /// know may mean anything, so both reconcile every branch — which is
+    /// safe to repeat. A quota violation changes no value.
+    ///
+    /// While the store's saving is suspended nothing is adopted: the local
+    /// file could not take it. The change waits for ``savingDidResume()``.
+    private func handleExternalChange(_ change: CloudKeyValueStoreChange) {
+        guard let store else { return }
+        if case .quotaViolation = change.reason { return }
+        guard !store.isSavingSuspended else {
+            hasReconcileDeferredBySuspendedSaving = true
+            return
+        }
+        switch change.reason {
+        case .serverChange, .initialSyncChange:
+            for key in change.changedKeys {
+                // A removed key, or one of no synchronized branch, leaves
+                // the local value alone.
+                guard let branch = synchronizedBranches.first(where: { $0.key == key }),
+                      let cloudEncoding = keyValueStore.data(forKey: key)
+                else { continue }
+                adoptCloudValue(cloudEncoding, for: branch)
+            }
+        case .accountChange, .unrecognized:
+            reconcileEveryBranch()
+        case .quotaViolation:
+            break
+        }
+    }
+
+    /// Writes the cloud store's value for `branch` into the store's current
+    /// value, unless the branch holds an edit made here and not yet written —
+    /// that one is kept and uploads once saved.
+    ///
+    /// The write is observed as any edit is, so the store's auto-save puts it
+    /// in the local file. What is recorded as exchanged is the adopted value
+    /// encoded the way this build encodes it, which is what that write
+    /// settles at: it is not uploaded back, even when the other device's
+    /// bytes differ — say, a build that lacks a field — which would
+    /// otherwise have two builds rewriting each other's value for ever.
+    ///
+    /// A value that does not decode is skipped.
+    private func adoptCloudValue(_ cloudEncoding: Data, for branch: SynchronizedBranch) {
+        guard let store else { return }
+        let name = branch.property.name
+        let localEncoding = try? branch.property.encodedValue(store.value)
+        if let localEncoding, localEncoding == cloudEncoding {
+            lastSynchronizedEncodings[name] = cloudEncoding
+            return
+        }
+        let isChangedHere = localEncoding == nil
+            || (localEncoding != store.persistedBaseline[name] && localEncoding != adoptedEncodingsAwaitingWrite[name])
+        guard !isChangedHere else { return }
+        do {
+            try branch.property.decodeValue(cloudEncoding, store.value)
+        } catch {
+            return
+        }
+        let adoptedEncoding = (try? branch.property.encodedValue(store.value)) ?? cloudEncoding
+        lastSynchronizedEncodings[name] = adoptedEncoding
+        if adoptedEncoding == store.persistedBaseline[name] {
+            adoptedEncodingsAwaitingWrite[name] = nil
+        } else {
+            adoptedEncodingsAwaitingWrite[name] = adoptedEncoding
+        }
+    }
 
     private func upload(_ encoding: Data, for branch: SynchronizedBranch) {
         keyValueStore.set(encoding, forKey: branch.key)
