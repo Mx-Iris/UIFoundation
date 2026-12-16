@@ -69,6 +69,7 @@
 |---|---|---|---|---|
 | `Sources/UIFoundationSettings/SettingsModelMacros.swift` | 修改 | 新增 `@CloudSynchronized` 宏声明 | 同步标记 | 1 |
 | `Sources/UIFoundationSettingsMacros/CloudSynchronizedMacro.swift` · `CloudSynchronizedMacro` | 新增 | 展开为空的 peer 宏 | 标记 | 1 |
+| `Sources/UIFoundationSettingsMacros/UIFoundationSettingsMacrosPlugin.swift` | 修改 | 注册 `CloudSynchronizedMacro` | 不注册就用不了 | 1 |
 | `Sources/UIFoundationSettingsMacros/SettingsModelMacro.swift` · `SettingsModelMacro` | 修改 | 读到 `@CloudSynchronized` 时给表项加 `isCloudSynchronized: true`；与 `@PersistenceIgnored` 同时出现时报错 | 把标记传到属性表 | 1 |
 | `Sources/UIFoundationSettingsMacros/SettingsModelDiagnostic.swift` | 修改 | 新增「同时标了 ignored 与 synchronized」的错误 | 诊断 | 1 |
 | `Sources/UIFoundationSettings/PersistedProperty.swift` · `PersistedProperty` | 修改 | 构造器新增 `isCloudSynchronized: Bool = false`，公开只读属性 `isCloudSynchronized` | 表项带同步标记 | 1 |
@@ -273,11 +274,12 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
 
 ## 落地步骤
 
-1. **同步标记进属性表** —— 改动地图第 1–6 行
+1. **同步标记进属性表**（已完成） —— 改动地图第 1–6 行
    - 依赖：宏提案全部落地
-   - 行为：`cloudSynchronizedMarksTheTableEntry`；`unmarkedBranchIsNotSynchronized`；`ignoredAndSynchronizedTogetherIsAnError`；`handBuiltEntryCanBeSynchronized`
+   - 行为：`cloudSynchronizedMarksTheTableEntry`；`unmarkedBranchIsNotSynchronized`；`ignoredAndSynchronizedTogetherIsAnError`；`handBuiltEntryCanBeSynchronized`；`synchronizedPropertyInsideIfConfigStillWarns`；`compiledTableCarriesTheSynchronizationMark`
    - 验收：`swift test --traits Settings --filter SettingsModelMacroTests` 与 `--filter PersistedPropertyTests` 退出码 0（只有单元测试）
-   - 证据：
+   - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'CloudSynchronizedMacro' in scope`）。
+     MacBook 上 `--filter "SettingsModelMacroTests|PersistedPropertyTests|SettingsModelMacroBehaviorTests"` → 退出码 0，`17 tests in 1 suite passed`、`12 tests in 2 suites passed`。
 
 2. **配置类型与内部协议** —— 第 7、8 行
    - 依赖：步骤 1
@@ -323,6 +325,7 @@ C2. **检查点：全 trait 构建、整套设置测试、真实同步** —— 
 
 ## 后续项
 
+- **`@CloudSynchronized` 贴在 `let`、`static` 或计算属性上没有诊断**：这些属性本来就不进属性表，标记不起作用；目前没人这样写，需要时给宏加一条警告。
 - **示例 App 演示同步**：需要带权限的签名构建，示例 App 目前不签名；等有固定的开发者账号配置再加。
 
 ## 决策日志
@@ -342,3 +345,4 @@ C2. **检查点：全 trait 构建、整套设置测试、真实同步** —— 
 | 2026-12-16 | Accepted | 用户批准，与另外三份设置提案一起认可；实现顺序为宏 → 外部回读 → iCloud，搜索可并行 |
 | 2026-12-16 | 叠在 `feature/settings-external-change-reload` 上实现 | 依赖宏提案的属性表与外部回读提案的基准、合并规则；两条分支都已在本地合进 `main`，还没推送 |
 | 2026-12-16 | In Progress；实现方式：每步交给 subagent，照提案跑验收 | 用户为这一组设置提案选的实现方式 |
+| 2026-12-16 | 同步标记与任一排除标记同时出现时报错，落在 `@CloudSynchronized` 上 | 不持久化的东西没法同步；`#if` 里的冲突也报 |
