@@ -103,9 +103,10 @@ public final class SettingsStore<Value: SettingsModel> {
     private var lastPersistedData: Data?
 
     /// Each branch's sorted-keys encoding as of the last load, save or
-    /// adopted external change, keyed by ``PersistedProperty/name``. A
+    /// merged external change, keyed by ``PersistedProperty/name``. A
     /// branch whose current encoding differs was changed here and not yet
-    /// written. Empty for a model without a property table.
+    /// written; a merge leaves such a branch's entry as it was, so it stays
+    /// that way. Empty for a model without a property table.
     @ObservationIgnored
     private(set) var persistedBaseline: [String: Data] = [:]
 
@@ -268,8 +269,10 @@ public final class SettingsStore<Value: SettingsModel> {
         }
     }
 
-    /// Reads the storage back after it reported a change and adopts what it
-    /// finds, unless it is what this store last read or wrote.
+    /// Reads the storage back after it reported a change and merges what it
+    /// finds into the current value (see ``merge(_:)``), unless it is what
+    /// this store last read or wrote. When a branch changed here was kept,
+    /// an auto-save writes the merged value back.
     ///
     /// Nothing stored, or a read that fails, leaves the value alone: the
     /// next save writes it again. Bytes that do not decode suspend saving,
@@ -297,20 +300,76 @@ public final class SettingsStore<Value: SettingsModel> {
             _ = recordOutcome(.failed(error))
             return
         }
-        merge(incoming)
-        recordPersisted(data, branches: encodedBranches())
+        let mergeResult = merge(incoming)
+        recordPersisted(data, branches: mergeResult.baseline)
         _ = recordOutcome(.loaded)
+        // Storage now lacks the branches kept here; writing the merged value
+        // brings it level. With none kept, storage already holds the merged
+        // value, and writing would only echo it back to whoever changed it.
+        if mergeResult.keptLocalBranch {
+            scheduleAutoSave()
+        }
+    }
+
+    /// What ``merge(_:)`` left behind.
+    private struct MergeResult {
+        /// The branch encodings storage holds after the change: the external
+        /// value's for adopted branches, the old baseline's for kept ones.
+        var baseline: [String: Data]
+        /// Whether a branch changed here was kept over the external value.
+        var keptLocalBranch: Bool
     }
 
     /// Brings an externally changed value into the current one.
     ///
-    /// Takes it whole: the local value is replaced, and an unsaved local edit
-    /// goes with it. The pending save of such an edit is dropped too — it
-    /// would only write the external value straight back.
-    private func merge(_ incoming: Value) {
-        autoSaveTask?.cancel()
-        autoSaveTask = nil
-        replaceValue(with: incoming)
+    /// With a property table, branch by branch: a branch changed here and
+    /// not yet written — its encoding differs from the baseline, or cannot be
+    /// produced — keeps the local value; every other branch takes the
+    /// external value, written into the current object through its key path
+    /// only when the two differ, so the object stays and only the branches
+    /// that really changed notify their observers. A branch changed here
+    /// that already equals the external value counts as written.
+    ///
+    /// Without a table the branches cannot be told apart, so the external
+    /// value is taken whole: the local value is replaced, and an unsaved
+    /// local edit goes with it. The pending save of such an edit is dropped
+    /// too — it would only write the external value straight back.
+    ///
+    /// Either way the writes schedule nothing: observation is re-armed right
+    /// after them, which makes the callbacks they caused stale. The caller
+    /// schedules a save when one is needed.
+    private func merge(_ incoming: Value) -> MergeResult {
+        let properties = Value.persistedProperties
+        guard !properties.isEmpty else {
+            autoSaveTask?.cancel()
+            autoSaveTask = nil
+            replaceValue(with: incoming)
+            return MergeResult(baseline: [:], keptLocalBranch: false)
+        }
+
+        var baseline = persistedBaseline
+        var keptLocalBranch = false
+        for property in properties {
+            let localEncoding = try? property.encodedValue(value)
+            let incomingEncoding = try? property.encodedValue(incoming)
+            let isChangedHere = localEncoding == nil || localEncoding != persistedBaseline[property.name]
+            if isChangedHere, localEncoding == nil || localEncoding != incomingEncoding {
+                keptLocalBranch = true
+                continue
+            }
+            if localEncoding != incomingEncoding {
+                property.copyValue(incoming, value)
+            }
+            baseline[property.name] = incomingEncoding
+        }
+        // Without a branch kept here, a save still pending would write storage's
+        // own content back to it.
+        if !keptLocalBranch {
+            autoSaveTask?.cancel()
+            autoSaveTask = nil
+        }
+        armPersistenceObservation()
+        return MergeResult(baseline: baseline, keptLocalBranch: keptLocalBranch)
     }
 
     /// Each branch's sorted-keys encoding, keyed by name. A branch that fails
