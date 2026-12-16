@@ -116,7 +116,7 @@
 - 然后把这一项设为高亮。高亮经环境值传给页面里的 `settingsSearchTarget`：控件外圈一道强调色圆角描边，淡入、停留 2 秒、淡出。
 - 计时用环境里的时钟，测试注入一个立即返回的时钟，不用真实时间等待。
 - macOS 上揭示完成后清掉会话里的请求，之后经后退、前进回到这一页不会再揭示一次。
-- 只让出一次主线程够不够是推测，步骤 4 的端到端测试来定；不够时改为在下一次布局之后再滚一次（重复滚到同一个目标没有副作用），并记进决策日志。
+- 只让出一次主线程够不够，自动测试只能部分回答：端到端测试在每次让出后强制排一次版、并关掉动画时能滚到；真实窗口里不强制排版、带动画的默认路径没有自动检查，留给目测（见实测结果）。不够时改为在下一次布局之后再滚一次（重复滚到同一个目标没有副作用）。
 
 **iOS、Mac Catalyst、visionOS 的列表宿主。**
 
@@ -729,7 +729,7 @@ release note 写一句：设置界面新增搜索——`SettingsPage` 上声明 
    - 行为：`defaultSearchFieldVisibilityIsAutomatic`、`automaticShowsTheFieldOnlyWithDeclarations`、`visibleShowsTheFieldForPageTitlesAlone`、`hiddenNeverShowsTheField`、`toolbarStyleNeverShowsTheField`、`searchFieldSitsInTheSidebarNotTheToolbar`（窗口里找到的 `NSSearchField` 在侧栏一栏之内，工具栏项与改动前相同）、`nonEmptyQueryShowsResultsInsteadOfPages`（侧栏列表的行数等于结果数）、`openingAResultOnAnotherPageRecordsOneVisit`、`openingAResultOnTheCurrentPageAddsNoVisitButReveals`、`openingAPageResultMakesNoRevealRequest`、`changingTheQueryClearsTheResultSelection`、`clearingTheQueryRestoresThePageListAndSelection`、`goingBackAfterARevealDoesNotRevealAgain`、`submittingTwiceOpensTheFirstResultTwice`、`revealRunsRightAfterNavigatingToAnotherPage`（端到端：从 General 打开 Editor 页的单项，目标进入可见范围）、`searchFieldVisibilityReachesEveryEntryPoint`
    - 验收：`--filter "SettingsSearchSidebarTests|SettingsConfigurationTests"` 通过；`SettingsWindowChromeTests`（侧栏 185 pt、收起按钮被移除）与 `SettingsNavigationControlsTests` 仍然通过。`revealRunsRightAfterNavigatingToAnotherPage` 失败时按方案「揭示」一节的退路改实现并记决策日志，不改测试
    - 证据：空壳实现时 MacBook 上退出码 1（`40 tests in 5 suites failed … with 13 issues`）；反例（`markRevealed` 不做事）让 3 条揭示测试失败，随后 revert。
-     实现后同一过滤器连跑 3 次退出码 0，`✔ Test run with 40 tests in 5 suites passed`；端到端揭示只让出一次主线程即落地，没有用到退路。
+     实现后同一过滤器连跑 3 次退出码 0，`✔ Test run with 40 tests in 5 suites passed`；端到端揭示（夹具每次让出后强制排版、关掉动画）只让出一次即落地，没有用到退路。
 5. **三个 macOS 宿主都有搜索**（已完成） —— 第 14、15 行
    - 依赖：4
    - 行为：`windowControllerShowsTheSearchField`、`embeddedRootViewShowsTheSearchField`（`NSHostingView` 嵌在宿主自己的视图里，窗口没有 SwiftUI 工具栏）、`sidebarSceneShowsTheSearchField`（退出测试，子进程结尾打印 `DONE`，照 `SettingsSceneTests` 现有写法）
@@ -770,7 +770,17 @@ C2. **检查点：全量**（已完成） —— 依赖：1 到 8
 
 ## 实测结果
 
-实现后填写。
+最终验证（2026-12-16，功能分支末端）：
+
+- MacBook（macOS 27.2）上 `swift test --traits Settings --filter "Settings|FileSystemChangeMonitorTests"` → 退出码 0，`✔ Test run with 251 tests in 26 suites passed`；其中搜索的六组测试 68 个。
+- Ultra 上的 macOS 26.6.2 虚拟机：`SettingsSearchRevealTests|SettingsSearchSidebarTests|SettingsWindowChromeTests` → 退出码 0，23 个测试通过（第 8 步，测的是当时的提交，之后的修复没有在 26 上重跑）。
+- 本机全 trait `swift build` 退出码 0；`UIFoundationSettingsUI` 交叉编译到 iOS 模拟器退出码 0（第 7 步时四个平台都通过）；示例 App 从名为 `UIFoundation` 的临时副本构建退出码 0。
+
+没做的验证：
+
+- **目测（检查点 C1）**：打开窗口要点击、搜索要输入，没有授权交互式操作。要看的：在示例 App 的设置窗口里，「减少动态效果」关着时，从 General 搜「font」、选 Editor 页的 Font Size，页面要滚到那一行并亮起描边；这条默认路径没有任何自动检查。
+- iOS、Mac Catalyst、visionOS 的界面效果（没有启动模拟器）。
+- macOS 14、15（见后续项）。
 
 ## 后续项
 
@@ -781,6 +791,7 @@ C2. **检查点：全量**（已完成） —— 依赖：1 到 8
 - **最近搜索**：SettingsKit 在 macOS 上经 `searchSuggestions` 给最近搜索，等有人要再加。
 - **漏标的诊断。** 声明了却没标出的单项目前静默。iOS 的列表按需创建行，不能靠「渲染时登记」来判断目标存不存在，要另想办法。
 - **辅助功能。** 揭示后把 VoiceOver 焦点移到目标、或播报一句，这次没做。
+- **查询按空白切词，候选按非字母数字切词。** 对「Show Line Numbers」搜「line-numbers」没有结果。照方案保留：把查询也按标点切开会让「c++」之类的查询失去意义；有宿主反馈再议。
 - **macOS 14、15 上的复测。** 没有现成环境，用户决定暂不为此新建虚拟机；等有宿主在这两个版本上报告问题再补。
 
 ## 决策日志
@@ -809,7 +820,7 @@ C2. **检查点：全量**（已完成） —— 依赖：1 到 8
 | 2026-12-16 | `UIFoundationSettingsUI` 显式依赖 `OSToolbox` | 搜索索引用日志宏；照项目约定由用到的 target 自己声明 |
 | 2026-12-16 | 「查询改变时清掉选中」放在 `SettingsSearchSession.query` 的 `didSet` | 任何写查询的路径都管得到，也不依赖窗口 |
 | 2026-12-16 | `SettingsRootView` 加一个 internal 初始化器注入会话 | 测试要驱动会话；公开初始化器签名不变 |
-| 2026-12-16 | 端到端揭示只让出一次主线程，不用退路 | 实测导航后让出一次即可滚到目标 |
+| 2026-12-16 | 端到端揭示只让出一次主线程，不用退路 | 测试夹具里（每次让出后强制排版、关掉动画）导航后让出一次即可滚到目标；真实窗口的默认动画路径留给目测 |
 | 2026-12-16 | 第 5 步不改源码，只补三个入口的测试 | 搜索框挂在 `SettingsRootView` 的侧栏里，三个入口都经它构建 |
 | 2026-12-16 | 示例里工作区单项的标题带上工作区名 | 单项不按所在页的标题匹配，不带名字时搜工作区名只会列出那一页 |
 | 2026-12-16 | `SettingsSearchDestination` 与列表内容的判定放进共用文件 `SettingsSearchListContent.swift` | 测试 target 在 iOS 上不链接 `UIFoundationSettingsUI`，抽成平台无关的逻辑才能在 macOS 上测；macOS 的 `showsSearchField` 也改用同一条规则 |
@@ -821,3 +832,4 @@ C2. **检查点：全量**（已完成） —— 依赖：1 到 8
 | 2026-12-16 | 回车每次都打开第一条结果，经 `SettingsSearchSession.openFirstResult(in:with:)` | 只写选中项时，第一条已选中就不会再触发打开 |
 | 2026-12-16 | 匹配时查询与文字各按当前 locale 和不带 locale 折叠两次，任一能匹配就算 | 土耳其语 locale 下 `I` 折成无点的 `ı`，没本地化的英文标题会搜不到（实测） |
 | 2026-12-16 | 契约写明标记挂在 `if let`、`if / else`、`switch` 分支内的控件上可以找到 | 实测通过；标记挂在条件视图外的对照仍滚不到，两者都留作测试 |
+| 2026-12-16 | 实现完成，待用户看过后收尾 | 三轮自审：发现 13 条，修了 5 条（各带回归测试），文档改了 6 处，1 条登记为不修；默认动画滚动留给目测 |

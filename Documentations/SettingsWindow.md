@@ -901,9 +901,10 @@ SettingsViewController(title: "Settings", searchFieldVisibility: .automatic) { �
   macOS 27.2 and 26.6.2 only.
 - A control that already carries an `.id` of the host's: which identity scrolling finds has not been
   tested.
-- **The animated scroll is verified by eye only.** Every reveal test turns Reduce Motion on, because
-  in a window off screen an animated `scrollTo` never moves; the default, animated path has no
-  automated check.
+- **The default, animated scroll has no automated check and has not been checked by eye yet.**
+  Every reveal test turns Reduce Motion on, because in a window off screen an animated `scrollTo`
+  never moves, and the end-to-end sidebar test lays the window out after each yield. Whether one
+  yield after navigating is enough in a real window, without that layout pass, is unmeasured.
 - No ⌘F to focus the field — `searchFocused(_:)` needs macOS 15. No recent searches, and no public
   way for the host to open the window revealing an item.
 
