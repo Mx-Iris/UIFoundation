@@ -36,6 +36,54 @@ struct SettingsSearchRevealTests {
         try await Self.expectRevealMakesTargetVisible(fixture: fixture, itemID: "nested-target")
     }
 
+    // A grouped `Form` finds an unrendered row's identity only through statically typed views.
+    // The marker on the control inside a conditional branch is still part of the page's static
+    // type — `_ConditionalContent` / `Optional` keep both branches' types — so these must scroll.
+
+    @Test("revealing an item reaches a target marked inside an if-let branch")
+    func revealReachesATargetInsideAnIfLetBranch() async throws {
+        let fixture = try await RevealFixture.make(frameRecorder: TargetFrameRecorder(trackedItemID: "inside-if-let"))
+        defer { fixture.close() }
+
+        try await Self.expectRevealMakesTargetVisible(fixture: fixture, itemID: "inside-if-let")
+    }
+
+    @Test("revealing an item reaches a target marked inside the taken branch of an if-else")
+    func revealReachesATargetInsideAnIfElseBranch() async throws {
+        let fixture = try await RevealFixture.make(frameRecorder: TargetFrameRecorder(trackedItemID: "inside-if-else"))
+        defer { fixture.close() }
+
+        try await Self.expectRevealMakesTargetVisible(fixture: fixture, itemID: "inside-if-else")
+    }
+
+    @Test("revealing an item reaches a target marked inside a switch case")
+    func revealReachesATargetInsideASwitchCase() async throws {
+        let fixture = try await RevealFixture.make(frameRecorder: TargetFrameRecorder(trackedItemID: "inside-switch"))
+        defer { fixture.close() }
+
+        try await Self.expectRevealMakesTargetVisible(fixture: fixture, itemID: "inside-switch")
+    }
+
+    @Test("revealing an item marked on a conditional view's result does not reach it off screen")
+    func revealDoesNotReachATargetMarkedOutsideAConditional() async throws {
+        let frameRecorder = TargetFrameRecorder(trackedItemID: "outside-conditional")
+        let fixture = try await RevealFixture.make(frameRecorder: frameRecorder)
+        defer { fixture.close() }
+        let visibleRectBefore = try fixture.formVisibleRect()
+
+        let request = SettingsSearchRevealRequest(pageID: Self.pageID, itemID: "outside-conditional", sequence: 1)
+        fixture.harness.request = request
+        await fixture.yield(until: { fixture.harness.revealedRequests.contains(request) })
+        await fixture.yield(times: 40)
+
+        let visibleRectAfter = try fixture.formVisibleRect()
+        #expect(fixture.harness.revealedRequests == [request])
+        #expect(
+            !fixture.isTargetVisible(frameRecorder.frameInWindow),
+            "the target was reached: \(String(describing: frameRecorder.frameInWindow)); documentVisibleRect before \(visibleRectBefore), after \(visibleRectAfter)"
+        )
+    }
+
     @Test("revealing an item nobody marked leaves the form where it is")
     func revealOfAnUnmarkedItemLeavesTheFormWhereItIs() async throws {
         let fixture = try await RevealFixture.make()
@@ -353,6 +401,11 @@ private struct RevealTestPage: View {
     let frameRecorder: TargetFrameRecorder?
     let highlightRecorder: HighlightRecorder?
 
+    // Drive the conditional rows below; each takes the branch holding its target.
+    let workspaceName: String? = "Workspace"
+    let showsBranchTarget = true
+    let branch = RevealTestBranch.second
+
     var body: some View {
         Form {
             Section("Probes") {
@@ -374,9 +427,54 @@ private struct RevealTestPage: View {
                     }
                 }
             }
+            // Conditional rows, below all the others so each starts off screen.
+            if let workspaceName {
+                Section(workspaceName) {
+                    Toggle("Index This Workspace", isOn: .constant(true))
+                        .recording(of: "inside-if-let", frameInto: frameRecorder)
+                        .settingsSearchTarget("inside-if-let")
+                }
+            }
+            Section("If / else") {
+                if showsBranchTarget {
+                    Toggle("Taken branch", isOn: .constant(true))
+                        .recording(of: "inside-if-else", frameInto: frameRecorder)
+                        .settingsSearchTarget("inside-if-else")
+                } else {
+                    Text("Branch not taken")
+                }
+            }
+            Section("Switch") {
+                switch branch {
+                case .first:
+                    Text("First case")
+                case .second:
+                    Toggle("Second case", isOn: .constant(true))
+                        .recording(of: "inside-switch", frameInto: frameRecorder)
+                        .settingsSearchTarget("inside-switch")
+                }
+            }
+            Section("Marked outside a conditional") {
+                // The marker sits on the conditional view, not on the control: the documented failure.
+                optionalWorkspaceToggle()
+                    .settingsSearchTarget("outside-conditional")
+            }
         }
         .formStyle(.grouped)
     }
+
+    @ViewBuilder
+    private func optionalWorkspaceToggle() -> some View {
+        if let workspaceName {
+            Toggle("Index \(workspaceName)", isOn: .constant(true))
+                .recording(of: "outside-conditional", frameInto: frameRecorder)
+        }
+    }
+}
+
+private enum RevealTestBranch {
+    case first
+    case second
 }
 
 /// Another page, marking an item identifier the first page marks too — identifiers are unique only
