@@ -51,8 +51,8 @@
    - `AccountChange`：换了账号，云端内容整个换了，对所有同步分支做全量对账：云端有这个键就按上一条处理，没有就上传本机值。
    - `QuotaViolationChange`：记 fault 日志，不做别的。
    - 原因值不认识或缺少原因键：当作一次全量对账（第 7 条）。对账可重复执行，Apple 以后加的原因多半也意味着值变了，丢掉反而可能漏掉改动。
-   - 云端数据解码失败（多半是新版本 App 写的、这一版读不懂的格式）：跳过这个键，记日志，并且这次运行期间不再上传这个分支，免得把新格式的数据换回旧格式。这与本机读不懂设置文件时暂停保存是同一个原则。本机改过、还没写盘的分支也要试解码云端值（`PersistedProperty.canDecode`，只判断不赋值），读不懂同样标记。之后来了能解码的值并被采纳，或者两边编码相同，或者全量对账时云端已没有这个键，就解除标记。
-7. **全量对账**（启动、换账号、首次下载 `InitialSyncChange`、不认识的原因时）：云端有这个键，就按第 6 条逐键处理（相等时解除「读不懂」标记，比较对象是内存值与等待写盘的采纳值）；云端没有这个键，只有本机基准真的来自磁盘（读到了能解码的文件、写过盘或合并过）时才上传本机值，否则把默认值记成已同步、不上传，等用户真改了再传。也就是说，第一次在一台已有自定义设置的设备上打开同步时，云端已有的值优先；新设备不会把默认值传上去盖掉别的设备。使用指南写明这一点。
+   - 云端数据解码失败（多半是新版本 App 写的、这一版读不懂的格式）：跳过这个键，记日志，并且这次运行期间不再上传这个分支，免得把新格式的数据换回旧格式。这与本机读不懂设置文件时暂停保存是同一个原则。本机改过、还没写盘的分支也要试解码云端值（`PersistedProperty.canDecode`，只判断不赋值），读不懂同样标记。之后只要见到这个分支能解码的云端值（采纳、相同，或因本机未写盘的改动而没采纳），或者全量对账时云端已没有这个键，就解除标记：挡上传的理由是保护读不懂的云端值，它没了，理由也就没了。
+7. **全量对账**（启动、换账号、首次下载 `InitialSyncChange`、不认识的原因时）：云端有这个键，就按第 6 条逐键处理（相等时解除「读不懂」标记，比较对象是内存值与等待写盘的采纳值）；云端没有这个键，只有本机基准真的来自磁盘（读到了能解码的文件、写过盘或合并过）、并且内存值等于已写盘的值时才上传本机值（内存已超前于文件的，清掉记录，等它自己写盘后上传），否则把默认值记成已同步、不上传，等用户真改了再传。也就是说，第一次在一台已有自定义设置的设备上打开同步时，云端已有的值优先；新设备不会把默认值传上去盖掉别的设备。使用指南写明这一点。
 8. **测试注入**：内部定义一个最小的键值存储协议（读、写、`synchronize()`、变更通知），`NSUbiquitousKeyValueStore` 遵循它，测试里用内存替身。对外的 `keyValueStore(_:keyPrefix:)` 只接受 `NSUbiquitousKeyValueStore`，不公开这个协议，公开接口保持最小。
 
 ### 非目标
@@ -303,7 +303,7 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
 
 4. **下载与合并**（已完成） —— 第 9–12 行
    - 依赖：步骤 3；外部回读提案的步骤 4（逐分支合并）
-   - 行为：`serverChangeAdoptsACleanBranchAndSavesItLocally`；`serverChangeKeepsADirtyBranch`；`adoptedValueIsNotUploadedBack`；`initialSyncChangeReconcilesEveryBranch`；`accountChangeReconcilesAndUploadsMissingKeys`；`unrecognizedReasonReconcilesEveryBranch`；`startReconcileAdoptsADifferingCloudValue`；`secondServerChangeBeforeTheSaveIsAdopted`；`externalFileChangeWhileAnAdoptionAwaitsItsWriteUploadsNothingStale`；`serverChangeWhileSavingIsSuspendedWaitsForResumption`；`revertedLocalEditAfterAKeptCloudChangeIsUploaded`；`editAfterAnAdoptionDoesNotUploadTheFilesOlderValueOnAReload`；`reconcileWithAnEqualCloudValueClearsTheUnreadableMark`；`reconcileSeesARevertWhileAnAdoptionAwaitsItsWrite`；`newDeviceDoesNotUploadDefaultsAtStart`；`deviceWithAStoredFileUploadsMissingKeysAtStart`（自审补充）（`branchAdoptedFromAnExternalFileChangeIsUploaded` 已在第 3 步完成）
+   - 行为：`serverChangeAdoptsACleanBranchAndSavesItLocally`；`serverChangeKeepsADirtyBranch`；`adoptedValueIsNotUploadedBack`；`initialSyncChangeReconcilesEveryBranch`；`accountChangeReconcilesAndUploadsMissingKeys`；`unrecognizedReasonReconcilesEveryBranch`；`startReconcileAdoptsADifferingCloudValue`；`secondServerChangeBeforeTheSaveIsAdopted`；`externalFileChangeWhileAnAdoptionAwaitsItsWriteUploadsNothingStale`；`serverChangeWhileSavingIsSuspendedWaitsForResumption`；`revertedLocalEditAfterAKeptCloudChangeIsUploaded`；`editAfterAnAdoptionDoesNotUploadTheFilesOlderValueOnAReload`；`reconcileWithAnEqualCloudValueClearsTheUnreadableMark`；`reconcileSeesARevertWhileAnAdoptionAwaitsItsWrite`；`newDeviceDoesNotUploadDefaultsAtStart`；`deviceWithAStoredFileUploadsMissingKeysAtStart`；`decodableCloudValueClearsTheMarkEvenWhenTheLocalChangeIsKept`；`reconcileDoesNotUploadAnOlderFileValueForAMissingKeyWhileAnEditIsUnwritten`；`reconcileDoesNotUploadThePreAdoptionValueForAMissingKeyWhileTheAdoptionIsUnwritten`（自审补充）（`branchAdoptedFromAnExternalFileChangeIsUploaded` 已在第 3 步完成）
    - 验收：同上过滤器，退出码 0（只有单元测试）
    - 证据：只有测试时 MacBook 上退出码 1（`89 tests in 5 suites failed … with 32 issues`，10 个新测试全部失败）；反例（去掉「采纳后等写盘」的守卫）让两条竞态测试失败，随后 revert。
      实现后同一过滤器连跑 3 次退出码 0，`✔ Test run with 89 tests in 5 suites passed`。
@@ -371,3 +371,5 @@ C2. **检查点：全 trait 构建、整套设置测试、真实同步**（自�
 | 2026-12-16 | 新设备启动时不上传默认值，并把默认值记成已同步 | 自审第 1 轮：Apple 说明首次下载期间的写入要延后；原方案只是把问题推迟到第一次写盘，修复时改成只上传真正改过的分支 |
 | 2026-12-16 | `InitialSyncChange` 做全量对账 | 补做首次下载期间被丢弃的写入，并采纳云端值 |
 | 2026-12-16 | 只在内存值等于已写盘的值时上传；保留本机值时记下云端的新值 | 自审第 1 轮：前者防「采纳后又改」时传出文件里的旧值，后者防改回原值后两边永久不一致 |
+| 2026-12-16 | 见到能解码的云端值就解除「读不懂」标记 | 自审第 2 轮：本机改动被保留时标记原本不解除，本机后写的值一直不上传，下次启动反被云端旧值盖掉 |
+| 2026-12-16 | 对账补传缺失的键也要求内存值等于已写盘的值 | 自审第 2 轮：与平时上传同一规则，免得先传出文件里的旧值 |
