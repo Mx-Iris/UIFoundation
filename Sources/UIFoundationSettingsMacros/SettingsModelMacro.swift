@@ -23,6 +23,16 @@ extension SettingsModelMacro: MemberMacro {
         }
 
         let propertyNames = collectPersistedPropertyNames(in: classDeclaration)
+        for identifierPattern in collectStoredPropertiesInsideIfConfig(in: classDeclaration) {
+            context.diagnose(
+                Diagnostic(
+                    node: identifierPattern,
+                    message: SettingsModelDiagnostic.storedPropertyInsideIfConfig(
+                        name: unescapedName(identifierPattern.identifier.trimmed.text)
+                    )
+                )
+            )
+        }
         let memberAccessModifier = generatedMemberAccessModifier(for: classDeclaration)
         let observationList = makeAccessPersistedValues(
             propertyNames: propertyNames,
@@ -106,38 +116,75 @@ extension SettingsModelMacro {
     /// The names of the instance stored `var`s declared directly in the class
     /// body, in declaration order, minus those marked `@ObservationIgnored` or
     /// `@PersistenceIgnored`. Properties with `willSet` / `didSet` count.
+    /// Members inside `#if` are not mirrored; see
+    /// ``collectStoredPropertiesInsideIfConfig(in:)``.
     static func collectPersistedPropertyNames(in classDeclaration: ClassDeclSyntax) -> [String] {
-        var propertyNames: [String] = []
-        for member in classDeclaration.memberBlock.members {
-            guard let variableDeclaration = member.decl.as(VariableDeclSyntax.self),
-                  variableDeclaration.bindingSpecifier.tokenKind == .keyword(.var)
-            else {
-                continue
+        classDeclaration.memberBlock.members.flatMap { member -> [String] in
+            guard let variableDeclaration = member.decl.as(VariableDeclSyntax.self) else {
+                return []
             }
-            let isTypeProperty = variableDeclaration.modifiers.contains { modifier in
-                modifier.name.tokenKind == .keyword(.static) || modifier.name.tokenKind == .keyword(.class)
+            return persistedIdentifiers(of: variableDeclaration).map { $0.identifier.trimmed.text }
+        }
+    }
+
+    /// The identifiers of the stored `var`s, by the same rules as the top
+    /// level, declared in any `#if` clause of the class body, nested ones
+    /// included. The macro leaves them out, and says so on each of them.
+    static func collectStoredPropertiesInsideIfConfig(in classDeclaration: ClassDeclSyntax) -> [IdentifierPatternSyntax] {
+        classDeclaration.memberBlock.members.flatMap { member -> [IdentifierPatternSyntax] in
+            guard let ifConfigDeclaration = member.decl.as(IfConfigDeclSyntax.self) else {
+                return []
             }
-            if isTypeProperty {
-                continue
+            return storedProperties(inside: ifConfigDeclaration)
+        }
+    }
+
+    private static func storedProperties(inside ifConfigDeclaration: IfConfigDeclSyntax) -> [IdentifierPatternSyntax] {
+        ifConfigDeclaration.clauses.flatMap { clause -> [IdentifierPatternSyntax] in
+            guard case .decls(let members) = clause.elements else {
+                return []
             }
-            let excludingAttributeNames: Set<String> = ["ObservationIgnored", "PersistenceIgnored"]
-            let isExcluded = variableDeclaration.attributes.contains { element in
-                guard case .attribute(let attribute) = element else { return false }
-                return excludingAttributeNames.contains(lastNameComponent(of: attribute.attributeName))
-            }
-            if isExcluded {
-                continue
-            }
-            for binding in variableDeclaration.bindings {
-                guard let identifierPattern = binding.pattern.as(IdentifierPatternSyntax.self),
-                      isStored(binding)
-                else {
-                    continue
+            return members.flatMap { member -> [IdentifierPatternSyntax] in
+                if let variableDeclaration = member.decl.as(VariableDeclSyntax.self) {
+                    return persistedIdentifiers(of: variableDeclaration)
                 }
-                propertyNames.append(identifierPattern.identifier.trimmed.text)
+                if let nestedIfConfigDeclaration = member.decl.as(IfConfigDeclSyntax.self) {
+                    return storedProperties(inside: nestedIfConfigDeclaration)
+                }
+                return []
             }
         }
-        return propertyNames
+    }
+
+    /// The bindings of one declaration that the macro persists: instance
+    /// stored `var`s with a plain identifier, not marked `@ObservationIgnored`
+    /// or `@PersistenceIgnored`.
+    private static func persistedIdentifiers(of variableDeclaration: VariableDeclSyntax) -> [IdentifierPatternSyntax] {
+        guard variableDeclaration.bindingSpecifier.tokenKind == .keyword(.var) else {
+            return []
+        }
+        let isTypeProperty = variableDeclaration.modifiers.contains { modifier in
+            modifier.name.tokenKind == .keyword(.static) || modifier.name.tokenKind == .keyword(.class)
+        }
+        if isTypeProperty {
+            return []
+        }
+        let excludingAttributeNames: Set<String> = ["ObservationIgnored", "PersistenceIgnored"]
+        let isExcluded = variableDeclaration.attributes.contains { element in
+            guard case .attribute(let attribute) = element else { return false }
+            return excludingAttributeNames.contains(lastNameComponent(of: attribute.attributeName))
+        }
+        if isExcluded {
+            return []
+        }
+        return variableDeclaration.bindings.compactMap { binding in
+            guard let identifierPattern = binding.pattern.as(IdentifierPatternSyntax.self),
+                  isStored(binding)
+            else {
+                return nil
+            }
+            return identifierPattern
+        }
     }
 
     /// A binding without accessors, or with only `willSet` / `didSet`, is stored.
