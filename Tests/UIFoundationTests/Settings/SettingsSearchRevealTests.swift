@@ -243,16 +243,20 @@ private struct RevealFixture {
     }
 
     // Yield rather than sleep: real-time waits in window tests make the system end the runner
-    // more often, and SwiftUI only needs the main actor's queued work to run.
+    // more often, and SwiftUI only needs the main actor's queued work to run. Each turn also lays
+    // the window out, as its display cycle would: a scroll issued without animation lands only on
+    // the next layout, which yielding alone never brings about (measured on macOS 27.2).
     func yield(until condition: () -> Bool) async {
         for _ in 0 ..< 400 where !condition() {
             await Task.yield()
+            hostingView.layoutSubtreeIfNeeded()
         }
     }
 
     func yield(times count: Int) async {
         for _ in 0 ..< count {
             await Task.yield()
+            hostingView.layoutSubtreeIfNeeded()
         }
     }
 
@@ -300,7 +304,8 @@ private struct RevealHostView: View {
             onReveal: { harness.revealedRequests.append($0) }
         )
         .environment(\.settingsSearchHighlightClock, clock)
-        // Scroll without animation: an animated scroll lands only after real time has passed.
+        // Scroll without animation: in an off-screen window an animated scroll never moves at
+        // all, not even after real time has passed (measured on macOS 27.2).
         .environment(\._accessibilityReduceMotion, true)
         .frame(width: 530, height: 400)
     }
