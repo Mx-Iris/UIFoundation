@@ -101,12 +101,27 @@ private let expectedPersistedPropertyNames = ["general", "title", "volume"]
 ///
 /// Declares no `SettingsModel` conformance, so the macro's extension adds it.
 @Observable
-@SettingsModel
 private final class MacroAfterObservableSettings {
     var general = MacroBehaviorGeneral()
     var title = "untitled"
     var volume = 5 {
         didSet { volumeDidSetCount += 1 }
+    }
+
+    // COUNTEREXAMPLE: a hand-written list that forgets `volume`.
+    @MainActor
+    func accessPersistedValues() {
+        _ = general
+        _ = title
+    }
+
+    @MainActor
+    static var persistedProperties: [PersistedProperty<MacroAfterObservableSettings>] {
+        [
+            PersistedProperty(\.general, name: "general"),
+            PersistedProperty(\.title, name: "title"),
+            PersistedProperty(\.volume, name: "volume"),
+        ]
     }
 
     @PersistenceIgnored var lastOpenedPage = ""
