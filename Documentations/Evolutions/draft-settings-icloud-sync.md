@@ -311,9 +311,10 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
    - 证据：只有测试时 MacBook 上退出码 1（`92 tests in 5 suites failed … with 19 issues`；补本机改过分支那条时 `101 tests in 6 suites failed … with 5 issues`），失败的都只是新测试。
      实现后同一组过滤器连跑 3 次退出码 0，`✔ Test run with 101 tests in 6 suites passed`。
 
-C1. **检查点：两台设备经同一个键值存储收敛** —— 依赖：步骤 3–5
+C1. **检查点：两台设备经同一个键值存储收敛**（已完成） —— 依赖：步骤 3–5
    - 验收：一个测试里建两个 store（各自的临时文件），共用一个内存替身，替身把一方写入的键以 `ServerChange` 通知另一方：A 改 `appearance`、B 改 `general`，都保存后 → 两个 store 内存和文件里的两个分支都一致；没标记的 `windowState` 各自保留
-   - 证据：
+   - 证据：测试 `SettingsCloudSynchronizationTwoDeviceTests.twoDevicesConvergeThroughOneKeyValueStore`（两台设备各有真文件，共用一个模拟 iCloud 的替身，一方写入以 `serverChange` 通知另一方）。反例（永不采纳云端值）让它超时失败，随后 revert。
+     MacBook 上连跑 4 次退出码 0：两边内存与文件都含 `appearance`、`general` 两处改动，`windowState` 各自保留。
 
 6. **使用指南与插件 skill** —— 第 13–15 行
    - 依赖：C1
