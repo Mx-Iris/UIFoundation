@@ -186,6 +186,90 @@ private final class ControllableStorage: SettingsStorage {
     }
 }
 
+/// A storage whose asynchronous write, once armed, waits until the test
+/// releases it — so the test can act while the store's write is in flight.
+///
+/// The held write lands when it is released, so a "disk" change made in
+/// between stands for another process writing just before this one.
+private final class GatedSaveStorage: SettingsStorage {
+    private struct State {
+        var storedData: Data?
+        var saveCount = 0
+        var holdsNextAsynchronousSave = false
+        var heldSaveRelease: CheckedContinuation<Void, Never>?
+        var continuation: AsyncStream<Void>.Continuation?
+    }
+
+    private let state: Mutex<State>
+
+    init(initialData: Data? = nil) {
+        state = Mutex(State(storedData: initialData))
+    }
+
+    var saveCount: Int { state.withLock { $0.saveCount } }
+    var storedData: Data? { state.withLock { $0.storedData } }
+    var isHoldingSave: Bool { state.withLock { $0.heldSaveRelease != nil } }
+
+    /// Makes the next asynchronous write wait for `releaseHeldSave()`.
+    func holdNextAsynchronousSave() {
+        state.withLock { $0.holdsNextAsynchronousSave = true }
+    }
+
+    func releaseHeldSave() {
+        let release = state.withLock { state in
+            let release = state.heldSaveRelease
+            state.heldSaveRelease = nil
+            return release
+        }
+        release?.resume()
+    }
+
+    func save(_ data: Data) async throws {
+        let holdsThisSave = state.withLock { state in
+            let holdsThisSave = state.holdsNextAsynchronousSave
+            state.holdsNextAsynchronousSave = false
+            return holdsThisSave
+        }
+        if holdsThisSave {
+            await withCheckedContinuation { release in
+                state.withLock { $0.heldSaveRelease = release }
+            }
+        }
+        write(data)
+    }
+
+    func save(_ data: Data) throws {
+        write(data)
+    }
+
+    func load() throws -> Data {
+        guard let storedData = state.withLock({ $0.storedData }) else {
+            throw FileSystemSettingsStorage.LoadError.noStoredData
+        }
+        return storedData
+    }
+
+    func makeExternalChangeStream() -> AsyncStream<Void> {
+        let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        state.withLock { $0.continuation = continuation }
+        return stream
+    }
+
+    /// Another process writing the file. Reports nothing by itself.
+    func replaceStoredData(_ data: Data) {
+        state.withLock { $0.storedData = data }
+    }
+
+    /// Named apart from `save(_:)`: inside the asynchronous overload a call to
+    /// `save(_:)` would pick that overload again.
+    private func write(_ data: Data) {
+        state.withLock { state in
+            state.saveCount += 1
+            state.storedData = data
+        }
+    }
+}
+
 /// A model without a property table: the store cannot tell its branches
 /// apart, so an external change replaces it whole.
 @Observable
@@ -508,6 +592,35 @@ struct SettingsStoreExternalChangeTests {
         await waitPastShortAutoSave()
         #expect(storage.saveCount == 0, "an edit wrote over data this build could not read")
         #expect(storage.storedData == undecodableData)
+    }
+
+    @Test("a file deleted while saving is suspended resumes saving and writes the value in memory")
+    func deletedFileWhileSuspendedResumesSaving() async throws {
+        let storage = ControllableStorage(initialData: Data("not json".utf8))
+        let store = SettingsStore(defaultValue: TabledSettings(), storage: storage, autoSaveDelay: shortAutoSaveDelay)
+        let outcome = await store.load()
+        guard case .failed = outcome else {
+            Issue.record("undecodable bytes did not fail the load: \(outcome)")
+            return
+        }
+        #expect(store.isSavingSuspended)
+
+        store.value.title = "edited while suspended"
+        await waitPastShortAutoSave()
+        #expect(storage.saveCount == 0, "an edit wrote over data this build could not read")
+
+        // Nothing left to protect: whoever owned the unreadable data removed it.
+        storage.removeStoredData()
+        storage.reportExternalChange()
+
+        #expect(await waitUntil { storage.saveCount == 1 }, "the edit made while suspended never reached storage")
+        #expect(!store.isSavingSuspended)
+        let persisted = try storage.storedData.map { try JSONDecoder().decode(TabledSettings.self, from: $0) }
+        #expect(persisted?.title == "edited while suspended")
+
+        // Saving stays resumed: a later edit is written too.
+        store.value.general.isEnabled = true
+        #expect(await waitUntil { storage.saveCount == 2 }, "a later edit was never saved")
     }
 
     @Test("a later decodable change resumes saving, even one that restores the bytes last read")
@@ -835,6 +948,42 @@ struct SettingsStoreExternalChangeTests {
         await waitPastShortAutoSave()
         #expect(storage.saveCount == 0)
         #expect(storage.storedData == undecodableData)
+    }
+
+    @Test("an external change merged while an asynchronous write is in flight is written back afterwards")
+    func mergeDuringAsynchronousWriteIsWrittenBack() async throws {
+        let storage = GatedSaveStorage(initialData: try encodedSettings(depth: 5, title: "stored"))
+        let store = SettingsStore(defaultValue: TabledSettings(), storage: storage, autoSaveDelay: shortAutoSaveDelay)
+        await store.load()
+
+        store.value.title = "local"
+        #expect(await waitUntil { storage.saveCount == 1 }, "the local edit was never saved")
+
+        // An explicit save with nothing unsaved — a termination flush, say —
+        // whose write is held in flight.
+        storage.holdNextAsynchronousSave()
+        let explicitSave = Task { try await store.save() }
+        #expect(await waitUntil { storage.isHoldingSave }, "the save never reached storage")
+
+        // Meanwhile another process, starting from the file this store wrote,
+        // changes another branch, and its report is handled. No branch here is
+        // unsaved, so the merge itself schedules nothing.
+        storage.replaceStoredData(try encodedSettings(depth: 8, title: "local"))
+        store.reloadAfterExternalChange()
+        #expect(store.value.general.depth == 8, "the external change was not merged")
+
+        // The held write lands over the external one.
+        storage.releaseHeldSave()
+        try await explicitSave.value
+        #expect(storage.saveCount == 2)
+
+        #expect(await waitUntil { storage.saveCount == 3 }, "the merged value was never written back")
+        let persisted = try storage.storedData.map { try JSONDecoder().decode(TabledSettings.self, from: $0) }
+        #expect(persisted?.title == "local", "the local edit was lost")
+        #expect(persisted?.general.depth == 8, "the in-flight write left the external change overwritten")
+
+        await waitPastShortAutoSave()
+        #expect(storage.saveCount == 3, "the merged value was written more than once")
     }
 
     @Test("a storage that cannot report external changes is not read before saving")
