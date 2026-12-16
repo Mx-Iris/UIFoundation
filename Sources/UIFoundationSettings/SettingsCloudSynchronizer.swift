@@ -135,7 +135,7 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
             let settledEncoding = store.persistedBaseline[name]
             if let adoptedEncoding = adoptedEncodingsAwaitingWrite[name] {
                 if settledEncoding != adoptedEncoding,
-                   (try? branch.property.encodedValue(store.value)) == adoptedEncoding, false {
+                   (try? branch.property.encodedValue(store.value)) == adoptedEncoding {
                     continue
                 }
                 adoptedEncodingsAwaitingWrite[name] = nil
@@ -242,7 +242,7 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
             return
         }
         let isChangedHere = localEncoding == nil
-            || (localEncoding != store.persistedBaseline[name])
+            || (localEncoding != store.persistedBaseline[name] && localEncoding != adoptedEncodingsAwaitingWrite[name])
         guard !isChangedHere else { return }
         do {
             try branch.property.decodeValue(cloudEncoding, store.value)
