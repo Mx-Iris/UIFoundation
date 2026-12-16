@@ -16,11 +16,31 @@ import Foundation
 /// `.terminateLater` after an async write deadlocks whenever `terminate(_:)`
 /// was itself invoked from a main-queue block, because AppKit waits for the
 /// reply in a nested run loop that cannot re-enter the main queue's drain.
+///
+/// ``makeExternalChangeStream()`` lets the storage tell the store that
+/// someone else changed the payload, so the store can read it back and merge
+/// it instead of overwriting it on the next save. It has a default
+/// implementation that reports nothing, so a storage that cannot tell needs
+/// no code for it.
 public protocol SettingsStorage: Sendable {
     func save(_ data: Data) async throws
     func load() async throws -> Data
     func save(_ data: Data) throws
     func load() throws -> Data
+
+    /// Yields whenever the stored payload may have been changed by someone other
+    /// than the store using this storage — another process, another device, a
+    /// person editing the file. The store reloads and merges after each element.
+    ///
+    /// Return a stream that finishes at once when the storage cannot tell; that
+    /// is what the default implementation does.
+    func makeExternalChangeStream() -> AsyncStream<Void>
+}
+
+extension SettingsStorage {
+    public func makeExternalChangeStream() -> AsyncStream<Void> {
+        AsyncStream { continuation in continuation.finish() }
+    }
 }
 
 /// Stores settings as a single JSON file under a per-application directory.
