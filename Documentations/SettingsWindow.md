@@ -757,9 +757,10 @@ The demo's Workbench settings declare items on most pages (`workbenchSettingsPag
   marker inside the page, so it is never derived from the title, which gets localized. The same
   identifier may appear on different pages — the demo's workspace pages all use
   `workspace.isIndexed`. A page that repeats one keeps the first item with it and drops the rest,
-  logging one fault per page and identifier (subsystem `UIFoundationSettingsUI`, category
-  `SettingsSearchIndex`: `Settings page '…' declares the search item identifier '…' more than
-  once`); nothing traps.
+  logging a fault for each page and repeated identifier (subsystem `UIFoundationSettingsUI`,
+  category `SettingsSearchIndex`: `Settings page '…' declares the search item identifier '…' more
+  than once`); nothing traps. The fault is logged whenever the index is built — each time the
+  settings view is created — not once per run.
 - **`.settingsSearchTarget(_:)` marks the control**, given the item's identifier. It gives the view
   a scroll identity of a type private to the library, so it never equals an `.id` of yours, and lays
   an outline over it that stays transparent until the item is revealed. Put it on a view whose
@@ -899,6 +900,9 @@ SettingsViewController(title: "Settings", searchFieldVisibility: .automatic) { �
   macOS 27.2 and 26.6.2 only.
 - A control that already carries an `.id` of the host's: which identity scrolling finds has not been
   tested.
+- **The animated scroll is verified by eye only.** Every reveal test turns Reduce Motion on, because
+  in a window off screen an animated `scrollTo` never moves; the default, animated path has no
+  automated check.
 - No ⌘F to focus the field — `searchFocused(_:)` needs macOS 15. No recent searches, and no public
   way for the host to open the window revealing an item.
 

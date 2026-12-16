@@ -55,7 +55,7 @@ AppKitPlus (binary)              linked into UIFoundationAppKit and UIFoundation
 
 | Dependency | Used for |
 |---|---|
-| `FrameworkToolbox` (Mx-Iris) | the `.box` namespace; `NotificationCenter.Backport` (module `FoundationToolbox`); `Mutex` and, in `UIFoundationWindowedRows` and `UIFoundationSettings`, the `@Loggable` / `@Signpostable` macros (module `OSToolbox`) |
+| `FrameworkToolbox` (Mx-Iris) | the `.box` namespace; `NotificationCenter.Backport` (module `FoundationToolbox`); `Mutex` and, in `UIFoundationWindowedRows`, `UIFoundationSettings` and `UIFoundationSettingsUI`, the `@Loggable` / `@Signpostable` macros (module `OSToolbox`) |
 | `AssociatedObject` (p-x9) | the `@AssociatedObject` macro |
 | `swift-syntax` (swiftlang) | the `UIFoundationSettingsMacros` plugin behind `@SettingsModel`; its range is kept equal to FrameworkToolbox's so the graph resolves one version |
 | `AppKitPlus` (AppKitSupportProgram, **binary**) | UIKit APIs ported to AppKit, behind the `AppKitPlus` trait (default off) |
