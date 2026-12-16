@@ -263,6 +263,30 @@ struct SettingsSearchIndexTests {
         ])
     }
 
+    @Test("a page that repeats an item identifier keeps only the first item with it")
+    func duplicateItemIdentifiersOnAPageKeepTheFirst() {
+        let index = SettingsSearchIndex(pages: [
+            page("Editor", id: "editor").searchItems {
+                SettingsSearchItem("Font Size", id: "editor.font")
+                SettingsSearchItem("Font Family", id: "editor.font")
+                SettingsSearchItem("Font Smoothing", id: "editor.smoothing")
+                SettingsSearchItem("Font Weight", id: "editor.font")
+            },
+            // Identifiers only have to be unique within a page.
+            page("Terminal", id: "terminal").searchItems {
+                SettingsSearchItem("Font Ligatures", id: "editor.font")
+            },
+        ])
+
+        let results = index.results(for: "font")
+
+        #expect(results.map(\.title) == ["Font Size", "Font Smoothing", "Font Ligatures"])
+        #expect(results.filter { $0.id == SettingsSearchResult.ID(pageID: "editor", itemID: "editor.font") }.count == 1)
+        #expect(Set(results.map(\.id)).count == results.count)
+        #expect(index.results(for: "family").isEmpty)
+        #expect(index.results(for: "weight").isEmpty)
+    }
+
     @Test("hasDeclaredSearchEntries is true only once a page declares keywords or items")
     func hasDeclaredSearchEntriesOnlyWithKeywordsOrItems() {
         #expect(SettingsSearchIndex(pages: []).hasDeclaredSearchEntries == false)
