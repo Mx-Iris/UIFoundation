@@ -61,7 +61,10 @@ XCOrganizer 在这个方法上写了 15 行注释，专门警告另一个同样�
    - `let`：不会变，无需观察；
    - `static` / `class` 属性和计算属性；
    - 标了 `@ObservationIgnored` 的：本来就观察不到；
-   - 标了 `@PersistenceIgnored` 的。
+   - 标了 `@PersistenceIgnored` 的；
+   - 标了 MetaCodable 的 `@IgnoreCoding` 或 `@IgnoreEncoding` 的：它们不写进文件，当分支观察只会触发空保存，类型不是 Codable 时还会让展开代码报看不懂的错。`@IgnoreDecoding` 仍然编码，照常计入。手写 Codable 时省略的属性，宏看不出来，要标 `@PersistenceIgnored`。
+
+   这些标记都按特性名的最后一段匹配，带模块名的写法（`@Observation.ObservationIgnored`、`@MetaCodable.IgnoreCoding`）同样生效。
 
    一行声明多个变量（`var a = 1, b = 2`）时逐个计入。
 3. **`@PersistenceIgnored`** 是一个展开为空的标记，只给 `@SettingsModel` 读。带这个标记的属性改了不会触发保存，后续的逐分支合并和同步也会跳过它。它**不影响编码**：编码仍归宿主管，不想写进文件的属性，宿主还要在 Codable 里把它排除（例如 MetaCodable 的 `@IgnoreCoding`）。使用指南要把这一点写明。
@@ -231,7 +234,7 @@ extension SettingsModel {
 1. 成员不是 `VariableDeclSyntax` → 跳过；
 2. `bindingSpecifier` 不是 `var` → 跳过；
 3. 修饰符含 `static` / `class` → 跳过；
-4. 特性名含 `ObservationIgnored` 或 `PersistenceIgnored` → 跳过；
+4. 特性名的最后一段是 `ObservationIgnored`、`PersistenceIgnored`、`IgnoreCoding` 或 `IgnoreEncoding` → 跳过；
 5. 对每个 binding：模式不是简单标识符 → 跳过；有 accessor 块，且不全是 `willSet` / `didSet` → 是计算属性，跳过；
 6. 其余按声明顺序计入。
 
@@ -280,7 +283,7 @@ extension SettingsModel {
 
 3. **宏实现与展开测试**（已完成） —— 第 7–10 行
    - 依赖：步骤 2
-   - 行为：`collectsStoredVarsInDeclarationOrder`；`includesPropertiesWithObservers`；`skipsLetStaticComputedIgnoredAndObservationIgnored`；`expandsMultipleBindingsInOneDeclaration`；`addsConformanceOnlyWhenMissing`；`rejectsNonClass`；`rejectsNonFinalClassWithFixIt`；`warnsWhenNothingIsPersisted`；`generatedMembersFollowTheClassAccessLevel`；`expandsTheSameOnEitherSideOfObservable`；`warnsAboutStoredVarsInsideIfConfig`
+   - 行为：`collectsStoredVarsInDeclarationOrder`；`includesPropertiesWithObservers`；`skipsLetStaticComputedIgnoredAndObservationIgnored`；`expandsMultipleBindingsInOneDeclaration`；`addsConformanceOnlyWhenMissing`；`rejectsNonClass`；`rejectsNonFinalClassWithFixIt`；`warnsWhenNothingIsPersisted`；`generatedMembersFollowTheClassAccessLevel`；`expandsTheSameOnEitherSideOfObservable`；`warnsAboutStoredVarsInsideIfConfig`；`skipsPropertiesExcludedFromCoding`
    - 验收：`swift test --traits Settings --filter SettingsModelMacroTests` 退出码 0（只有单元测试）
    - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'SettingsModelMacro' in scope`）；`#if` 警告的测试先在 MacBook 上失败（`Expected 2 diagnostics but received 0`）。
      `remote-build --host macbook -- queued-build swift test --traits Settings --filter SettingsModelMacroTests …` → 退出码 0，`✔ Test run with 11 tests in 1 suite passed`。
@@ -346,6 +349,8 @@ C2. **检查点：全 trait 构建与整套设置测试**（已完成） —— 
 | 2026-12-16 | `#if` 里的存储 `var` 报警告，不跟着 `#if` 生成 | 跳过而不提示会悄悄不保存，正是本提案要消除的坑；跟着 `#if` 生成要把数组字面量拆成逐条追加，复杂度不值 |
 | 2026-12-16 | 非 `final` 时只生成观察列表 | 属性表交给默认实现、不补遵循，宏自己的错误就是唯一一条 |
 | 2026-12-16 | `@Loggable` 贴在 internal 协议上，store 遵循它 | FrameworkToolbox 0.19.0 的 `@Loggable` 给生成成员标 `@available(macOS 11…)`，贴在标了 macOS 14 的类上会报「more available than enclosing scope」；协议上的默认实现没有这个限制 |
+| 2026-12-16 | 宏也把 MetaCodable 的 `@IgnoreCoding` / `@IgnoreEncoding` 当排除标记 | 自审第 1 轮：编码里排除、观察仍开着的属性会被当成分支，类型不是 Codable 时报错落在展开代码里；下游五个 App 里四个用 MetaCodable |
+| 2026-12-16 | 引用类型分支的报告改为逐条追加记录 | 自审第 1 轮：整体赋值时，去掉「只报一次」的守卫测试也照样通过 |
 | 2026-12-16 | 同步改 `AGENTS.md` 的 Settings 一行与依赖表 | 那一行写的正是本提案改掉的约定；改动地图初稿漏了它 |
 | 2026-12-16 | C1 用「临时提交 + revert」在 MacBook 上跑 | 验收要求改动不留在代码里，而 `remote-build` 只接受已提交的改动 |
 | 2026-12-16 | 实现者可以自己提交代码再跑测试 | 项目约定 `swift test` 放到 MacBook 上跑，`remote-build` 只接受已提交的改动；提案文件仍由主会话改 |
