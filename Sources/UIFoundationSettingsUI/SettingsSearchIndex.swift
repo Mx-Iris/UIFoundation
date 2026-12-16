@@ -1,6 +1,7 @@
 #if Settings && (os(macOS) || os(iOS) || os(visionOS))
 
 import Foundation
+import OSToolbox
 
 /// Matches a search query against the pages of a settings window and the items they declare.
 ///
@@ -17,6 +18,9 @@ import Foundation
 ///   substring tiers.
 /// - Results are ordered by ``SettingsSearchMatchQuality``, ties by declaration order: pages
 ///   in page-list order, each page before its own items, items in the order they were declared.
+/// - Item identifiers have to be unique within a page. When a page repeats one, the first item
+///   with it stays and later ones are dropped, reported once per page and identifier as a fault —
+///   a repeated identifier would give two results the same ``SettingsSearchResult/ID``.
 @available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
 struct SettingsSearchIndex {
     private struct Entry {
@@ -52,7 +56,15 @@ struct SettingsSearchIndex {
                     declarationOrder: entries.count
                 )
             )
+            var seenItemIDs: Set<SettingsSearchItem.ID> = []
+            var reportedDuplicateItemIDs: Set<SettingsSearchItem.ID> = []
             for item in page.declaredSearchItems {
+                guard seenItemIDs.insert(item.id).inserted else {
+                    if reportedDuplicateItemIDs.insert(item.id).inserted {
+                        #log(.fault, "Settings page '\(page.id, privacy: .public)' declares the search item identifier '\(item.id, privacy: .public)' more than once; search keeps the first item with it and drops the rest")
+                    }
+                    continue
+                }
                 entries.append(
                     Self.makeEntry(
                         resultID: SettingsSearchResult.ID(pageID: page.id, itemID: item.id),
@@ -211,5 +223,15 @@ enum SettingsSearchMatchQuality: Int, Comparable {
         left.rawValue < right.rawValue
     }
 }
+
+/// Carries the index's logger.
+///
+/// `@Loggable` sits here rather than on ``SettingsSearchIndex`` because its members are marked
+/// available from macOS 11, more than the index; see `SettingsStoreLogging`.
+@Loggable(subsystem: "UIFoundationSettingsUI", category: "SettingsSearchIndex")
+protocol SettingsSearchIndexLogging {}
+
+@available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
+extension SettingsSearchIndex: SettingsSearchIndexLogging {}
 
 #endif
