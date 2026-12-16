@@ -117,19 +117,24 @@
 ```text
 other process writes Settings.json
   └─▶ FileSystemChangeMonitor  (directory / file events, 100 ms quiet)
-        └─▶ AsyncStream yields ()
+        └─▶ AsyncStream yields ()                  (stream made before the first load's read)
               └─▶ SettingsStore.reloadAfterExternalChange()        @MainActor
-                    ├── storage.load()                    missing file → ignore
-                    ├── data == lastPersistedData ?       yes → ignore (own write / unchanged)
-                    ├── JSONDecoder().decode(Value.self)  fails → suspend saving, log
-                    └── merge(incoming)
-                          ├── table empty  → value = incoming          (whole replacement)
-                          └── per branch:
-                                locally dirty (encoded != baseline) → keep local
-                                else if incoming differs            → copyValue(incoming → value)
-                          ├── re-arm observation (merge writes schedule nothing)
-                          ├── update lastPersistedData / persistedBaseline
-                          └── any branch kept local ? → scheduleAutoSave()
+                    └── readBackAndMerge()                         (also the prologue of save())
+                          ├── storage.load() missing file
+                          │     ├── saving suspended → resume saving, scheduleAutoSave()
+                          │     └── otherwise        → ignore (the next save recreates it)
+                          ├── data == lastPersistedData and not suspended → ignore (own write / unchanged)
+                          ├── decode fails → suspend saving, log
+                          └── merge(incoming)
+                                ├── table empty → value = incoming          (whole replacement)
+                                ├── per branch: changed here (encoded != baseline) and != incoming → keep local
+                                │               otherwise, incoming differs → copyValue(incoming → value)
+                                ├── re-arm observation (merge writes schedule nothing)
+                                ├── record lastPersistedData / persistedBaseline / persistedValueEncoding
+                                └── whole value changed here since last persist and != incoming ?
+                                      yes → scheduleAutoSave()      no → cancel the pending auto-save
+
+async save() in flight while a merge changes memory → scheduleAutoSave() after the write
 ```
 
 ## 界面原型图
@@ -290,7 +295,7 @@ C1. **检查点：两个进程改同一份设置文件**（已完成） —— �
    - 依赖：C1
    - 行为：`guideDocumentsExternalChanges`（文档层面的事实，由下面的验收证明，没有同名测试）
    - 验收：`rg -n "External changes" Documentations/SettingsWindow.md` 有结果；两个 `plugin.json` 版本号一致且已增加
-   - 证据：`rg -n "External changes" Documentations/SettingsWindow.md` 6 行命中（目录、§6 表格两行、新小节、§8 两行）；两个 `plugin.json` 都是 1.8.0；改了文档注释后本机 `swift build --traits Settings` 退出码 0。
+   - 证据：`rg -n "External changes" Documentations/SettingsWindow.md` 7 行命中（目录、§6 表格三行、新小节、§8 两行）；两个 `plugin.json` 都是 1.8.0；改了文档注释后本机 `swift build --traits Settings` 退出码 0。
 
 C2. **检查点：全 trait 构建与整套设置测试**（已完成） —— 依赖：步骤 1–6
    - 验收：全 trait `swift build` 退出码 0；`swift test --traits Settings --filter Settings` 退出码 0 并有汇总行（测试按项目约定放到 MacBook 上跑）
