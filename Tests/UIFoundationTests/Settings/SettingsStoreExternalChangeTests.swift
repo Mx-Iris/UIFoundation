@@ -206,6 +206,77 @@ private final class TabledSettings {
     }
 }
 
+/// A branch whose encoding the test can make fail.
+private struct FragileBranch: Codable, Equatable {
+    struct RefusedToEncode: Error {}
+
+    var label = "default"
+    /// Not stored. While `true`, encoding throws.
+    var refusesToEncode = false
+
+    init(label: String = "default") {
+        self.label = label
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case label
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        label = try container.decode(String.self, forKey: .label)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        if refusesToEncode { throw RefusedToEncode() }
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(label, forKey: .label)
+    }
+}
+
+/// A model with a property table and a branch whose encoding can fail.
+@Observable
+@SettingsModel
+private final class FragileSettings {
+    var fragile = FragileBranch()
+    var title = "untitled"
+
+    init(fragile: FragileBranch = FragileBranch(), title: String = "untitled") {
+        self.fragile = fragile
+        self.title = title
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case fragile
+        case title
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        fragile = try container.decode(FragileBranch.self, forKey: .fragile)
+        title = try container.decode(String.self, forKey: .title)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(fragile, forKey: .fragile)
+        try container.encode(title, forKey: .title)
+    }
+}
+
+/// Counts Observation callbacks for one observed branch.
+private final class BranchChangeRecorder: Sendable {
+    private let recordedChangeCount = Mutex(0)
+
+    var changeCount: Int {
+        recordedChangeCount.withLock { $0 }
+    }
+
+    func recordChange() {
+        recordedChangeCount.withLock { $0 += 1 }
+    }
+}
+
 /// The payload another process would write.
 private func encodedSettings(
     depth: Int = 3,
@@ -497,6 +568,151 @@ struct SettingsStoreExternalChangeTests {
         let tableFreeStore = SettingsStore(defaultValue: TableFreeSettings(), storage: ControllableStorage(initialData: try encodedSettings()))
         await tableFreeStore.load()
         #expect(tableFreeStore.persistedBaseline.isEmpty)
+    }
+
+    // MARK: - Merging branch by branch
+
+    @Test("a branch not changed here takes the external value, and nothing is written back")
+    func cleanBranchTakesTheIncomingValue() async throws {
+        let storage = ControllableStorage(initialData: try encodedSettings(depth: 5, title: "stored"))
+        let store = SettingsStore(defaultValue: TabledSettings(), storage: storage, autoSaveDelay: shortAutoSaveDelay)
+        await store.load()
+
+        storage.replaceStoredData(try encodedSettings(depth: 8, isEnabled: true, title: "external"))
+        store.reloadAfterExternalChange()
+
+        #expect(store.value.general == TableFreeSettings.General(depth: 8, isEnabled: true))
+        #expect(store.value.title == "external")
+
+        // The merge's own writes into the model must not schedule a save, and
+        // with nothing kept local there is nothing to write.
+        await waitPastShortAutoSave()
+        #expect(storage.saveCount == 0, "merging an external change wrote it back")
+    }
+
+    @Test("a branch changed here and not yet written keeps the local value")
+    func dirtyBranchKeepsTheLocalValue() async throws {
+        let storage = ControllableStorage(initialData: try encodedSettings(depth: 5, title: "stored"))
+        let store = SettingsStore(defaultValue: TabledSettings(), storage: storage, autoSaveDelay: longAutoSaveDelay)
+        await store.load()
+        let sortedKeysEncoder = JSONEncoder()
+        sortedKeysEncoder.outputFormatting = [.sortedKeys]
+
+        store.value.title = "local"
+        storage.replaceStoredData(try encodedSettings(depth: 8, title: "external"))
+        store.reloadAfterExternalChange()
+
+        #expect(store.value.title == "local", "the unsaved local edit was overwritten")
+        #expect(store.value.general.depth == 8, "the branch not changed here missed the external value")
+        // The kept branch's baseline stays where it was, so it still counts as
+        // changed here; the adopted branch's moves to the external value.
+        #expect(store.persistedBaseline["title"] == (try sortedKeysEncoder.encode("stored")))
+        #expect(store.persistedBaseline["general"] == (try sortedKeysEncoder.encode(TableFreeSettings.General(depth: 8, isEnabled: false))))
+    }
+
+    @Test("keeping a local branch schedules a save that writes the merged value")
+    func keptLocalBranchSchedulesASave() async throws {
+        let storage = ControllableStorage(initialData: try encodedSettings(depth: 5, title: "stored"))
+        let store = SettingsStore(defaultValue: TabledSettings(), storage: storage, autoSaveDelay: shortAutoSaveDelay)
+        await store.load()
+
+        // All synchronous: the edit's deferred Observation callback has not
+        // run when the merge re-arms, so only the merge can schedule the save.
+        store.value.title = "local"
+        storage.replaceStoredData(try encodedSettings(depth: 8, title: "external"))
+        store.reloadAfterExternalChange()
+
+        #expect(await waitUntil { storage.saveCount == 1 }, "the merged value was never written")
+        let persisted = try storage.storedData.map { try JSONDecoder().decode(TabledSettings.self, from: $0) }
+        #expect(persisted?.title == "local")
+        #expect(persisted?.general.depth == 8)
+
+        await waitPastShortAutoSave()
+        #expect(storage.saveCount == 1, "the merge saved more than once")
+    }
+
+    @Test("merging writes into the current object instead of replacing it")
+    func mergeKeepsTheSameModelInstance() async throws {
+        let storage = ControllableStorage(initialData: try encodedSettings(title: "stored"))
+        let store = SettingsStore(defaultValue: TabledSettings(), storage: storage, autoSaveDelay: longAutoSaveDelay)
+        await store.load()
+        let modelBeforeMerge = store.value
+
+        storage.replaceStoredData(try encodedSettings(depth: 8, title: "external"))
+        store.reloadAfterExternalChange()
+
+        #expect(store.value === modelBeforeMerge, "the merge replaced the model object")
+        #expect(modelBeforeMerge.title == "external")
+        #expect(modelBeforeMerge.general.depth == 8)
+
+        // The merged object is still observed: an edit after the merge saves.
+        let savingStorage = ControllableStorage(initialData: try encodedSettings(title: "stored"))
+        let savingStore = SettingsStore(defaultValue: TabledSettings(), storage: savingStorage, autoSaveDelay: shortAutoSaveDelay)
+        await savingStore.load()
+        savingStorage.replaceStoredData(try encodedSettings(title: "external"))
+        savingStore.reloadAfterExternalChange()
+        savingStore.value.general.isEnabled = true
+        #expect(await waitUntil { savingStorage.saveCount == 1 }, "an edit after the merge was never saved")
+    }
+
+    @Test("merging notifies observers of the branches that changed and no others")
+    func mergeNotifiesOnlyChangedBranches() async throws {
+        let storage = ControllableStorage(initialData: try encodedSettings(depth: 3, title: "stored"))
+        let store = SettingsStore(defaultValue: TabledSettings(), storage: storage, autoSaveDelay: longAutoSaveDelay)
+        await store.load()
+        let generalRecorder = BranchChangeRecorder()
+        let titleRecorder = BranchChangeRecorder()
+        withObservationTracking {
+            _ = store.value.general
+        } onChange: {
+            generalRecorder.recordChange()
+        }
+        withObservationTracking {
+            _ = store.value.title
+        } onChange: {
+            titleRecorder.recordChange()
+        }
+
+        // Only the title differs from what is in memory.
+        storage.replaceStoredData(try encodedSettings(depth: 3, title: "external"))
+        store.reloadAfterExternalChange()
+
+        #expect(store.value.title == "external")
+        #expect(titleRecorder.changeCount == 1, "the changed branch's observers were not told")
+        #expect(generalRecorder.changeCount == 0, "an unchanged branch's observers were told")
+    }
+
+    @Test("a branch that fails to encode counts as changed here and keeps the local value")
+    func branchThatFailsToEncodeCountsAsDirty() async throws {
+        let storedData = try JSONEncoder().encode(FragileSettings(fragile: FragileBranch(label: "stored"), title: "stored"))
+        let storage = ControllableStorage(initialData: storedData)
+        let store = SettingsStore(defaultValue: FragileSettings(), storage: storage, autoSaveDelay: longAutoSaveDelay)
+        await store.load()
+
+        // Same label as stored, but the branch no longer encodes: the store
+        // cannot tell it from the baseline, so it must assume it changed.
+        store.value.fragile.refusesToEncode = true
+        storage.replaceStoredData(try JSONEncoder().encode(FragileSettings(fragile: FragileBranch(label: "external"), title: "external")))
+        store.reloadAfterExternalChange()
+
+        #expect(store.value.fragile.label == "stored", "a branch that could not be compared was overwritten")
+        #expect(store.value.fragile.refusesToEncode)
+        #expect(store.value.title == "external")
+    }
+
+    @Test("a branch changed the same way on both sides is not written again")
+    func branchChangedTheSameWayIsNotSavedAgain() async throws {
+        let storage = ControllableStorage(initialData: try encodedSettings(title: "stored"))
+        let store = SettingsStore(defaultValue: TabledSettings(), storage: storage, autoSaveDelay: shortAutoSaveDelay)
+        await store.load()
+
+        store.value.title = "agreed"
+        storage.replaceStoredData(try encodedSettings(title: "agreed"))
+        store.reloadAfterExternalChange()
+
+        #expect(store.value.title == "agreed")
+        await waitPastShortAutoSave()
+        #expect(storage.saveCount == 0, "a branch already equal to storage was written again")
     }
 }
 
