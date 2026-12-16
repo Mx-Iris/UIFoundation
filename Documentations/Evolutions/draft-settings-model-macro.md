@@ -265,11 +265,12 @@ extension SettingsModel {
    - 证据：`queued-build swift build --traits Settings --scratch-path …/SwiftPM/UIFoundation-SettingsModelMacro` → 退出码 0，日志含 `UIFoundationSettingsMacros` 与 `Build complete!`。
      `git diff Package.resolved` 只有 `originHash` 一行，新值 `21ecf214…` 等于 `shasum -a 256 Package.swift`；`appkitplus-release` 0.24.0、`swift-syntax` 603.0.2 的 pin 不变。
 
-2. **属性表与协议要求** —— 第 5、6、11 行
+2. **属性表与协议要求**（已完成） —— 第 5、6、11 行
    - 依赖：步骤 1
    - 行为：`handBuiltTableReadsEachProperty`；`encodedValueIsStableAcrossKeyOrder`；`copyValueMovesOneBranchBetweenInstances`；`decodeValueWritesBackIntoTheModel`；`modelWithoutTableReportsAnEmptyTable`
    - 验收：`swift test --traits Settings --filter PersistedPropertyTests` 退出码 0，输出以 `Test run with … tests` 汇总行结尾（只有单元测试）
-   - 证据：
+   - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find type 'PersistedProperty' in scope`）。
+     `remote-build --host macbook -- queued-build swift test --traits Settings --filter PersistedPropertyTests …` → 退出码 0，`✔ Test run with 5 tests in 1 suite passed`。
 
 3. **宏实现与展开测试** —— 第 7–10 行
    - 依赖：步骤 2
