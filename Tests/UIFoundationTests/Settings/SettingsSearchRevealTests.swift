@@ -15,6 +15,7 @@ import Testing
 @Suite("Settings search reveal")
 struct SettingsSearchRevealTests {
     private static let pageID: SettingsPage.ID = "editor"
+    private static let otherPageID: SettingsPage.ID = "general"
     private static let windowSize = CGSize(width: 530, height: 400)
 
     // MARK: - Tests
@@ -155,6 +156,35 @@ struct SettingsSearchRevealTests {
         #expect(highlightRecorder.highlightedObservations(of: "row-5-6") >= 2, "highlighted \(highlightRecorder.highlightedObservations(of: "row-5-6")) times")
     }
 
+    @Test("a highlight stays on its page when another page marks the same item identifier")
+    func highlightDoesNotFollowItsItemIdentifierToAnotherPage() async throws {
+        let highlightRecorder = HighlightRecorder()
+        let otherPageHighlightRecorder = HighlightRecorder()
+        let fixture = try await RevealFixture.make(
+            highlightRecorder: highlightRecorder,
+            clock: TestClock(mode: .suspendsUntilCancelled),
+            otherPages: [Self.otherPageID: AnyView(RevealTestOtherPage(highlightRecorder: otherPageHighlightRecorder))]
+        )
+        defer { fixture.close() }
+
+        fixture.harness.request = SettingsSearchRevealRequest(pageID: Self.pageID, itemID: "probe-b", sequence: 1)
+        await fixture.yield(until: { highlightRecorder.highlightedObservations(of: "probe-b") > 0 })
+        try #require(highlightRecorder.highlightedObservations(of: "probe-b") > 0, "probe-b never saw itself highlighted on its own page")
+
+        // Within the highlight — the clock never returns — open another page that marks the same
+        // identifier, clearing the request as the session does once it is revealed.
+        fixture.harness.request = nil
+        fixture.harness.pageID = Self.otherPageID
+        await fixture.yield(until: { !otherPageHighlightRecorder.observedItemIDs.isEmpty })
+        await fixture.yield(times: 20)
+
+        #expect(!otherPageHighlightRecorder.observedItemIDs.isEmpty, "the other page never appeared")
+        #expect(
+            otherPageHighlightRecorder.highlightedObservations(of: "probe-b") == 0,
+            "the other page's probe-b saw itself highlighted: \(otherPageHighlightRecorder.observedItemIDs)"
+        )
+    }
+
     // MARK: - Shared checks
 
     private static func expectRevealMakesTargetVisible(
@@ -197,6 +227,9 @@ struct SettingsSearchRevealTests {
 @MainActor
 @Observable
 private final class RevealHarness {
+    /// The page on screen. Changing it keeps the container where it is, as the sidebar's detail
+    /// pane does when the navigator moves.
+    var pageID: SettingsPage.ID = "editor"
     var request: SettingsSearchRevealRequest?
     var revealedRequests: [SettingsSearchRevealRequest] = []
 }
@@ -211,11 +244,13 @@ private struct RevealFixture {
     static func make(
         frameRecorder: TargetFrameRecorder? = nil,
         highlightRecorder: HighlightRecorder? = nil,
-        clock: TestClock = TestClock(mode: .suspendsUntilCancelled)
+        clock: TestClock = TestClock(mode: .suspendsUntilCancelled),
+        otherPages: [SettingsPage.ID: AnyView] = [:]
     ) async throws -> RevealFixture {
         let harness = RevealHarness()
-        let page = AnyView(RevealTestPage(frameRecorder: frameRecorder, highlightRecorder: highlightRecorder))
-        let hostView = RevealHostView(harness: harness, page: page, clock: clock)
+        var pages = otherPages
+        pages[harness.pageID] = AnyView(RevealTestPage(frameRecorder: frameRecorder, highlightRecorder: highlightRecorder))
+        let hostView = RevealHostView(harness: harness, pages: pages, clock: clock)
         let hostingView = NSHostingView(rootView: hostView)
         let window = NSWindow(
             contentRect: NSRect(x: -4000, y: -4000, width: 530, height: 400),
@@ -293,13 +328,13 @@ private struct RevealFixture {
 
 private struct RevealHostView: View {
     let harness: RevealHarness
-    let page: AnyView
+    let pages: [SettingsPage.ID: AnyView]
     let clock: TestClock
 
     var body: some View {
         SettingsSearchRevealContainer(
-            pageID: "editor",
-            content: page,
+            pageID: harness.pageID,
+            content: pages[harness.pageID] ?? AnyView(EmptyView()),
             request: harness.request,
             onReveal: { harness.revealedRequests.append($0) }
         )
@@ -339,6 +374,20 @@ private struct RevealTestPage: View {
                     }
                 }
             }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// Another page, marking an item identifier the first page marks too — identifiers are unique only
+/// within a page.
+private struct RevealTestOtherPage: View {
+    let highlightRecorder: HighlightRecorder
+
+    var body: some View {
+        Form {
+            HighlightProbe(itemID: "probe-b", recorder: highlightRecorder)
+                .settingsSearchTarget("probe-b")
         }
         .formStyle(.grouped)
     }
