@@ -720,7 +720,7 @@ release note 写一句：设置界面新增搜索——`SettingsPage` 上声明 
      MacBook 上 `--filter "SettingsSearchIndexTests|SettingsSearchDeclarationTests"` → 退出码 0；`UIFoundationSettingsUI` 交叉编译到 iOS 17 模拟器退出码 0。
 3. **滚动与高亮**（已完成） —— 第 6、7、8 行
    - 依赖：1
-   - 行为：`revealScrollsTheFormToTheTarget`（屏幕外窗口里 48 行的分组 `Form`，照小实验的形状，揭示后目标在可见范围内）、`revealReachesATargetInsideAChildView`、`revealOfAnUnmarkedItemLeavesTheFormWhereItIs`、`revealIgnoresARequestForAnotherPage`、`onlyTheRequestedTargetIsHighlighted`（页面里放一个读环境值的探针视图）、`highlightEndsAfterItsDuration`（立即时钟）、`anotherRequestForTheSameItemRevealsAgain`、`highlightDoesNotFollowItsItemIdentifierToAnotherPage`
+   - 行为：`revealScrollsTheFormToTheTarget`（屏幕外窗口里 48 行的分组 `Form`，照小实验的形状，揭示后目标在可见范围内）、`revealReachesATargetInsideAChildView`、`revealOfAnUnmarkedItemLeavesTheFormWhereItIs`、`revealIgnoresARequestForAnotherPage`、`onlyTheRequestedTargetIsHighlighted`（页面里放一个读环境值的探针视图）、`highlightEndsAfterItsDuration`（立即时钟）、`anotherRequestForTheSameItemRevealsAgain`、`highlightDoesNotFollowItsItemIdentifierToAnotherPage`、`revealReachesATargetInsideAnIfLetBranch`、`revealReachesATargetInsideAnIfElseBranch`、`revealReachesATargetInsideASwitchCase`、`revealDoesNotReachATargetMarkedOutsideAConditional`（对照：标记挂在条件视图上滚不到）
    - 验收：`--filter SettingsSearchRevealTests` 通过；失败信息带揭示前后的 `documentVisibleRect`
    - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'SettingsSearchRevealContainer' in scope`）；第一次 MacBook 运行失败时信息带揭示前后的 `documentVisibleRect`，修正测试的布局与修饰符写法后通过。
      MacBook 上 `--filter "SettingsSearchRevealTests|SettingsSearchIndexTests|SettingsSearchDeclarationTests"` → 退出码 0；`UIFoundationSettingsUI` 交叉编译到 iOS 17 模拟器退出码 0。
@@ -820,3 +820,4 @@ C2. **检查点：全量**（已完成） —— 依赖：1 到 8
 | 2026-12-16 | 高亮只在揭示请求所属的页面上生效 | 单项标识只要求页内唯一，换页后同名标识的控件不该被描边 |
 | 2026-12-16 | 回车每次都打开第一条结果，经 `SettingsSearchSession.openFirstResult(in:with:)` | 只写选中项时，第一条已选中就不会再触发打开 |
 | 2026-12-16 | 匹配时查询与文字各按当前 locale 和不带 locale 折叠两次，任一能匹配就算 | 土耳其语 locale 下 `I` 折成无点的 `ı`，没本地化的英文标题会搜不到（实测） |
+| 2026-12-16 | 契约写明标记挂在 `if let`、`if / else`、`switch` 分支内的控件上可以找到 | 实测通过；标记挂在条件视图外的对照仍滚不到，两者都留作测试 |
