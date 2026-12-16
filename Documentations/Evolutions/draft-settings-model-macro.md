@@ -284,15 +284,17 @@ extension SettingsModel {
    - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'SettingsModelMacro' in scope`）；`#if` 警告的测试先在 MacBook 上失败（`Expected 2 diagnostics but received 0`）。
      `remote-build --host macbook -- queued-build swift test --traits Settings --filter SettingsModelMacroTests …` → 退出码 0，`✔ Test run with 11 tests in 1 suite passed`。
 
-4. **贴宏的模型接上 store 的行为** —— 第 12 行
+4. **贴宏的模型接上 store 的行为**（已完成） —— 第 12 行
    - 依赖：步骤 3
    - 行为：`editToEveryPersistedBranchSchedulesASave`；`editToAnIgnoredPropertyDoesNotSave`；`branchWithDidSetStillSaves`；`macroBeforeAndAfterObservableBehaveTheSame`；`tableMatchesTheObservedProperties`
    - 验收：`swift test --traits Settings --filter SettingsModelMacroBehaviorTests` 退出码 0（只有单元测试）
-   - 证据：
+   - 证据：反例（去掉一个模型的 `@SettingsModel`，手写列表漏掉 `volume`）在 MacBook 上退出码 1，`✘ Test run with 5 tests in 1 suite failed … with 6 issues`。
+     还原后 `remote-build --host macbook -- queued-build swift test --traits Settings --filter SettingsModelMacroBehaviorTests …` → 退出码 0，`✔ Test run with 5 tests in 1 suite passed`。
 
-C1. **检查点：宏可以替代手写列表** —— 依赖：步骤 2、3、4
+C1. **检查点：宏可以替代手写列表**（已完成） —— 依赖：步骤 2、3、4
    - 验收：把 `SettingsStoreTests` 里的 `DemoSettings` 临时改用宏（只在本地，不提交），全部 `SettingsStoreTests` 照样通过 → 宏生成的列表与手写版效果相同
-   - 证据：
+   - 证据：`DemoSettings` 临时贴上 `@SettingsModel`、删掉手写列表，`--filter SettingsStoreTests` 在 MacBook 上退出码 0，`✔ Test run with 23 tests in 2 suites passed`。
+     临时改动以一个提交跑完即 revert，最终代码与改动前一致。
 
 5. **引用类型分支的提醒** —— 第 13 行
    - 依赖：步骤 2
@@ -339,4 +341,5 @@ C2. **检查点：全 trait 构建与整套设置测试** —— 依赖：步骤
 | 2026-12-16 | 生成代码带模块前缀 | 宿主模块里有同名类型时不会被遮蔽 |
 | 2026-12-16 | `#if` 里的存储 `var` 报警告，不跟着 `#if` 生成 | 跳过而不提示会悄悄不保存，正是本提案要消除的坑；跟着 `#if` 生成要把数组字面量拆成逐条追加，复杂度不值 |
 | 2026-12-16 | 非 `final` 时只生成观察列表 | 属性表交给默认实现、不补遵循，宏自己的错误就是唯一一条 |
+| 2026-12-16 | C1 用「临时提交 + revert」在 MacBook 上跑 | 验收要求改动不留在代码里，而 `remote-build` 只接受已提交的改动 |
 | 2026-12-16 | 实现者可以自己提交代码再跑测试 | 项目约定 `swift test` 放到 MacBook 上跑，`remote-build` 只接受已提交的改动；提案文件仍由主会话改 |
