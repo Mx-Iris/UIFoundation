@@ -38,9 +38,12 @@ import UIFoundationSettingsUI
 ///
 /// It is an `@Observable` reference model, so readers track individual
 /// top-level properties while ``SettingsStore`` independently observes every
-/// persisted property for saving.
+/// persisted property for saving. `@SettingsModel` writes the list of those
+/// properties — `accessPersistedValues()` — from the stored `var`s below, so
+/// adding a branch cannot leave it out; the coding stays hand-written.
 @available(macOS 14.0, *)
 @Observable
+@SettingsModel
 final class WorkbenchSettings: PersistentSettings {
     var general = General()
     var appearance = Appearance()
@@ -234,20 +237,9 @@ final class WorkbenchSettings: PersistentSettings {
         ]
     }
 
-    // MARK: Persistence observation and coding
+    // MARK: Coding
 
     init() {}
-
-    @MainActor
-    func accessPersistedValues() {
-        _ = general
-        _ = appearance
-        _ = editor
-        _ = indexing
-        _ = updates
-        _ = advanced
-        _ = workspaces
-    }
 
     private enum CodingKeys: String, CodingKey {
         case general

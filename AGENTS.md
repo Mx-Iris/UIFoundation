@@ -53,8 +53,9 @@ AppKitPlus (binary)              linked into UIFoundationAppKit and UIFoundation
 
 | Dependency | Used for |
 |---|---|
-| `FrameworkToolbox` (Mx-Iris) | the `.box` namespace; `NotificationCenter.Backport` (module `FoundationToolbox`); `Mutex` and, in `UIFoundationWindowedRows`, the `@Loggable` / `@Signpostable` macros (module `OSToolbox`) |
+| `FrameworkToolbox` (Mx-Iris) | the `.box` namespace; `NotificationCenter.Backport` (module `FoundationToolbox`); `Mutex` and, in `UIFoundationWindowedRows` and `UIFoundationSettings`, the `@Loggable` / `@Signpostable` macros (module `OSToolbox`) |
 | `AssociatedObject` (p-x9) | the `@AssociatedObject` macro |
+| `swift-syntax` (swiftlang) | the `UIFoundationSettingsMacros` plugin behind `@SettingsModel`; its range is kept equal to FrameworkToolbox's so the graph resolves one version |
 | `AppKitPlus` (AppKitSupportProgram, **binary**) | UIKit APIs ported to AppKit, behind the `AppKitPlus` trait (default off) |
 
 `Package.swift` declares dependencies through a custom `.package(local:remote:)` helper. Consumed as
@@ -198,8 +199,9 @@ Opt-in traits (wiring in the trait block below):
   [WelcomePanel.md](Documentations/WelcomePanel.md). Rounded corners rest on explicit
   `clipsToBounds = true` and the list insets on `.sourceList`; remove either and they vanish.
 - **Settings window** (`Settings`) — `UIFoundationSettings/`, `UIFoundationSettingsUI/` —
-  [SettingsWindow.md](Documentations/SettingsWindow.md). `accessPersistedValues()` must read every
-  encoded property; a change to one it skips never schedules an auto-save.
+  [SettingsWindow.md](Documentations/SettingsWindow.md). A property `accessPersistedValues()` skips
+  never schedules an auto-save: `@SettingsModel` writes the method, but not for a stored `var` inside
+  `#if` (it warns), and a hand-written one must list every encoded property.
 - **SpotlightPanel** (`SpotlightPanel`, enables `AppleInternal` + `Navigation`) —
   `UIFoundationAppleInternal/SpotlightPanel/` — [SpotlightPanel.md](Documentations/SpotlightPanel.md).
   The window stays borderless: `.titled` draws a second platter 40 pt outside the real one.

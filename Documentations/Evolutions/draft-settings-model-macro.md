@@ -104,6 +104,7 @@ XCOrganizer 在这个方法上写了 15 行注释，专门警告另一个同样�
 | `Documentations/SettingsWindow.md` | 修改 | §1 与 §2 的示例换成宏写法；§8 的第一条约定改为「用宏就不必手写；不用宏时照旧」，并补上 `@PersistenceIgnored` 与编码的关系、引用类型分支的提醒 | 使用指南与行为同批改 | 6 |
 | `AgentPlugins/uifoundation/skills/uifoundation-settings-layer/SKILL.md` | 修改 | 第 26、81、275 行附近讲 `accessPersistedValues()` 的地方改成推荐宏 | skill 描述的公开 API 变了 | 6 |
 | `AgentPlugins/uifoundation/.claude-plugin/plugin.json`、`.codex-plugin/plugin.json` | 修改 | `version` 1.6.0 → 1.7.0 | 插件只在版本号变化时更新 | 6 |
+| `AGENTS.md`（`CLAUDE.md` 是它的符号链接） | 修改 | Settings window 一行改写成新的约定；依赖表补 swift-syntax，并写明 `UIFoundationSettings` 也用 `@Loggable` | 项目索引里的约定与依赖要和实现一致 | 6 |
 
 ## 架构图
 
@@ -303,11 +304,12 @@ C1. **检查点：宏可以替代手写列表**（已完成） —— 依赖：�
    - 证据：先写测试时本机 `--build-tests` 退出码 1（`has no member 'reportedReferenceTypeBranchNames'`）。
      `remote-build --host macbook -- queued-build swift test --traits Settings --filter SettingsStoreTests …` → 退出码 0，`✔ Test run with 25 tests in 2 suites passed`。
 
-6. **示例 App、使用指南、插件 skill** —— 第 14–17 行
+6. **示例 App、使用指南、插件 skill**（已完成） —— 第 14–18 行
    - 依赖：步骤 4、5
    - 行为：`exampleSettingsModelUsesTheMacro`
    - 验收：从名为 `UIFoundation` 的目录构建示例 App（`swift-xcode-build build --project UIFoundationExample-macOS/UIFoundationExample-macOS.xcodeproj --scheme UIFoundationExample-macOS -- CODE_SIGNING_ALLOWED=NO`）退出码 0；`rg -n "accessPersistedValues" Documentations/SettingsWindow.md AgentPlugins/` 只剩「不用宏时」的说明；两个 `plugin.json` 都是 1.7.0
-   - 证据：
+   - 证据：示例 App 先删手写方法、不加宏时构建退出码 65（`Type 'WorkbenchSettings' does not conform to protocol 'SettingsModel'`）；贴上 `@SettingsModel` 后从名为 `UIFoundation` 的临时副本构建 → 退出码 0，`** BUILD SUCCEEDED **`。
+     `rg -n "accessPersistedValues" Documentations/SettingsWindow.md AgentPlugins/` 只剩机制说明、宏的生成结果与「不用宏时」的写法；两个 `plugin.json` 都是 1.7.0。
 
 C2. **检查点：全 trait 构建与整套设置测试** —— 依赖：步骤 1–6
    - 验收：CLAUDE.md 里的全 trait `swift build` 退出码 0；`swift test --traits Settings --filter Settings` 退出码 0，并有汇总行（测试按项目约定放到 MacBook 上跑）
@@ -343,5 +345,6 @@ C2. **检查点：全 trait 构建与整套设置测试** —— 依赖：步骤
 | 2026-12-16 | `#if` 里的存储 `var` 报警告，不跟着 `#if` 生成 | 跳过而不提示会悄悄不保存，正是本提案要消除的坑；跟着 `#if` 生成要把数组字面量拆成逐条追加，复杂度不值 |
 | 2026-12-16 | 非 `final` 时只生成观察列表 | 属性表交给默认实现、不补遵循，宏自己的错误就是唯一一条 |
 | 2026-12-16 | `@Loggable` 贴在 internal 协议上，store 遵循它 | FrameworkToolbox 0.19.0 的 `@Loggable` 给生成成员标 `@available(macOS 11…)`，贴在标了 macOS 14 的类上会报「more available than enclosing scope」；协议上的默认实现没有这个限制 |
+| 2026-12-16 | 同步改 `AGENTS.md` 的 Settings 一行与依赖表 | 那一行写的正是本提案改掉的约定；改动地图初稿漏了它 |
 | 2026-12-16 | C1 用「临时提交 + revert」在 MacBook 上跑 | 验收要求改动不留在代码里，而 `remote-build` 只接受已提交的改动 |
 | 2026-12-16 | 实现者可以自己提交代码再跑测试 | 项目约定 `swift test` 放到 MacBook 上跑，`remote-build` 只接受已提交的改动；提案文件仍由主会话改 |
