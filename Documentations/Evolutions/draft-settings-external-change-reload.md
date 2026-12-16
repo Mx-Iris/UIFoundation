@@ -50,17 +50,18 @@
    - 文件描述符上挂一个事件源：原地写入会报；收到删除或改名，或目录事件发现文件换了，就重新挂上；文件不存在时只靠目录监听，直到文件重建。
 
    一次原子写会触发两三个事件，所以监听器在事件停止 100 ms 之后才产出一个元素。目录不存在时先创建它（保存时本来也会创建）。流结束（store 释放）时取消两个事件源、关闭描述符。
-3. **store 什么时候开始听**：第一次 `load()` 返回之后（不论结果是什么），store 开始迭代这个流，只启动一次。还没 `load()` 的 store 不听：没读过磁盘，就没有基准可以比较。
+3. **store 什么时候开始听**：第一次 `load()` 读存储**之前**建流（只建一次），读完、记下结果之后才开始迭代；读与建监听之间的外部写入因此被缓冲下来，`load()` 返回后照常回读。还没 `load()` 的 store 不听，`load()` 返回之前也不回读：没读过磁盘，就没有基准可以比较。
 4. **基准**：store 记住最近一次读入或写出的完整字节（`lastPersistedData`），以及当时每个分支的编码（`persistedBaseline`，按属性表逐项用带 `.sortedKeys` 的 JSON 编码）。读入、写出、合并之后都更新它们。`load()` 没读到数据或读失败时，分支基准取当时的值（默认值），否则之后每个分支都会被当成本机改过；读不懂的字节也记进 `lastPersistedData`，分支基准不动。写盘时，分支基准在写之前取好，挂起期间的新改动不会被误记为已写盘。某个分支「本机改过、还没写盘」，就是指它当前的编码和基准里的不一样。
 5. **收到外部改动时**（`reloadAfterExternalChange()`）：
    1. 同步读一次存储。文件不存在：保存没有暂停时忽略，内存值保留，下次保存会重建文件；保存正因读不懂的数据而暂停时，已经没有要保护的数据，恢复保存并排一次自动保存。其他读取错误：记日志，忽略。
-   2. 读到的字节和 `lastPersistedData` 一样：是本进程自己的写入，或者内容没变，忽略。
+   2. 读到的字节和 `lastPersistedData` 一样：是本进程自己的写入，或者内容没变，忽略——保存暂停时除外：这时只要能解码就照常合并并恢复保存，自己的写入盖掉了读不懂的内容时也能恢复。
    3. 解码失败：照读失败处理，暂停保存并记日志，保护读不懂的数据，内存值不变。之后一次成功的回读或载入会恢复保存，和现在 `load()` 的规则一样。
-   4. 解码成功：按第 6 条合并，再更新基准。合并后还有本机未写盘的分支，就安排一次自动保存，把合并后的整体写回去，让磁盘也收敛到合并结果。没有的话不写盘，避免两个进程互相回写。
+   4. 解码成功：按第 6 条合并，再更新基准。合并后内存里还有磁盘上没有的本机改动，就安排一次自动保存，把合并后的整体写回去，让磁盘也收敛到合并结果；判定看整个模型而不只看属性表（见第 6 条）。没有的话取消挂起的自动保存、不写盘，避免两个进程互相回写。
 6. **合并规则**（用户定为逐分支合并）：
-   - **模型有属性表**（用了 `@SettingsModel`，或手写了表）：逐个分支比较。本机改过、还没写盘的分支保留本机值——除非本机值恰好和外部值相同，那就当作已写盘，基准改为外部值，不再写盘；其余分支，外部值和本机值不同就用 key path 写进当前对象。没有保留本机分支时，取消还没执行的自动保存。当前对象不换，只有真正变了的分支会通知观察者，界面里持有这个对象的地方照常工作。
+   - **模型有属性表**（用了 `@SettingsModel`，或手写了表）：逐个分支比较。本机改过、还没写盘的分支保留本机值——除非本机值恰好和外部值相同，那就当作已写盘，基准改为外部值，不再写盘；其余分支，外部值和本机值不同就用 key path 写进当前对象。当前对象不换，只有真正变了的分支会通知观察者，界面里持有这个对象的地方照常工作。
    - **模型没有属性表**：分不出分支，只能整体采纳外部值，替换 `value`，和 `load()` 一样，并取消已经排好的自动保存。本机还没写盘的改动（最多一个自动保存间隔，默认 1 秒）会丢。使用指南写明这一点，并建议用宏。
    - 合并时写进去的值不能触发保存：写完立刻重新挂观察、换代，让写入引起的回调失效。需要保存时由第 5.4 步明确安排。
+   - **要不要写盘看整个模型**：合并后，本机值自上次读写以来确实改过（整个模型的编码和记下的 `persistedValueEncoding` 不同），并且和外部值不同，才排保存；否则取消挂起的保存。只看属性表会漏掉表外属性（手写表没列全，或标了 `@PersistenceIgnored` 仍参与编码）的改动；只看「和外部值不同」又会让两个进程为一个表外属性的不同值来回互写。任一边编码失败按「要写」处理。
 7. **写入挂起期间的合并要写回。** 异步 `save()` 等待存储写入时可能离开主线程，这期间的回读可能把外部改动并进内存；写入完成后仍按等待前的快照记录基准（与磁盘一致），但只要期间有合并改动过内存，就再排一次自动保存，把合并结果写回去。同步 `save()` 中间没有挂起点，不受影响。
 8. **保存前先读一次。** 存储能报告外部改动时（流还没结束），`save()` 的两个重载在写之前先同步读一次存储。读到的内容和 `lastPersistedData` 不一样，就先按第 5、6 条合并，再编码写出；读到读不懂的内容，照读失败处理：暂停保存，`save()` 抛 `SaveError.storedDataNotLoaded`，什么都不写；文件不存在或别的读取错误，照常写。这样即使外部写入发生在本进程处理事件之前，也不会被覆盖。读和写之间仍有几毫秒的空档，本提案接受这个空档（见非目标）。不报告外部改动的存储不做这一步，行为和成本都不变。
 
@@ -206,15 +207,21 @@ store 的新增部分（`SettingsStore.swift`，均为 internal / private）：
 
 ```swift
 @ObservationIgnored private var lastPersistedData: Data?
-@ObservationIgnored private var persistedBaseline: [String: Data] = [:]
+@ObservationIgnored private(set) var persistedBaseline: [String: Data] = [:]   // per-branch encodings
+@ObservationIgnored private(set) var persistedValueEncoding: Data?             // whole-model encoding, .sortedKeys
 @ObservationIgnored private var externalChangeTask: Task<Void, Never>?
-@ObservationIgnored private var storageReportsExternalChanges = false
+@ObservationIgnored private var hasMadeExternalChangeStream = false
+@ObservationIgnored private(set) var storageReportsExternalChanges = false
+@ObservationIgnored private var memoryChangingMergeCount = 0                    // compared across an async write
 
-private func startListeningForExternalChangesIfNeeded()   // called at the end of both load() overloads
-func reloadAfterExternalChange()                           // @MainActor; internal for tests
-private func merge(_ incoming: Value)
-private func recordPersisted(_ data: Data)                 // sets lastPersistedData and persistedBaseline
-private func readStorageBeforeSaving()                     // save() prologue when storageReportsExternalChanges
+private func makeExternalChangeStreamOnFirstLoad() -> AsyncStream<Void>?   // before the first read
+private func startListening(to stream: AsyncStream<Void>?)               // after the first load records its outcome
+func reloadAfterExternalChange()                                         // @MainActor; internal for tests
+private func readBackAndMerge() -> ReadBackOutcome                       // shared by reload and read-before-save
+private enum ReadBackOutcome { case unchanged, undecodable, storageEmptiedWhileSuspended, merged(leavesUnwrittenChange: Bool) }
+private func merge(_ incoming: Value) -> MergeResult                     // MergeResult { baseline: Encodings; leavesUnwrittenChange: Bool }
+private struct Encodings { var branches: [String: Data]; var value: Data? }
+private func recordPersisted(_ data: Data?, encodings: Encodings)        // lastPersistedData, persistedBaseline, persistedValueEncoding
 ```
 
 - `storageReportsExternalChanges`：流在开始迭代后结束（默认实现），就设回 `false`，于是 `save()` 不会再做写前读取。
@@ -255,21 +262,21 @@ private func readStorageBeforeSaving()                     // save() prologue wh
 
 3. **store 回读：基准、自写过滤、整体采纳**（已完成） —— 第 4、6 行
    - 依赖：步骤 1
-   - 行为：`listeningStartsAfterTheFirstLoad`；`ownWriteIsIgnored`；`unchangedContentIsIgnored`；`missingFileIsIgnored`；`undecodableChangeSuspendsSaving`；`laterGoodChangeResumesSaving`；`modelWithoutTableAdoptsTheWholeValue`；`adoptingDoesNotWriteBack`；`releasingTheStoreEndsTheStream`；`baselineRecordsEachBranch`
+   - 行为：`listeningStartsAfterTheFirstLoad`；`ownWriteIsIgnored`；`unchangedContentIsIgnored`；`missingFileIsIgnored`；`undecodableChangeSuspendsSaving`；`laterGoodChangeResumesSaving`；`modelWithoutTableAdoptsTheWholeValue`；`adoptingDoesNotWriteBack`；`releasingTheStoreEndsTheStream`；`baselineRecordsEachBranch`；`deletedFileWhileSuspendedResumesSaving`；`writeDuringTheFirstLoadIsReadBack`；`ownWriteOverUndecodableBytesResumesSaving`（后三条来自自审）
    - 验收：`swift test --traits Settings --filter SettingsStoreExternalChangeTests` 退出码 0（只有单元测试）
    - 证据：先写测试时本机 `--build-tests` 退出码 1（`has no member 'reloadAfterExternalChange'`、`'persistedBaseline'`）。
      MacBook 上 `--filter "SettingsStoreExternalChangeTests|SettingsStoreTests|FileSystemChangeMonitorTests"` 连跑 3 次退出码 0（`46 tests in 4 suites`）；连同其余用到 store 的套件复跑一次 `62 tests in 7 suites passed`。
 
 4. **逐分支合并**（已完成） —— 第 4、6 行
    - 依赖：步骤 3；宏提案的步骤 2（属性表）
-   - 行为：`cleanBranchTakesTheIncomingValue`；`dirtyBranchKeepsTheLocalValue`；`keptLocalBranchSchedulesASave`；`mergeKeepsTheSameModelInstance`；`mergeNotifiesOnlyChangedBranches`；`branchThatFailsToEncodeCountsAsDirty`；`branchChangedTheSameWayIsNotSavedAgain`
+   - 行为：`cleanBranchTakesTheIncomingValue`；`dirtyBranchKeepsTheLocalValue`；`keptLocalBranchSchedulesASave`；`mergeKeepsTheSameModelInstance`；`mergeNotifiesOnlyChangedBranches`；`branchThatFailsToEncodeCountsAsDirty`；`branchChangedTheSameWayIsNotSavedAgain`；`editOutsideTheTableSurvivesAMerge`；`unchangedValueOutsideTheTableIsNotWrittenBack`（后两条来自自审）
    - 验收：同上过滤器，退出码 0（只有单元测试）
    - 证据：只有测试时在 MacBook 上退出码 1（`53 tests in 4 suites failed … with 11 issues`）；反例（合并后不重新挂观察）让两条「不写盘」的测试失败，随后 revert。
      实现后 `--filter "SettingsStoreExternalChangeTests|SettingsStoreTests|FileSystemChangeMonitorTests"` 连跑 5 次退出码 0，`✔ Test run with 53 tests in 4 suites passed`。
 
 5. **写前读取**（已完成） —— 第 4、6 行
    - 依赖：步骤 4
-   - 行为：`saveMergesAnExternalWriteItHasNotSeenYet`；`synchronousSaveAlsoReadsFirst`；`storageWithoutChangeReportingSkipsTheRead`；`saveOverUndecodableExternalWriteSuspendsSaving`
+   - 行为：`saveMergesAnExternalWriteItHasNotSeenYet`；`synchronousSaveAlsoReadsFirst`；`storageWithoutChangeReportingSkipsTheRead`；`saveOverUndecodableExternalWriteSuspendsSaving`；`mergeDuringAsynchronousWriteIsWrittenBack`（来自自审）
    - 验收：同上过滤器，退出码 0（只有单元测试）
    - 证据：只有测试时在 MacBook 上退出码 1（`57 tests in 4 suites failed … with 12 issues`，只有 4 个新测试失败）。
      实现后同一过滤器连跑 3 次退出码 0（`57 tests in 4 suites passed`）；连同其余用到 store 的套件 `73 tests in 7 suites passed`。
@@ -283,7 +290,7 @@ C1. **检查点：两个进程改同一份设置文件**（已完成） —— �
    - 依赖：C1
    - 行为：`guideDocumentsExternalChanges`（文档层面的事实，由下面的验收证明，没有同名测试）
    - 验收：`rg -n "External changes" Documentations/SettingsWindow.md` 有结果；两个 `plugin.json` 版本号一致且已增加
-   - 证据：`rg -n "External changes" Documentations/SettingsWindow.md` 5 处命中（目录、§6 表格两行、新小节、§8）；两个 `plugin.json` 都是 1.8.0；改了文档注释后本机 `swift build --traits Settings` 退出码 0。
+   - 证据：`rg -n "External changes" Documentations/SettingsWindow.md` 6 行命中（目录、§6 表格两行、新小节、§8 两行）；两个 `plugin.json` 都是 1.8.0；改了文档注释后本机 `swift build --traits Settings` 退出码 0。
 
 C2. **检查点：全 trait 构建与整套设置测试**（已完成） —— 依赖：步骤 1–6
    - 验收：全 trait `swift build` 退出码 0；`swift test --traits Settings --filter Settings` 退出码 0 并有汇总行（测试按项目约定放到 MacBook 上跑）
@@ -327,3 +334,6 @@ C2. **检查点：全 trait 构建与整套设置测试**（已完成） —— 
 | 2026-12-16 | `AGENTS.md` 的 Settings 一行补上「没有属性表时外部改动整体替换」 | 那一行列的是会悄悄出错的陷阱，这一条正是 |
 | 2026-12-16 | 保存暂停期间文件被删就恢复保存 | 自审第 1 轮：否则这一会话之后的改动都不落盘；文件没了，就没有要保护的数据 |
 | 2026-12-16 | 异步写入期间发生的合并在写完后再排一次保存 | 自审第 1 轮：否则合并进来的分支要等下一次无关的保存才写回，磁盘一直停在本进程的旧值 |
+| 2026-12-16 | 合并后要不要写盘看整个模型的编码 | 自审第 2 轮：只看属性表会丢掉表外属性的改动；修复时又发现只比「和外部值不同」会让两个进程为表外属性互写，所以加上「本机自上次读写以来确实改过」的条件 |
+| 2026-12-16 | 第一次读之前先建流 | 自审第 2 轮：读与建监听之间的外部写入原本会漏掉，直到本机第一次保存 |
+| 2026-12-16 | 保存暂停时读回与上次相同的可读字节也恢复保存 | 自审第 2 轮：自己的写入盖掉读不懂的内容后，原本会一直停在暂停状态 |
