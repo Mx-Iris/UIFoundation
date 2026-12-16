@@ -385,7 +385,7 @@ public final class SettingsStore<Value: SettingsModel> {
     /// schedules a save when one is needed.
     private func merge(_ incoming: Value) -> MergeResult {
         let properties = Value.persistedProperties
-        guard !properties.isEmpty, properties.isEmpty else {
+        guard !properties.isEmpty else {
             autoSaveTask?.cancel()
             autoSaveTask = nil
             replaceValue(with: incoming)
