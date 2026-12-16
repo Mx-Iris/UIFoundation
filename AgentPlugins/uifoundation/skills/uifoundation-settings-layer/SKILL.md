@@ -162,8 +162,10 @@ public final class Settings: PersistentSettings {
   logs one fault saying so.
 - **Entitlement:** `com.apple.developer.ubiquity-kvstore-identifier` (iCloud capability,
   key-value storage). Developer ID apps need a provisioning profile that carries it; a free
-  developer account cannot have it. **Without it nothing fails visibly** — no error, no log
-  from the store; values just never leave the device. When synchronization "does nothing",
+  developer account cannot have it. **Without it nothing fails visibly** — no error, and the
+  store reports nothing; values just never leave the device. The system may log a line in
+  Console: search for `'com.apple.developer.ubiquity-kvstore-identifier' entitlement needed
+  to use cloud preferences`. When synchronization "does nothing", look for that line and
   check the signed app's entitlements (`codesign -d --entitlements - <App>.app`) first.
 - The local file stays the source at launch; synchronization starts after the first
   `load()` that reads it or finds none. On first start, iCloud's existing value wins over

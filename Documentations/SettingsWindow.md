@@ -868,15 +868,20 @@ The check also covers properties inside `#if`, which the macro does not persist 
 iCloud capability, *Key-value storage*). It works for App Store and for Developer ID
 distribution — a Developer ID app needs a provisioning profile that carries the entitlement — but
 not with a free Apple Developer account. **Without the entitlement nothing the app can see fails:**
-no call throws and no callback reports it; the values simply never leave the device, and no change
-from another device ever arrives. The same holds on a device signed out of
+no call throws, no callback reports it, and the store logs nothing; the values simply never leave
+the device, and no change from another device ever arrives. The system itself may log a line in
+Console — search for `'com.apple.developer.ubiquity-kvstore-identifier' entitlement needed to use
+cloud preferences`, a string the system's own frameworks carry — and that line is the clue when
+synchronization never happens. The same holds on a device signed out of
 iCloud, where the system keeps the values locally and reconciles them once someone signs in. If
 synchronization seems to do nothing, check the signed app's entitlements first
 (`codesign -d --entitlements - <App>.app`).
 
 **Keys.** A branch's key is the prefix followed by the branch's property name. The default prefix
 is the model's type name and a period, so `appearance` of `Settings` is `Settings.appearance`, and
-two models in one app never share a key. **Renaming the model type, or a marked branch, abandons
+models with different type names never share a key. The name is the bare type name — no module, no
+enclosing type — so two models called `Settings` in different modules, or two nested types of the
+same name, do share keys; pass a `keyPrefix:` to one of them to keep them apart. **Renaming the model type, or a marked branch, abandons
 the old key**: the first reconcile finds the new key empty and uploads the local value under it, and
 the old key's value is never read again — the same as the window's autosave name
 ([§8](#8-contracts-and-limits)). Pass `keyPrefix:` to keep the keys stable across a rename of the model type. A key may
@@ -1056,7 +1061,9 @@ therefore means separate branches ([iCloud synchronization](#icloud-synchronizat
 
 **Synchronization fails silently without its entitlement.** A store configured with
 `.keyValueStore()` in an app lacking `com.apple.developer.ubiquity-kvstore-identifier` raises no
-error; nothing ever leaves the device. Keys are names too: renaming the model type moves every
+error and the store reports nothing; nothing ever leaves the device. The system may log a line in
+Console containing `'com.apple.developer.ubiquity-kvstore-identifier' entitlement needed to use cloud
+preferences` — search for it when synchronization never happens. Keys are names too: renaming the model type moves every
 branch to a new key unless `keyPrefix:` holds the old prefix, and renaming a marked branch always
 abandons its old key.
 
