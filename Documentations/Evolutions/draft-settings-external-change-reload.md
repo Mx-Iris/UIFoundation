@@ -294,12 +294,19 @@ C1. **检查点：两个进程改同一份设置文件**（已完成） —— �
 
 C2. **检查点：全 trait 构建与整套设置测试**（已完成） —— 依赖：步骤 1–6
    - 验收：全 trait `swift build` 退出码 0；`swift test --traits Settings --filter Settings` 退出码 0 并有汇总行（测试按项目约定放到 MacBook 上跑）
-   - 证据：本机全 trait `swift build` 退出码 0。MacBook 上 `--filter Settings` 退出码 0：`127 tests in 17 suites passed`，宏测试 `13 tests in 1 suite passed`；
-     名字不含 Settings 的 `--filter FileSystemChangeMonitorTests` 另跑一次，退出码 0（`9 tests in 1 suite passed`）。
+   - 证据：自审两轮的修复之后重跑：本机全 trait `swift build` 退出码 0；MacBook 上 `--filter "Settings|FileSystemChangeMonitorTests"` 退出码 0，
+     `✔ Test run with 142 tests in 18 suites passed`，宏测试 `✔ Test run with 13 tests in 1 suite passed`。
 
 ## 实测结果
 
-实现后填写。
+最终验证（自审第 2 轮的修复之后，2026-12-16）：本机全 trait `swift build` 退出码 0；MacBook（macOS 27.2，Xcode 27.2）上 `swift test --traits Settings --filter "Settings|FileSystemChangeMonitorTests"` 退出码 0。
+
+| 测试 target | 套件 | 测试数 | 结果 |
+|---|---|---|---|
+| `UIFoundationTests` | 18 个，含新增的 `SettingsStoreExternalChangeTests`、`SettingsStoreTwoProcessTests`、`FileSystemChangeMonitorTests` | 142 | 全部通过 |
+| `UIFoundationSettingsMacrosTests` | `SettingsModelMacroTests` | 13 | 全部通过 |
+
+监听器与两进程测试用真实文件和 `/bin/sh` 子进程，连跑多次未见不稳定。没做的验证：没有在 iOS 上实测挂起恢复后的事件送达；没有在真实的 App Group 容器里实测。
 
 ## 后续项
 
