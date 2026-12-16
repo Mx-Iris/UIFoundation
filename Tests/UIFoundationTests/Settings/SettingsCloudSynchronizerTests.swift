@@ -283,6 +283,7 @@ struct SettingsCloudSynchronizerTests {
         // The defaults in memory never reached the local file, so they do not
         // reach iCloud either; the first write uploads what it changed.
         #expect(keyValueStore.writtenKeys.isEmpty, "defaults that never reached the local file were uploaded")
+        keyValueStore.removeRecordedEvents()
         let editedAppearance = SynchronizedSettings.Appearance(theme: "edited after resuming", fontSize: 16)
         store.value.appearance = editedAppearance
         try await store.save()
@@ -300,6 +301,7 @@ struct SettingsCloudSynchronizerTests {
         #expect(keyValueStore.streamCreationCount == 1, "synchronization did not start")
         #expect(keyValueStore.writtenKeys.isEmpty, "the defaults were uploaded before iCloud's first download could arrive")
 
+        keyValueStore.removeRecordedEvents()
         let editedAppearance = SynchronizedSettings.Appearance(theme: "edited on the new device", fontSize: 16)
         store.value.appearance = editedAppearance
         try await store.save()
