@@ -335,11 +335,19 @@ enum SettingsSearchFieldInspector {
     }
 
     /// Yields rather than sleeps, laying the window out each turn as its display cycle would.
-    static func yield(in window: NSWindow, until condition: () -> Bool) async {
+    static func yield(in window: NSWindow, until condition: () -> Bool, line: Int = #line) async {
+        let debugClock = ContinuousClock()
+        let debugStart = debugClock.now
+        var debugLayout = Duration.zero
+        var debugTurns = 0
         for _ in 0 ..< 400 where !condition() {
             await Task.yield()
+            let layoutStart = debugClock.now
             window.contentView?.layoutSubtreeIfNeeded()
+            debugLayout += layoutStart.duration(to: debugClock.now)
+            debugTurns += 1
         }
+        print("[DEBUG-sb] inspector line \(line) turns=\(debugTurns) met=\(condition()) total=\(debugStart.duration(to: debugClock.now)) layout=\(debugLayout)")
     }
 }
 
@@ -444,18 +452,35 @@ private struct SidebarFixture {
     // Yield rather than sleep: real-time waits in window tests make the system end the runner
     // more often. Each turn also lays the window out, as its display cycle would: a scroll issued
     // without animation lands only on the next layout (measured on macOS 27.2).
-    func yield(until condition: () -> Bool) async {
+    func yield(until condition: () -> Bool, line: Int = #line) async {
+        let debugClock = ContinuousClock()
+        let debugStart = debugClock.now
+        var debugLayout = Duration.zero
+        var debugTurns = 0
+        var debugMaxLayout = Duration.zero
         for _ in 0 ..< 400 where !condition() {
             await Task.yield()
+            let layoutStart = debugClock.now
             hostingView.layoutSubtreeIfNeeded()
+            let layoutTime = layoutStart.duration(to: debugClock.now)
+            debugLayout += layoutTime
+            debugMaxLayout = max(debugMaxLayout, layoutTime)
+            debugTurns += 1
         }
+        print("[DEBUG-sb] until line \(line) turns=\(debugTurns) met=\(condition()) total=\(debugStart.duration(to: debugClock.now)) layout=\(debugLayout) maxLayout=\(debugMaxLayout)")
     }
 
-    func yield(times count: Int) async {
+    func yield(times count: Int, line: Int = #line) async {
+        let debugClock = ContinuousClock()
+        let debugStart = debugClock.now
+        var debugLayout = Duration.zero
         for _ in 0 ..< count {
             await Task.yield()
+            let layoutStart = debugClock.now
             hostingView.layoutSubtreeIfNeeded()
+            debugLayout += layoutStart.duration(to: debugClock.now)
         }
+        print("[DEBUG-sb] times line \(line) turns=\(count) total=\(debugStart.duration(to: debugClock.now)) layout=\(debugLayout)")
     }
 
     // MARK: Reading the window
