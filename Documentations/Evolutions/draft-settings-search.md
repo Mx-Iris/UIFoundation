@@ -702,11 +702,12 @@ release note 写一句：设置界面新增搜索——`SettingsPage` 上声明 
    - 验收：`--filter SettingsSearchDeclarationTests` 通过；`UIFoundationSettingsUI` 按 0043 的做法交叉编译到 iOS 模拟器、Mac Catalyst、visionOS 模拟器，退出码都是 0
    - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'SettingsSearchItem' in scope`）；`UIFoundationSettingsUI` 交叉编译到 `arm64-apple-ios17.0-simulator`、`arm64-apple-ios17.0-macabi`、`arm64-apple-xros1.0-simulator` 均退出码 0。
      MacBook 上 `--filter SettingsSearchDeclarationTests` → 退出码 0，`✔ Test run with 6 tests in 1 suite passed`。
-2. **匹配与排序** —— 第 4、5 行
+2. **匹配与排序**（已完成） —— 第 4、5 行
    - 依赖：1
-   - 行为：`emptyOrWhitespaceQueryHasNoResults`、`pageTitlesMatchWithoutDeclarations`、`matchingIgnoresCaseDiacriticsAndWidth`、`wordPrefixMatchesInsideTitles`、`substringMatchesInsideWords`、`everyQueryWordMustMatch`、`keywordsFindWhatTitlesDoNot`、`itemsDoNotMatchOnTheirPageTitle`、`betterTiersRankFirst`、`tiesKeepDeclarationOrderWithPagesBeforeTheirItems`、`chineseTitlesMatchByPrefixAndSubstring`、`hasDeclaredSearchEntriesOnlyWithKeywordsOrItems`
+   - 行为：`emptyOrWhitespaceQueryHasNoResults`、`pageTitlesMatchWithoutDeclarations`、`matchingIgnoresCaseDiacriticsAndWidth`、`wordPrefixMatchesInsideTitles`、`substringMatchesInsideWords`、`everyQueryWordMustMatch`、`keywordsFindWhatTitlesDoNot`、`itemsDoNotMatchOnTheirPageTitle`、`betterTiersRankFirst`、`tiesKeepDeclarationOrderWithPagesBeforeTheirItems`、`chineseTitlesMatchByPrefixAndSubstring`、`hasDeclaredSearchEntriesOnlyWithKeywordsOrItems`、`duplicateItemIdentifiersOnAPageKeepTheFirst`
    - 验收：`--filter SettingsSearchIndexTests` 通过
-   - 证据：（实现时填）
+   - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find 'SettingsSearchIndex' in scope`）；去重的测试先在 MacBook 上失败（`13 tests in 1 suite failed … with 5 issues`）。
+     MacBook 上 `--filter "SettingsSearchIndexTests|SettingsSearchDeclarationTests"` → 退出码 0；`UIFoundationSettingsUI` 交叉编译到 iOS 17 模拟器退出码 0。
 3. **滚动与高亮** —— 第 6、7、8 行
    - 依赖：1
    - 行为：`revealScrollsTheFormToTheTarget`（屏幕外窗口里 48 行的分组 `Form`，照小实验的形状，揭示后目标在可见范围内）、`revealReachesATargetInsideAChildView`、`revealOfAnUnmarkedItemLeavesTheFormWhereItIs`、`revealIgnoresARequestForAnotherPage`、`onlyTheRequestedTargetIsHighlighted`（页面里放一个读环境值的探针视图）、`highlightEndsAfterItsDuration`（立即时钟）、`anotherRequestForTheSameItemRevealsAgain`
@@ -786,3 +787,4 @@ C2. **检查点：全量** —— 依赖：1 到 8
 | 2026-12-16 | Accepted | 用户批准，与另外三份设置提案一起认可；实现顺序为宏 → 外部回读 → iCloud，搜索可并行 |
 | 2026-12-16 | 从本地 `main` 切，含另外三份设置提案的本地合并 | 本提案与它们没有代码依赖，但同改 `SettingsWindow.md`、插件 skill 与版本号；从远端 `main` 切会在这些文件上冲突 |
 | 2026-12-16 | In Progress；实现方式：每步交给 subagent，照提案跑验收 | 用户为这一组设置提案选的实现方式 |
+| 2026-12-16 | 同一页重复的单项标识：保留第一个，丢掉后面的，记一次 fault 日志 | 重复标识会让结果列表出现相同的 ID；断言会让测试和宿主崩溃，所以只去重加日志 |
