@@ -65,6 +65,13 @@ public struct SettingsConfiguration {
     /// Hiding the controls leaves the navigator working; only the buttons disappear.
     public var showsNavigationControls: Bool
 
+    /// Whether the page list has a search field. Sidebar style only; the toolbar style never
+    /// shows one.
+    ///
+    /// `.automatic`, the default, shows it once any page declares search keywords or items
+    /// (``SettingsPage/searchKeywords(_:)``, ``SettingsPage/searchItems(_:)``). `.visible` shows
+    /// it for page titles alone; `.hidden` never shows it. Read once, when the window, scene or
+    /// root view is created.
     public var searchFieldVisibility: Visibility
 
     public init(
@@ -87,8 +94,18 @@ public struct SettingsConfiguration {
         self.searchFieldVisibility = searchFieldVisibility
     }
 
+    /// Sidebar style, and ``searchFieldVisibility`` is `.visible`, or `.automatic` with a page
+    /// that declares search keywords or items.
     func showsSearchField(hasDeclaredSearchEntries: Bool) -> Bool {
-        false
+        guard style == .sidebar else { return false }
+        switch searchFieldVisibility {
+        case .automatic:
+            return hasDeclaredSearchEntries
+        case .visible:
+            return true
+        case .hidden:
+            return false
+        }
     }
 
     /// The width a page gets in either style: the sidebar style's detail column.
