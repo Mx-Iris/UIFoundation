@@ -196,6 +196,151 @@ struct SettingsSearchSidebarTests {
         #expect(fixture.recorder.fontSizeHighlightCount == 1, "highlighted \(fixture.recorder.fontSizeHighlightCount) times")
         #expect(fixture.session.revealRequest == nil)
     }
+
+    // MARK: - Every host
+
+    // The fixture above hosts the root view in an `NSHostingController` of its own. These two
+    // build the window the way a host does, with the default configuration, so the field has to
+    // come from the declarations alone. `SettingsSceneTests.sidebarSceneShowsTheSearchField`
+    // covers the third entry point, in a process of its own.
+
+    @Test("the settings window controller shows the search field in its sidebar")
+    func windowControllerShowsTheSearchField() async throws {
+        let controller = SettingsWindowController {
+            SettingsSearchFieldInspector.searchablePages()
+        }
+        let window = try #require(controller.window, "the controller loaded no window")
+        window.orderBack(nil)
+        defer { controller.close() }
+
+        await SettingsSearchFieldInspector.yield(in: window, until: {
+            !SettingsSearchFieldInspector.searchFields(in: window).isEmpty
+        })
+
+        let failures = SettingsSearchFieldInspector.sidebarSearchFieldFailures(in: window)
+        #expect(failures.isEmpty, "\(failures)")
+    }
+
+    @Test("a root view embedded in a host's own view, with no SwiftUI toolbar, shows the search field")
+    func embeddedRootViewShowsTheSearchField() async throws {
+        let hostingView = NSHostingView(rootView: SettingsRootView {
+            SettingsSearchFieldInspector.searchablePages()
+        })
+        // Nothing of the root view reaches the window's toolbar: the field has to stand on its own.
+        hostingView.sceneBridgingOptions = []
+        hostingView.translatesAutoresizingMaskIntoConstraints = false
+
+        let hostContentView = NSView(frame: NSRect(x: 0, y: 0, width: 715, height: 400))
+        hostContentView.addSubview(hostingView)
+        NSLayoutConstraint.activate([
+            hostingView.leadingAnchor.constraint(equalTo: hostContentView.leadingAnchor),
+            hostingView.trailingAnchor.constraint(equalTo: hostContentView.trailingAnchor),
+            hostingView.topAnchor.constraint(equalTo: hostContentView.topAnchor),
+            hostingView.bottomAnchor.constraint(equalTo: hostContentView.bottomAnchor),
+        ])
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 715, height: 400),
+            styleMask: [.titled, .closable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = hostContentView
+        window.orderBack(nil)
+        defer {
+            window.orderOut(nil)
+            window.close()
+        }
+
+        await SettingsSearchFieldInspector.yield(in: window, until: {
+            !SettingsSearchFieldInspector.searchFields(in: window).isEmpty
+        })
+
+        #expect(window.toolbar == nil, "the host's window has a toolbar after all: \(String(describing: window.toolbar?.items.map(\.itemIdentifier.rawValue)))")
+        let failures = SettingsSearchFieldInspector.sidebarSearchFieldFailures(in: window)
+        #expect(failures.isEmpty, "\(failures)")
+    }
+}
+
+// MARK: - Inspecting a host's window
+
+/// Finds the settings sidebar's search field in a window built by any entry point. Internal, not
+/// private: `SettingsSceneTests` checks the scene's window with it.
+@MainActor
+enum SettingsSearchFieldInspector {
+    /// Two pages, one declaring an item, so the default `.automatic` visibility shows the field.
+    static func searchablePages() -> [SettingsPage] {
+        [
+            SettingsPage("General", id: "general", symbol: "gearshape") {
+                Text("general")
+            }
+            .searchItems {
+                SettingsSearchItem("Launch at Login", id: "general.launchAtLogin")
+            },
+            SettingsPage("Updates", id: "updates", symbol: "arrow.down.circle") {
+                Text("updates")
+            },
+        ]
+    }
+
+    /// Visible search fields anywhere in the window, the titlebar and toolbar included.
+    static func searchFields(in window: NSWindow) -> [NSSearchField] {
+        guard let frameView = window.contentView?.superview else { return [] }
+        var found: [NSSearchField] = []
+        func walk(_ view: NSView) {
+            if let searchField = view as? NSSearchField, !searchField.isHiddenOrHasHiddenAncestor {
+                found.append(searchField)
+            }
+            view.subviews.forEach(walk)
+        }
+        walk(frameView)
+        return found
+    }
+
+    /// The settings split view's sidebar column. The windows checked here hold one split view.
+    static func sidebarColumnView(in window: NSWindow) -> NSView? {
+        guard let contentView = window.contentView else { return nil }
+        var found: NSSplitViewController?
+        func walk(_ view: NSView) {
+            if found != nil { return }
+            if let splitView = view as? NSSplitView, let controller = splitView.delegate as? NSSplitViewController {
+                found = controller
+                return
+            }
+            view.subviews.forEach(walk)
+        }
+        walk(contentView)
+        return found?.splitViewItems.first?.viewController.view
+    }
+
+    /// What is wrong with the window's search field: there should be exactly one, horizontally
+    /// inside the sidebar column. Empty when nothing is.
+    static func sidebarSearchFieldFailures(in window: NSWindow) -> [String] {
+        let searchFields = searchFields(in: window)
+        guard searchFields.count == 1, let searchField = searchFields.first else {
+            return ["expected one search field, found \(searchFields.count)"]
+        }
+        guard let sidebarColumnView = sidebarColumnView(in: window) else {
+            return ["the sidebar column was never found"]
+        }
+        let sidebarFrameInWindow = sidebarColumnView.convert(sidebarColumnView.bounds, to: nil)
+        let searchFieldFrameInWindow = searchField.convert(searchField.bounds, to: nil)
+        guard searchFieldFrameInWindow.minX >= sidebarFrameInWindow.minX,
+              searchFieldFrameInWindow.maxX <= sidebarFrameInWindow.maxX
+        else {
+            return ["the search field at \(searchFieldFrameInWindow) is outside the sidebar at \(sidebarFrameInWindow)"]
+        }
+        return []
+    }
+
+    /// Yields rather than sleeps, laying the window out each turn as its display cycle would.
+    static func yield(in window: NSWindow, until condition: () -> Bool) async {
+        for _ in 0 ..< 400 where !condition() {
+            await Task.yield()
+            window.contentView?.layoutSubtreeIfNeeded()
+        }
+    }
 }
 
 // MARK: - Fixture
@@ -358,16 +503,7 @@ private struct SidebarFixture {
 
     /// Search fields anywhere in the window, the titlebar and toolbar included.
     func searchFields() -> [NSSearchField] {
-        guard let frameView = window.contentView?.superview else { return [] }
-        var found: [NSSearchField] = []
-        func walk(_ view: NSView) {
-            if let searchField = view as? NSSearchField, !searchField.isHiddenOrHasHiddenAncestor {
-                found.append(searchField)
-            }
-            view.subviews.forEach(walk)
-        }
-        walk(frameView)
-        return found
+        SettingsSearchFieldInspector.searchFields(in: window)
     }
 
     /// The toolbar's items, by kind. SwiftUI names the items it makes for a `ToolbarItem` with a
