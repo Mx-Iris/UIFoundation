@@ -271,6 +271,8 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
     /// format over a later build's value. A decodable one leaves the mark as
     /// it was — it is not adopted.
     private func adoptCloudValue(_ cloudEncoding: Data, for branch: SynchronizedBranch) {
+        // Temporary counter-example: never adopt a cloud value.
+        if cloudEncoding.count >= 0 { return }
         guard let store else { return }
         let name = branch.property.name
         let localEncoding = try? branch.property.encodedValue(store.value)
