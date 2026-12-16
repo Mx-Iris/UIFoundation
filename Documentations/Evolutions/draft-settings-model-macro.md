@@ -99,7 +99,7 @@ XCOrganizer 在这个方法上写了 15 行注释，专门警告另一个同样�
 | `Tests/UIFoundationSettingsMacrosTests/SettingsModelMacroTests.swift` | 新增 | 展开快照：各种属性写法、两种顺序、诊断与 fix-it | 宏的契约 | 3 |
 | `Tests/UIFoundationTests/Settings/PersistedPropertyTests.swift` | 新增 | 手写表的四种操作 | 表的契约 | 2 |
 | `Tests/UIFoundationTests/Settings/SettingsModelMacroBehaviorTests.swift` | 新增 | 贴宏的模型接上 store：每个分支的修改都会保存，被排除的不保存，带 `didSet` 的照常 | 端到端行为 | 4 |
-| `Sources/UIFoundationSettings/SettingsStore.swift` · `SettingsStore` | 修改 | 第一次挂观察时检查属性表，对引用类型分支报一次日志；类型标 `@Loggable` | 提议方案第 6 条 | 5 |
+| `Sources/UIFoundationSettings/SettingsStore.swift` · `SettingsStore` | 修改 | 第一次挂观察时检查属性表，对引用类型分支报一次日志；日志器来自 internal 协议 `SettingsStoreLogging`（标 `@Loggable`），store 遵循它 | 提议方案第 6 条 | 5 |
 | `UIFoundationExample-macOS/…/Demos/SettingsDemoViewController.swift` | 修改 | 示例模型改用 `@SettingsModel`，删掉手写的 `accessPersistedValues()`；手写 Codable 保留 | 演示新写法 | 6 |
 | `Documentations/SettingsWindow.md` | 修改 | §1 与 §2 的示例换成宏写法；§8 的第一条约定改为「用宏就不必手写；不用宏时照旧」，并补上 `@PersistenceIgnored` 与编码的关系、引用类型分支的提醒 | 使用指南与行为同批改 | 6 |
 | `AgentPlugins/uifoundation/skills/uifoundation-settings-layer/SKILL.md` | 修改 | 第 26、81、275 行附近讲 `accessPersistedValues()` 的地方改成推荐宏 | skill 描述的公开 API 变了 | 6 |
@@ -296,11 +296,12 @@ C1. **检查点：宏可以替代手写列表**（已完成） —— 依赖：�
    - 证据：`DemoSettings` 临时贴上 `@SettingsModel`、删掉手写列表，`--filter SettingsStoreTests` 在 MacBook 上退出码 0，`✔ Test run with 23 tests in 2 suites passed`。
      临时改动以一个提交跑完即 revert，最终代码与改动前一致。
 
-5. **引用类型分支的提醒** —— 第 13 行
+5. **引用类型分支的提醒**（已完成） —— 第 13 行
    - 依赖：步骤 2
    - 行为：`referenceTypeBranchIsReportedOnce`；`valueTypeBranchesAreNotReported`（用 internal 的检查函数断言被报告的属性名，不断言日志文本）
    - 验收：`swift test --traits Settings --filter SettingsStoreTests` 退出码 0（只有单元测试）
-   - 证据：
+   - 证据：先写测试时本机 `--build-tests` 退出码 1（`has no member 'reportedReferenceTypeBranchNames'`）。
+     `remote-build --host macbook -- queued-build swift test --traits Settings --filter SettingsStoreTests …` → 退出码 0，`✔ Test run with 25 tests in 2 suites passed`。
 
 6. **示例 App、使用指南、插件 skill** —— 第 14–17 行
    - 依赖：步骤 4、5
@@ -341,5 +342,6 @@ C2. **检查点：全 trait 构建与整套设置测试** —— 依赖：步骤
 | 2026-12-16 | 生成代码带模块前缀 | 宿主模块里有同名类型时不会被遮蔽 |
 | 2026-12-16 | `#if` 里的存储 `var` 报警告，不跟着 `#if` 生成 | 跳过而不提示会悄悄不保存，正是本提案要消除的坑；跟着 `#if` 生成要把数组字面量拆成逐条追加，复杂度不值 |
 | 2026-12-16 | 非 `final` 时只生成观察列表 | 属性表交给默认实现、不补遵循，宏自己的错误就是唯一一条 |
+| 2026-12-16 | `@Loggable` 贴在 internal 协议上，store 遵循它 | FrameworkToolbox 0.19.0 的 `@Loggable` 给生成成员标 `@available(macOS 11…)`，贴在标了 macOS 14 的类上会报「more available than enclosing scope」；协议上的默认实现没有这个限制 |
 | 2026-12-16 | C1 用「临时提交 + revert」在 MacBook 上跑 | 验收要求改动不留在代码里，而 `remote-build` 只接受已提交的改动 |
 | 2026-12-16 | 实现者可以自己提交代码再跑测试 | 项目约定 `swift test` 放到 MacBook 上跑，`remote-build` 只接受已提交的改动；提案文件仍由主会话改 |
