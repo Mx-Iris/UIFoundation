@@ -118,6 +118,15 @@ public final class SettingsStore<Value: SettingsModel> {
     @ObservationIgnored
     private(set) var persistedBaseline: [String: Data] = [:]
 
+    /// The whole value's sorted-keys encoding as of the last load or save,
+    /// or of the last merge that left nothing here unwritten — `nil` before
+    /// the first load and when encoding failed. A current encoding that
+    /// differs means memory holds a change made here and not yet written,
+    /// listed in the property table or not. Kept for a model without a table
+    /// too.
+    @ObservationIgnored
+    private(set) var persistedValueEncoding: Data?
+
     /// Counts merges that wrote an external value into memory. The
     /// asynchronous ``save()`` compares it across its write: a merge made
     /// while the write was in flight left memory ahead of what the write put
@@ -129,6 +138,12 @@ public final class SettingsStore<Value: SettingsModel> {
     /// load, cancelled when the store goes away.
     @ObservationIgnored
     private var externalChangeTask: Task<Void, Never>?
+
+    /// Whether the first load has asked the storage for its change stream.
+    /// Set before that load reads, so a second load running meanwhile does not
+    /// ask again.
+    @ObservationIgnored
+    private var hasMadeExternalChangeStream = false
 
     /// Whether the storage's change stream is still open. A storage that
     /// cannot report changes ends it at once, which sets this back to
@@ -171,9 +186,13 @@ public final class SettingsStore<Value: SettingsModel> {
     /// After the first call, whatever its outcome, the store listens for
     /// changes the storage reports (see
     /// ``SettingsStorage/makeExternalChangeStream()``) and reads them back.
+    /// The first call asks for the stream before it reads, so a write landing
+    /// during the read is reported too; reports are handled only after the
+    /// call returns.
     @discardableResult
     public func load() async -> LoadOutcome {
-        defer { startListeningForExternalChangesIfNeeded() }
+        let externalChanges = makeExternalChangeStreamOnFirstLoad()
+        defer { startListening(to: externalChanges) }
         let data: Data
         do {
             data = try await storage.load()
@@ -194,7 +213,8 @@ public final class SettingsStore<Value: SettingsModel> {
     /// by then, so the scene would read the default value.
     @discardableResult
     public func load() -> LoadOutcome {
-        defer { startListeningForExternalChangesIfNeeded() }
+        let externalChanges = makeExternalChangeStreamOnFirstLoad()
+        defer { startListening(to: externalChanges) }
         let data: Data
         do {
             data = try storage.load()
@@ -243,7 +263,7 @@ public final class SettingsStore<Value: SettingsModel> {
     /// or whatever was loaded before — becomes the baseline, so an external
     /// change arriving later finds no branch changed here.
     private func recordFailedRead(_ error: any Error) -> LoadOutcome {
-        recordPersisted(nil, branches: encodedBranches())
+        recordPersisted(nil, encodings: currentEncodings())
         return Self.outcome(ofFailedLoad: error)
     }
 
@@ -251,12 +271,12 @@ public final class SettingsStore<Value: SettingsModel> {
     private func adopt(_ data: Data) -> LoadOutcome {
         do {
             replaceValue(with: try JSONDecoder().decode(Value.self, from: data))
-            recordPersisted(data, branches: encodedBranches())
+            recordPersisted(data, encodings: currentEncodings())
             return .loaded
         } catch {
             // The bytes stay on record even though they could not be read; see
             // `lastPersistedData`.
-            recordPersisted(data, branches: encodedBranches())
+            recordPersisted(data, encodings: currentEncodings())
             return .failed(error)
         }
     }
@@ -273,10 +293,20 @@ public final class SettingsStore<Value: SettingsModel> {
 
     // MARK: - External changes
 
-    /// Starts iterating the storage's external change stream, once per store.
-    private func startListeningForExternalChangesIfNeeded() {
-        guard externalChangeTask == nil else { return }
-        let externalChanges = storage.makeExternalChangeStream()
+    /// Asks the storage for its change stream on the first load, before that
+    /// load reads: a write landing between the read and the start of watching
+    /// would otherwise never be reported. The stream buffers what it reports
+    /// until ``startListening(to:)`` iterates it. `nil` on later loads.
+    private func makeExternalChangeStreamOnFirstLoad() -> AsyncStream<Void>? {
+        guard !hasMadeExternalChangeStream else { return nil }
+        hasMadeExternalChangeStream = true
+        return storage.makeExternalChangeStream()
+    }
+
+    /// Starts iterating the stream the first load asked for, once that load
+    /// has recorded its outcome. Does nothing on later loads.
+    private func startListening(to externalChanges: AsyncStream<Void>?) {
+        guard let externalChanges else { return }
         storageReportsExternalChanges = true
         externalChangeTask = Task { [weak self] in
             for await _ in externalChanges {
@@ -290,8 +320,8 @@ public final class SettingsStore<Value: SettingsModel> {
 
     /// Reads the storage back after it reported a change and merges what it
     /// finds into the current value (see ``merge(_:)``), unless it is what
-    /// this store last read or wrote. When a branch changed here was kept,
-    /// an auto-save writes the merged value back.
+    /// this store last read or wrote. When the merge leaves a change made here
+    /// unwritten, an auto-save writes the merged value back.
     ///
     /// Nothing stored, or a read that fails, leaves the value alone: the
     /// next save writes it again. Bytes that do not decode suspend saving,
@@ -300,13 +330,13 @@ public final class SettingsStore<Value: SettingsModel> {
     /// which an auto-save writes the value in memory.
     func reloadAfterExternalChange() {
         switch readBackAndMerge() {
-        case .merged(keptLocalBranch: true), .storageEmptiedWhileSuspended:
-            // Storage now lacks the branches kept here — or everything, once
-            // the unreadable data is gone; writing the value brings it level.
+        case .merged(leavesUnwrittenChange: true), .storageEmptiedWhileSuspended:
+            // Storage now lacks a change made here — or everything, once the
+            // unreadable data is gone; writing the value brings it level.
             scheduleAutoSave()
-        case .merged(keptLocalBranch: false), .unchanged, .undecodable:
-            // With no branch kept, storage already holds the merged value,
-            // and writing would only echo it back to whoever changed it.
+        case .merged(leavesUnwrittenChange: false), .unchanged, .undecodable:
+            // Storage already holds everything changed here, and writing
+            // would only echo it back to whoever changed it.
             break
         }
     }
@@ -323,7 +353,7 @@ public final class SettingsStore<Value: SettingsModel> {
         /// Bytes this build cannot decode. Saving is now suspended.
         case undecodable
         /// A changed payload, merged into the current value.
-        case merged(keptLocalBranch: Bool)
+        case merged(leavesUnwrittenChange: Bool)
     }
 
     /// Reads storage synchronously and merges what changed there since this
@@ -336,6 +366,11 @@ public final class SettingsStore<Value: SettingsModel> {
     /// recorded and suspend saving, as a failed ``load()`` does. A payload
     /// that decodes is merged (see ``merge(_:)``), becomes the baseline, and
     /// resumes saving.
+    ///
+    /// The bytes last read or written are skipped only while saving is not
+    /// suspended. While it is, they may be this store's own asynchronous
+    /// write, landed over the undecodable bytes that suspended it, and then
+    /// storage is readable again.
     private func readBackAndMerge() -> ReadBackOutcome {
         let data: Data
         do {
@@ -355,21 +390,25 @@ public final class SettingsStore<Value: SettingsModel> {
             #log(.error, "Could not read back settings for \(String(describing: Value.self), privacy: .public): \(String(describing: error), privacy: .public)")
             return .unchanged
         }
-        guard data != lastPersistedData else { return .unchanged }
+        let isLastPersistedData = data == lastPersistedData
+        guard !isLastPersistedData || isSavingSuspended else { return .unchanged }
 
         let incoming: Value
         do {
             incoming = try JSONDecoder().decode(Value.self, from: data)
         } catch {
-            #log(.error, "Settings for \(String(describing: Value.self), privacy: .public) were changed externally into something this build cannot decode; saving is suspended so they are not overwritten: \(String(describing: error), privacy: .public)")
+            // Bytes already on record were reported when first read.
+            if !isLastPersistedData {
+                #log(.error, "Settings for \(String(describing: Value.self), privacy: .public) were changed externally into something this build cannot decode; saving is suspended so they are not overwritten: \(String(describing: error), privacy: .public)")
+            }
             lastPersistedData = data
             _ = recordOutcome(.failed(error))
             return .undecodable
         }
         let mergeResult = merge(incoming)
-        recordPersisted(data, branches: mergeResult.baseline)
+        recordPersisted(data, encodings: mergeResult.baseline)
         _ = recordOutcome(.loaded)
-        return .merged(keptLocalBranch: mergeResult.keptLocalBranch)
+        return .merged(leavesUnwrittenChange: mergeResult.leavesUnwrittenChange)
     }
 
     /// Reads storage before a save, when it can report external changes, so
@@ -395,11 +434,14 @@ public final class SettingsStore<Value: SettingsModel> {
 
     /// What ``merge(_:)`` left behind.
     private struct MergeResult {
-        /// The branch encodings storage holds after the change: the external
-        /// value's for adopted branches, the old baseline's for kept ones.
-        var baseline: [String: Data]
-        /// Whether a branch changed here was kept over the external value.
-        var keptLocalBranch: Bool
+        /// The encodings to record as storage's: per branch, the external
+        /// value's for adopted branches and the old baseline's for kept ones;
+        /// for the whole value, the merged value's — or the old baseline's
+        /// when a change made here is left unwritten, so it still counts as
+        /// one at the next merge.
+        var baseline: Encodings
+        /// Whether memory now holds a change made here that storage lacks.
+        var leavesUnwrittenChange: Bool
     }
 
     /// Brings an externally changed value into the current one.
@@ -414,50 +456,89 @@ public final class SettingsStore<Value: SettingsModel> {
     ///
     /// Without a table the branches cannot be told apart, so the external
     /// value is taken whole: the local value is replaced, and an unsaved
-    /// local edit goes with it. The pending save of such an edit is dropped
-    /// too — it would only write the external value straight back.
+    /// local edit goes with it.
+    ///
+    /// Whether anything is left to write is decided on the whole value, not
+    /// on the kept branches alone, because a hand-written table may leave out
+    /// a property that is observed and encoded: a change was made here since
+    /// the last load or save (the whole encoding differs from
+    /// ``persistedValueEncoding``) and the merged value still differs from
+    /// the external one. A value that merely differs — one the table leaves
+    /// out, never changed here — is not written: two processes would
+    /// otherwise write their own values back at each other for ever. With
+    /// nothing left to write, a pending save is dropped; it would only echo
+    /// the external value back.
     ///
     /// Either way the writes schedule nothing: observation is re-armed right
     /// after them, which makes the callbacks they caused stale. The caller
     /// schedules a save when one is needed.
     private func merge(_ incoming: Value) -> MergeResult {
+        let encodingBeforeMerge = Self.comparisonEncoding(of: value)
+        let isChangedHere = encodingBeforeMerge == nil || encodingBeforeMerge != persistedValueEncoding
+
         let properties = Value.persistedProperties
-        guard !properties.isEmpty else {
-            autoSaveTask?.cancel()
-            autoSaveTask = nil
+        var branchBaseline: [String: Data] = [:]
+        var keptLocalBranch = false
+        if properties.isEmpty {
             replaceValue(with: incoming)
             memoryChangingMergeCount += 1
-            return MergeResult(baseline: [:], keptLocalBranch: false)
+        } else {
+            branchBaseline = persistedBaseline
+            var changedMemory = false
+            for property in properties {
+                let localEncoding = try? property.encodedValue(value)
+                let incomingEncoding = try? property.encodedValue(incoming)
+                let isBranchChangedHere = localEncoding == nil || localEncoding != persistedBaseline[property.name]
+                if isBranchChangedHere, localEncoding == nil || localEncoding != incomingEncoding {
+                    keptLocalBranch = true
+                    continue
+                }
+                if localEncoding != incomingEncoding {
+                    property.copyValue(incoming, value)
+                    changedMemory = true
+                }
+                branchBaseline[property.name] = incomingEncoding
+            }
+            if changedMemory {
+                memoryChangingMergeCount += 1
+            }
         }
 
-        var baseline = persistedBaseline
-        var keptLocalBranch = false
-        var changedMemory = false
-        for property in properties {
-            let localEncoding = try? property.encodedValue(value)
-            let incomingEncoding = try? property.encodedValue(incoming)
-            let isChangedHere = localEncoding == nil || localEncoding != persistedBaseline[property.name]
-            if isChangedHere, localEncoding == nil || localEncoding != incomingEncoding {
-                keptLocalBranch = true
-                continue
-            }
-            if localEncoding != incomingEncoding {
-                property.copyValue(incoming, value)
-                changedMemory = true
-            }
-            baseline[property.name] = incomingEncoding
-        }
-        if changedMemory {
-            memoryChangingMergeCount += 1
-        }
-        // Without a branch kept here, a save still pending would write storage's
-        // own content back to it.
-        if !keptLocalBranch {
+        // Encoding that fails on either side counts as different: better one
+        // write too many than an edit left only in memory.
+        let mergedEncoding = Self.comparisonEncoding(of: value)
+        let incomingEncoding = Self.comparisonEncoding(of: incoming)
+        let differsFromStorage = mergedEncoding == nil || incomingEncoding == nil || mergedEncoding != incomingEncoding
+        let leavesUnwrittenChange = keptLocalBranch || (isChangedHere && differsFromStorage)
+        if !leavesUnwrittenChange {
             autoSaveTask?.cancel()
             autoSaveTask = nil
         }
-        armPersistenceObservation()
-        return MergeResult(baseline: baseline, keptLocalBranch: keptLocalBranch)
+        if !properties.isEmpty {
+            // `replaceValue(with:)` has re-armed already.
+            armPersistenceObservation()
+        }
+        return MergeResult(
+            baseline: Encodings(
+                branches: branchBaseline,
+                value: leavesUnwrittenChange ? persistedValueEncoding : mergedEncoding
+            ),
+            leavesUnwrittenChange: leavesUnwrittenChange
+        )
+    }
+
+    /// The encodings that tell a change made here from what storage holds.
+    private struct Encodings {
+        /// Each branch's sorted-keys encoding, keyed by name; empty for a
+        /// model without a table.
+        var branches: [String: Data]
+        /// The whole value's sorted-keys encoding; `nil` when it failed.
+        var value: Data?
+    }
+
+    /// The current value's encodings, taken now.
+    private func currentEncodings() -> Encodings {
+        Encodings(branches: encodedBranches(), value: Self.comparisonEncoding(of: value))
     }
 
     /// Each branch's sorted-keys encoding, keyed by name. A branch that fails
@@ -470,11 +551,19 @@ public final class SettingsStore<Value: SettingsModel> {
         return encodings
     }
 
-    /// Records what storage now holds: its bytes, and the branches' encodings
-    /// taken when those bytes were produced.
-    private func recordPersisted(_ data: Data?, branches: [String: Data]) {
+    /// The model's sorted-keys encoding through its own `Codable`, for
+    /// comparing two values only; never written to storage. `nil` when
+    /// encoding throws.
+    private static func comparisonEncoding(of model: Value) -> Data? {
+        try? settingsValueComparisonEncoder.encode(model)
+    }
+
+    /// Records what storage now holds: its bytes, and the encodings taken
+    /// when those bytes were produced.
+    private func recordPersisted(_ data: Data?, encodings: Encodings) {
         lastPersistedData = data
-        persistedBaseline = branches
+        persistedBaseline = encodings.branches
+        persistedValueEncoding = encodings.value
     }
 
     /// Writes immediately instead of waiting out the auto-save delay, and
@@ -494,14 +583,14 @@ public final class SettingsStore<Value: SettingsModel> {
         let data = try JSONEncoder().encode(value)
         // Taken before the write suspends, so an edit made meanwhile still
         // counts as unsaved.
-        let branches = encodedBranches()
+        let encodings = currentEncodings()
         let mergeCountBeforeWrite = memoryChangingMergeCount
         // The storage's asynchronous write may leave the main actor, and an
         // external change can be read back and merged before it returns.
         try await storage.save(data)
         // Storage holds what this write put there, so that is what is
         // recorded, merge or no merge.
-        recordPersisted(data, branches: branches)
+        recordPersisted(data, encodings: encodings)
         // A merge made meanwhile left memory ahead of storage, and this write
         // may have replaced the external value it merged. The branches it
         // took now differ from the baseline just recorded; write them back.
@@ -530,9 +619,9 @@ public final class SettingsStore<Value: SettingsModel> {
         let data = try JSONEncoder().encode(value)
         // No suspension point from here to the record, so no reload can merge
         // anything in between; the asynchronous overload has to check.
-        let branches = encodedBranches()
+        let encodings = currentEncodings()
         try storage.save(data)
-        recordPersisted(data, branches: branches)
+        recordPersisted(data, encodings: encodings)
     }
 
     /// A property mutation may have fired Observation's callback but not yet
@@ -602,6 +691,16 @@ public final class SettingsStore<Value: SettingsModel> {
         }
     }
 }
+
+/// Shared by every store's whole-value comparison. Sorted keys make equal
+/// values encode to equal bytes, whatever order a dictionary or a
+/// hand-written `encode(to:)` produces its keys in.
+@MainActor
+private let settingsValueComparisonEncoder: JSONEncoder = {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    return encoder
+}()
 
 /// Carries the store's logger.
 ///

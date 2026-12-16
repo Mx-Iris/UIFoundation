@@ -92,8 +92,9 @@ A custom `SettingsStorage` can report outside changes through
 `makeExternalChangeStream()`, an `AsyncStream<Void>` that yields when the payload may have
 changed; the store then reads back through the synchronous `load()` and ignores bytes it
 already knows, so spurious elements are harmless. The default implementation reports
-nothing — the store then never reloads and never reads before saving, as before — which
-is right for the in-memory test double below; it needs no code for it.
+nothing — the store then never reloads, and reads before saving at most once, in a save
+right after the first `load()` before the store has seen the stream finish (harmless) —
+which is right for the in-memory test double below; it needs no code for it.
 
 The store calls its storage from more than one thread, so the data sits in a `Mutex`:
 FrameworkToolbox's, from its `OSToolbox` module. UIFoundation already depends on

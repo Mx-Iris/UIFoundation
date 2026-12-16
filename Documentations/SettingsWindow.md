@@ -232,6 +232,12 @@ final class Settings: PersistentSettings {
 }
 ```
 
+List every encoded property in a hand-written table. An [external change](#external-changes) is
+adopted only into the branches the table lists: a property it leaves out keeps the local value, so
+the other process's change to it is overwritten by the next save. An edit made here to such a
+property is still saved: a merge after a change made here schedules an auto-save whenever the
+merged value differs from the file's.
+
 **Coding stays the host's.** Use defaults while decoding missing keys so a stored file that predates
 a new setting remains valid. Plain compiler-synthesized `Codable` is not suitable for an
 `@Observable` class: `@Observable` turns the properties into computed accessors backed by underscored
@@ -727,9 +733,11 @@ itself, so an atomic replacement, a write in place, a deletion and a re-creation
 whether the writer is another process, an editor, or this store. One write produces several
 file-system events; the storage reports once, after 100 ms without another.
 
-**When the store starts listening.** At the end of its first `load()`, whatever that returned, and
-only once. A store that has never loaded neither listens nor reads before saving: without a load it
-has nothing on disk to compare with.
+**When the store starts listening.** From its first `load()`, whatever that returned, and only
+once. The load asks the storage for its change stream before reading the file, so a write landing
+between the read and the start of watching is still reported; the store handles reports only after
+the load returns, so nothing is reloaded in the middle of it. A store that has never loaded neither
+listens nor reads before saving: without a load it has nothing on disk to compare with.
 
 **What the store compares against.** It keeps the exact bytes it last read or wrote, and each
 branch's encoding as of that moment. On a report it reads the file synchronously, then:
@@ -750,9 +758,14 @@ branch's encoding as of that moment. On a report it reads the file synchronously
 - Every other branch takes the file's value, written into the current object through its key path,
   and only when the two differ. The object stays the same, so references to it stay valid, and only
   the branches that really changed notify their observers.
-- These writes do not schedule a save. If a branch changed here was kept, the store schedules one,
-  so the file converges on the merged value; if none was, it writes nothing and drops a pending
-  auto-save, which would only echo the other process's write back to it.
+- These writes do not schedule a save. Whether one is needed is decided on the whole value, both
+  sides encoded with sorted keys: if something was changed here since the last load or save and
+  the merged value still differs from the file's, the store schedules one, so the file converges on
+  the merged value. That covers a kept branch and an edit to a property the table leaves out alike.
+  Otherwise it writes nothing and drops a pending auto-save, which would only echo the other
+  process's write back to it. A value that differs from the file's but was not changed here — a
+  property the table leaves out, say — is not written back: two processes would answer each other's
+  writes for ever.
 
 Without a table the branches cannot be told apart, and the file's value is taken whole, as `load()`
 does: `value` is replaced and a pending auto-save dropped. See [§8](#8-contracts-and-limits) for
@@ -782,7 +795,10 @@ to mean "never launched" cannot any more.
 **Custom storage.** `SettingsStorage` has a requirement for this, `makeExternalChangeStream()`,
 returning an `AsyncStream<Void>` that yields whenever the payload may have been changed by someone
 else. Its default implementation returns a stream that finishes at once, which means "cannot tell":
-the store then neither reloads nor reads before saving, and behaves exactly as before. A storage
+the store then never reloads, and stops reading before saving once it has seen the stream finish —
+on its next main-actor turn after the first `load()`. A save in the same turn as a synchronous
+`load()` still reads the file once, which is harmless; after that the store behaves exactly as
+before. A storage
 that can tell — a shared container, a synced store — yields an element per change. Spurious elements
 are harmless, its own writes included: the store reads back through the synchronous `load()` and
 ignores bytes it already knows. Stop watching in the stream's `onTermination`; the store ends the
