@@ -91,6 +91,77 @@ private final class DemoSettings: SettingsModel, Equatable {
     }
 }
 
+/// A branch held by reference. Mutating it in place changes nothing
+/// Observation can see, which is what the store warns about.
+private final class ReferenceBranch: Codable {
+    var count = 0
+
+    init() {}
+}
+
+/// Holds one branch by reference among value-type ones.
+@Observable
+@SettingsModel
+private final class ReferenceBranchSettings {
+    var title = "untitled"
+    var referenceBranch = ReferenceBranch()
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case title
+        case referenceBranch
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        title = try container.decode(String.self, forKey: .title)
+        referenceBranch = try container.decode(ReferenceBranch.self, forKey: .referenceBranch)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(title, forKey: .title)
+        try container.encode(referenceBranch, forKey: .referenceBranch)
+    }
+}
+
+/// Only value-type branches. A class inside an optional or an array is not a
+/// branch of class type, so it is not reported either.
+@Observable
+@SettingsModel
+private final class ValueBranchSettings {
+    var general = DemoSettings.General()
+    var title = "untitled"
+    var optionalReferenceBranch: ReferenceBranch?
+    var referenceBranches: [ReferenceBranch] = []
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case general
+        case title
+        case optionalReferenceBranch
+        case referenceBranches
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        general = try container.decode(DemoSettings.General.self, forKey: .general)
+        title = try container.decode(String.self, forKey: .title)
+        optionalReferenceBranch = try container.decodeIfPresent(ReferenceBranch.self, forKey: .optionalReferenceBranch)
+        referenceBranches = try container.decode([ReferenceBranch].self, forKey: .referenceBranches)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(general, forKey: .general)
+        try container.encode(title, forKey: .title)
+        try container.encodeIfPresent(optionalReferenceBranch, forKey: .optionalReferenceBranch)
+        try container.encode(referenceBranches, forKey: .referenceBranches)
+    }
+}
+
 private final class ObservationChangeRecorder: Sendable {
     private let recordedChangeCount = Mutex(0)
 
@@ -440,6 +511,32 @@ struct SettingsStoreTests {
         #expect(await waitUntil { storage.saveCount == 1 }, "the post-load write was never persisted")
         let persisted = try storage.decodedValue(as: DemoSettings.self)
         #expect(persisted?.general.depth == 42)
+    }
+    @Test("a branch of class type is reported once, not again when a load re-arms observation")
+    func referenceTypeBranchIsReportedOnce() async throws {
+        guard #available(macOS 14.0, iOS 17.0, macCatalyst 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *) else { return }
+        let storage = RecordingStorage(initialData: try JSONEncoder().encode(ReferenceBranchSettings()))
+        let store = SettingsStore(defaultValue: ReferenceBranchSettings(), storage: storage, autoSaveDelay: autoSaveDelay)
+
+        #expect(store.reportedReferenceTypeBranchNames == ["referenceBranch"])
+
+        let outcome = await store.load()
+
+        if case .loaded = outcome {} else {
+            Issue.record("expected .loaded, got \(outcome)")
+        }
+        #expect(store.reportedReferenceTypeBranchNames == ["referenceBranch"], "re-arming after the load reported again")
+    }
+
+    @Test("value-type branches, and classes inside optionals or arrays, are not reported")
+    func valueTypeBranchesAreNotReported() {
+        guard #available(macOS 14.0, iOS 17.0, macCatalyst 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *) else { return }
+        let valueBranchStore = SettingsStore(defaultValue: ValueBranchSettings(), storage: RecordingStorage())
+        #expect(valueBranchStore.reportedReferenceTypeBranchNames.isEmpty)
+
+        // A model without a property table has nothing to check.
+        let tableFreeStore = SettingsStore(defaultValue: DemoSettings(), storage: RecordingStorage())
+        #expect(tableFreeStore.reportedReferenceTypeBranchNames.isEmpty)
     }
 }
 
