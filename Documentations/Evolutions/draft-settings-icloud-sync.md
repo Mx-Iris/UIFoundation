@@ -45,14 +45,14 @@
 2. **打开同步**：`SettingsStore` 的构造器新增参数 `cloudSynchronization`，默认 `.disabled`。打开时写 `.keyValueStore()`，可以传入具体的 `NSUbiquitousKeyValueStore` 和键前缀，默认分别是 `.default` 和「模型类型名 + `.`」（例如 `Settings.appearance`）。前缀带上类型名，一个 App 有几个设置模型时键不会撞；代价是改了模型类型名，旧的云端键就作废了，和窗口位置的自动保存名一样，使用指南写明。
 3. **键的校验**：store 构造时逐个检查同步分支的键。超过 128 个 UTF-16 字符就 `preconditionFailure`：系统遇到这种键会直接抛异常，这是程序员的错误，越早暴露越好。打开了同步但属性表里一个同步分支都没有时，`#log(.fault)` 报一次，比如忘了贴宏，或者忘了标记。
 4. **本机文件仍是启动时的依据。** 同步在第一次 `load()` 成功或得到 `.noStoredData` 之后启动；`load()` 失败、保存被暂停期间不启动，等保存恢复后再启动，否则采纳下来的云端值也存不进本机。启动时：注册 `didChangeExternallyNotification`，调用 `synchronize()`，然后做一次全量对账（第 7 条）。
-5. **上传**：某个同步分支的本机值「落定」之后，它的编码和上次上传或下载的值不同，就 `set(_:forKey:)` 写进键值存储，系统负责之后的上传。上传的是已经写进文件的那份值（store 的分支基准），不是内存里的当前值：异步写盘期间的新编辑、合并时保留的本机未写分支，都要等写盘后才上传。第一次 `load()` 之前的保存不上传，留给启动时的对账。落定指自动保存或 `save()` 成功写盘，或者外部改动回读合并之后。同步版本的 `save()`（退出时刷写）上传之后再调用一次 `synchronize()`，尽量在进程结束前让改动落盘。编码超过 1 MB（1,048,576 字节，`SyncedDefaults` 的 `maximumDataLengthPerKey` 返回 `0x100000`）的分支不上传，每个分支每次运行记一次 fault 日志；正好等于上限照常上传。系统自己报配额超限时也记 fault 日志。
+5. **上传**：某个同步分支的本机值「落定」之后（且内存值等于已写盘的值，正在等写盘的分支先不上传），它的编码和上次上传或下载的值不同，就 `set(_:forKey:)` 写进键值存储，系统负责之后的上传。上传的是已经写进文件的那份值（store 的分支基准），不是内存里的当前值：异步写盘期间的新编辑、合并时保留的本机未写分支，都要等写盘后才上传。第一次 `load()` 之前的保存不上传，留给启动时的对账。落定指自动保存或 `save()` 成功写盘，或者外部改动回读合并之后。同步版本的 `save()`（退出时刷写）上传之后再调用一次 `synchronize()`，尽量在进程结束前让改动落盘。编码超过 1 MB（1,048,576 字节，`SyncedDefaults` 的 `maximumDataLengthPerKey` 返回 `0x100000`）的分支不上传，每个分支每次运行记一次 fault 日志；正好等于上限照常上传。系统自己报配额超限时也记 fault 日志。
 6. **下载与合并**：收到 `didChangeExternallyNotification` 后，先切到主线程处理：
    - `ServerChange` / `InitialSyncChange`：对 `ChangedKeys` 里属于同步分支的键逐个处理。解码云端数据；本机这个分支改过、还没写盘（编码和基准不同），就保留本机值，它写盘后会上传，服务器上后写的一方赢；否则写进当前对象。采纳的值要写进本机文件，所以这里**不**抑制观察，让它照常触发自动保存。采纳后把「上次上传或下载的值」设成采纳值用本版本重新编码的结果（不存云端原始字节，否则字段不同的两个版本会互相改写），避免把刚下载的值又传回去。采纳的值写盘之前，这个分支不上传文件里的旧基准（`adoptedEncodingsAwaitingWrite`），否则一次外部文件合并或进行中的保存会把旧值传上去盖掉别的设备的改动；判断「本机改过」时，当前编码既不等于基准、也不等于等待写盘的采纳值才算。云端值与本机当前编码相同只做记录，不写进对象。保存暂停期间除配额超限外的变更都先不处理，恢复保存后做一次全量对账。
    - `AccountChange`：换了账号，云端内容整个换了，对所有同步分支做全量对账：云端有这个键就按上一条处理，没有就上传本机值。
    - `QuotaViolationChange`：记 fault 日志，不做别的。
    - 原因值不认识或缺少原因键：当作一次全量对账（第 7 条）。对账可重复执行，Apple 以后加的原因多半也意味着值变了，丢掉反而可能漏掉改动。
    - 云端数据解码失败（多半是新版本 App 写的、这一版读不懂的格式）：跳过这个键，记日志，并且这次运行期间不再上传这个分支，免得把新格式的数据换回旧格式。这与本机读不懂设置文件时暂停保存是同一个原则。本机改过、还没写盘的分支也要试解码云端值（`PersistedProperty.canDecode`，只判断不赋值），读不懂同样标记。之后来了能解码的值并被采纳，或者两边编码相同，或者全量对账时云端已没有这个键，就解除标记。
-7. **全量对账**（启动、换账号时）：对每个同步分支，云端没有这个键就上传本机值；有且和本机编码不同，就按第 6 条采纳云端值；相同就什么都不做。也就是说，第一次在一台已有自定义设置的设备上打开同步时，云端已有的值优先。使用指南写明这一点。
+7. **全量对账**（启动、换账号、首次下载 `InitialSyncChange`、不认识的原因时）：云端有这个键，就按第 6 条逐键处理（相等时解除「读不懂」标记，比较对象是内存值与等待写盘的采纳值）；云端没有这个键，只有本机基准真的来自磁盘（读到了能解码的文件、写过盘或合并过）时才上传本机值，否则把默认值记成已同步、不上传，等用户真改了再传。也就是说，第一次在一台已有自定义设置的设备上打开同步时，云端已有的值优先；新设备不会把默认值传上去盖掉别的设备。使用指南写明这一点。
 8. **测试注入**：内部定义一个最小的键值存储协议（读、写、`synchronize()`、变更通知），`NSUbiquitousKeyValueStore` 遵循它，测试里用内存替身。对外的 `keyValueStore(_:keyPrefix:)` 只接受 `NSUbiquitousKeyValueStore`，不公开这个协议，公开接口保持最小。
 
 ### 非目标
@@ -300,7 +300,7 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
 
 4. **下载与合并**（已完成） —— 第 9–12 行
    - 依赖：步骤 3；外部回读提案的步骤 4（逐分支合并）
-   - 行为：`serverChangeAdoptsACleanBranchAndSavesItLocally`；`serverChangeKeepsADirtyBranch`；`adoptedValueIsNotUploadedBack`；`initialSyncReconcilesEveryBranch`；`accountChangeReconcilesAndUploadsMissingKeys`；`unrecognizedReasonReconcilesEveryBranch`；`startReconcileAdoptsADifferingCloudValue`；`secondServerChangeBeforeTheSaveIsAdopted`；`externalFileChangeWhileAnAdoptionAwaitsItsWriteUploadsNothingStale`；`serverChangeWhileSavingIsSuspendedWaitsForResumption`（`branchAdoptedFromAnExternalFileChangeIsUploaded` 已在第 3 步完成）
+   - 行为：`serverChangeAdoptsACleanBranchAndSavesItLocally`；`serverChangeKeepsADirtyBranch`；`adoptedValueIsNotUploadedBack`；`initialSyncChangeReconcilesEveryBranch`；`accountChangeReconcilesAndUploadsMissingKeys`；`unrecognizedReasonReconcilesEveryBranch`；`startReconcileAdoptsADifferingCloudValue`；`secondServerChangeBeforeTheSaveIsAdopted`；`externalFileChangeWhileAnAdoptionAwaitsItsWriteUploadsNothingStale`；`serverChangeWhileSavingIsSuspendedWaitsForResumption`；`revertedLocalEditAfterAKeptCloudChangeIsUploaded`；`editAfterAnAdoptionDoesNotUploadTheFilesOlderValueOnAReload`；`reconcileWithAnEqualCloudValueClearsTheUnreadableMark`；`reconcileSeesARevertWhileAnAdoptionAwaitsItsWrite`；`newDeviceDoesNotUploadDefaultsAtStart`；`deviceWithAStoredFileUploadsMissingKeysAtStart`（自审补充）（`branchAdoptedFromAnExternalFileChangeIsUploaded` 已在第 3 步完成）
    - 验收：同上过滤器，退出码 0（只有单元测试）
    - 证据：只有测试时 MacBook 上退出码 1（`89 tests in 5 suites failed … with 32 issues`，10 个新测试全部失败）；反例（去掉「采纳后等写盘」的守卫）让两条竞态测试失败，随后 revert。
      实现后同一过滤器连跑 3 次退出码 0，`✔ Test run with 89 tests in 5 suites passed`。
@@ -365,3 +365,6 @@ C2. **检查点：全 trait 构建、整套设置测试、真实同步**（自�
 | 2026-12-16 | 1 MB 取 1,048,576 字节 | 文档只写 1 megabyte；`SyncedDefaults` 的 `maximumDataLengthPerKey` 返回 `0x100000` |
 | 2026-12-16 | 本机改过的分支也试解码云端值，`PersistedProperty` 加只解码不赋值的 `canDecode` | 否则本机改动写盘后会用旧格式把新格式覆盖掉，正是第 5 条要防的情况 |
 | 2026-12-16 | `AGENTS.md` 的 Settings 一行补上「没有权限时同步悄悄不发生」 | 那一行列的是会悄悄出错的陷阱 |
+| 2026-12-16 | 新设备启动时不上传默认值，并把默认值记成已同步 | 自审第 1 轮：Apple 说明首次下载期间的写入要延后；原方案只是把问题推迟到第一次写盘，修复时改成只上传真正改过的分支 |
+| 2026-12-16 | `InitialSyncChange` 做全量对账 | 补做首次下载期间被丢弃的写入，并采纳云端值 |
+| 2026-12-16 | 只在内存值等于已写盘的值时上传；保留本机值时记下云端的新值 | 自审第 1 轮：前者防「采纳后又改」时传出文件里的旧值，后者防改回原值后两边永久不一致 |
