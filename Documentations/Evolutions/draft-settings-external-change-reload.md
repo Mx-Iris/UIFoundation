@@ -236,11 +236,12 @@ private func readStorageBeforeSaving()                     // save() prologue wh
 
 ## 落地步骤
 
-1. **协议新要求与默认实现** —— 改动地图第 1 行
+1. **协议新要求与默认实现**（已完成） —— 改动地图第 1 行
    - 依赖：无
    - 行为：`defaultExternalChangeStreamFinishesImmediately`；`existingStoragesStillConform`
    - 验收：`swift build --traits Settings` 退出码 0；`swift test --traits Settings --filter SettingsStoreTests` 退出码 0（只有单元测试）
-   - 证据：
+   - 证据：先写测试时本机 `--build-tests` 退出码 1（`has no member 'makeExternalChangeStream'`）；本机 `swift build --traits Settings` 退出码 0。
+     `remote-build --host macbook -- queued-build swift test --traits Settings --filter "SettingsStoreTests|SettingsStoreExternalChangeTests" …` → 退出码 0，`✔ Test run with 27 tests in 3 suites passed`。
 
 2. **文件监听器** —— 第 2、3、5、7 行
    - 依赖：步骤 1
