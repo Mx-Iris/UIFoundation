@@ -45,7 +45,7 @@
 2. **打开同步**：`SettingsStore` 的构造器新增参数 `cloudSynchronization`，默认 `.disabled`。打开时写 `.keyValueStore()`，可以传入具体的 `NSUbiquitousKeyValueStore` 和键前缀，默认分别是 `.default` 和「模型类型名 + `.`」（例如 `Settings.appearance`）。前缀带上类型名，一个 App 有几个设置模型时键不会撞；代价是改了模型类型名，旧的云端键就作废了，和窗口位置的自动保存名一样，使用指南写明。
 3. **键的校验**：store 构造时逐个检查同步分支的键。超过 128 个 UTF-16 字符就 `preconditionFailure`：系统遇到这种键会直接抛异常，这是程序员的错误，越早暴露越好。打开了同步但属性表里一个同步分支都没有时，`#log(.fault)` 报一次，比如忘了贴宏，或者忘了标记。
 4. **本机文件仍是启动时的依据。** 同步在第一次 `load()` 成功或得到 `.noStoredData` 之后启动；`load()` 失败、保存被暂停期间不启动，等保存恢复后再启动，否则采纳下来的云端值也存不进本机。启动时：注册 `didChangeExternallyNotification`，调用 `synchronize()`，然后做一次全量对账（第 7 条）。
-5. **上传**：某个同步分支的本机值「落定」之后，它的编码和上次上传或下载的值不同，就 `set(_:forKey:)` 写进键值存储，系统负责之后的上传。落定指自动保存或 `save()` 成功写盘，或者外部改动回读合并之后。同步版本的 `save()`（退出时刷写）上传之后再调用一次 `synchronize()`，尽量在进程结束前让改动落盘。编码超过 1 MB 的分支不上传，记一条 fault 日志；系统自己报配额超限时也记 fault 日志。
+5. **上传**：某个同步分支的本机值「落定」之后，它的编码和上次上传或下载的值不同，就 `set(_:forKey:)` 写进键值存储，系统负责之后的上传。上传的是已经写进文件的那份值（store 的分支基准），不是内存里的当前值：异步写盘期间的新编辑、合并时保留的本机未写分支，都要等写盘后才上传。第一次 `load()` 之前的保存不上传，留给启动时的对账。落定指自动保存或 `save()` 成功写盘，或者外部改动回读合并之后。同步版本的 `save()`（退出时刷写）上传之后再调用一次 `synchronize()`，尽量在进程结束前让改动落盘。编码超过 1 MB 的分支不上传，记一条 fault 日志；系统自己报配额超限时也记 fault 日志。
 6. **下载与合并**：收到 `didChangeExternallyNotification` 后，先切到主线程处理：
    - `ServerChange` / `InitialSyncChange`：对 `ChangedKeys` 里属于同步分支的键逐个处理。解码云端数据；本机这个分支改过、还没写盘（编码和基准不同），就保留本机值，它写盘后会上传，服务器上后写的一方赢；否则写进当前对象。采纳的值要写进本机文件，所以这里**不**抑制观察，让它照常触发自动保存。采纳后把「上次上传或下载的值」设成云端数据，避免把刚下载的值又传回去。
    - `AccountChange`：换了账号，云端内容整个换了，对所有同步分支做全量对账：云端有这个键就按上一条处理，没有就上传本机值。
@@ -249,7 +249,8 @@ struct CloudKeyValueStoreChange: Sendable {
 final class SettingsCloudSynchronizer<Value: SettingsModel> {
     init(keyValueStore: any CloudKeyValueStore, keyPrefix: String, properties: [PersistedProperty<Value>])
     func start(store: SettingsStore<Value>)
-    func branchesDidSettle(in value: Value)          // after a write to disk or a reload merge
+    func branchesDidSettle()                         // after a write to disk or a reload merge; uploads from store.persistedBaseline
+    func synchronizeIfStarted()                      // the synchronous save() calls it after branchesDidSettle()
 }
 ```
 
@@ -289,11 +290,12 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
    - 证据：先写测试时本机 `--build-tests` 退出码 1（`cannot find type 'CloudKeyValueStoreChange' in scope`）；`UIFoundationSettings` 对 iOS 17 模拟器交叉编译退出码 0。
      MacBook 上 `--filter SettingsCloudSynchronizationTests` → 退出码 0，`✔ Test run with 9 tests in 1 suite passed`。
 
-3. **启动与上传** —— 第 9–12 行
+3. **启动与上传**（已完成） —— 第 9–12 行
    - 依赖：步骤 2；外部回读提案的步骤 3（基准）
-   - 行为：`synchronizationStartsAfterASuccessfulLoad`；`synchronizationWaitsWhileSavingIsSuspended`；`missingCloudKeyUploadsTheLocalValue`；`savedChangeUploadsOnlyChangedBranches`；`unmarkedBranchIsNeverUploaded`；`terminationFlushSynchronizesAfterUploading`；`tooLongKeyStopsAtConstruction`；`enabledWithoutSynchronizedBranchesLogsOnce`
+   - 行为：`synchronizationStartsAfterASuccessfulLoad`；`synchronizationWaitsWhileSavingIsSuspended`；`missingCloudKeyUploadsTheLocalValue`；`savedChangeUploadsOnlyChangedBranches`；`unmarkedBranchIsNeverUploaded`；`terminationFlushSynchronizesAfterUploading`；`tooLongKeyStopsAtConstruction`；`enabledWithoutSynchronizedBranchesLogsOnce`；`synchronousLoadStartsSynchronization`；`differingCloudValueIsNotOverwrittenAtStart`；`keyLengthLimitCountsUTF16CodeUnits`；`keyAtTheLimitConstructs`；`saveBeforeLoadUploadsNothing`；`branchAdoptedFromAnExternalFileChangeIsUploaded`（原列在第 4 步，这一步已实现）
    - 验收：`swift test --traits Settings --filter SettingsCloudSynchronizerTests` 退出码 0（只有单元测试，用内存替身）
-   - 证据：
+   - 证据：先写测试时本机 `--build-tests` 退出码 1（`extra argument 'cloudSynchronization' in call`）。
+     MacBook 上 `--filter "SettingsCloudSynchronizerTests|SettingsCloudSynchronizationTests|SettingsStoreExternalChangeTests|SettingsStoreTests"` 连跑 3 次退出码 0，`✔ Test run with 80 tests in 5 suites passed`；键超长由 exit test 证明进程终止。
 
 4. **下载与合并** —— 第 9–12 行
    - 依赖：步骤 3；外部回读提案的步骤 4（逐分支合并）
@@ -350,3 +352,5 @@ C2. **检查点：全 trait 构建、整套设置测试、真实同步** —— 
 | 2026-12-16 | 同步标记与任一排除标记同时出现时报错，落在 `@CloudSynchronized` 上 | 不持久化的东西没法同步；`#if` 里的冲突也报 |
 | 2026-12-16 | 不认识的变更原因当作全量对账，不丢弃 | 对账可重复执行；新原因多半也意味着值变了 |
 | 2026-12-16 | 变更流按发送者过滤，不把 store 交给 `object:` | `NSUbiquitousKeyValueStore` 在 27.2 SDK 里不是 `Sendable`；这样切到 Swift 6 模式也没有警告 |
+| 2026-12-16 | 上传取 store 的分支基准，不取内存值 | 上传的应是已写进文件的值；异步写盘期间的新编辑与合并时保留的未写分支不该提前出设备 |
+| 2026-12-16 | 打开同步但没有同步分支时不创建同步器 | 只报一次 fault；没有属性表的模型也走这条 |
