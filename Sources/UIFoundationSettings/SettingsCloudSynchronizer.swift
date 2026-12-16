@@ -38,6 +38,10 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
     /// units; a longer one makes it throw.
     static var maximumKeyLength: Int { 128 }
 
+    /// The largest value `NSUbiquitousKeyValueStore` takes for one key, in
+    /// bytes.
+    static var maximumValueLength: Int { 1_048_576 }
+
     let keyValueStore: any CloudKeyValueStore
 
     /// The model's branches marked for synchronization, in table order.
@@ -65,6 +69,15 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
     /// was suspended. A value adopted then could not reach the local file, so
     /// the change waits, and ``savingDidResume()`` reconciles every branch.
     private var hasReconcileDeferredBySuspendedSaving = false
+
+    /// Names of the branches whose iCloud value this build could not decode.
+    private(set) var unreadableBranchNames: Set<String> = []
+
+    /// Names of the branches skipped for being over ``maximumValueLength``.
+    private(set) var reportedOversizedBranchNames: Set<String> = []
+
+    /// How many quota violations the cloud store reported.
+    private(set) var reportedQuotaViolationCount = 0
 
     /// Iterates the cloud store's external change stream; started by
     /// ``start(store:)``.

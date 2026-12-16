@@ -612,6 +612,139 @@ struct SettingsCloudSynchronizerTests {
         #expect(try storedValue(of: storage).appearance == remoteAppearance)
     }
 
+    // MARK: - Errors and limits
+
+    /// How an undecodable iCloud value reaches the store: each of the three
+    /// paths that read a key.
+    enum UndecodableArrival: CaseIterable, Sendable {
+        /// Already in iCloud when synchronization starts.
+        case atStart
+        /// Another device's write.
+        case serverChange
+        /// An account change, which reconciles every branch.
+        case accountChange
+    }
+
+    @Test(
+        "an iCloud value this build cannot decode is skipped, and the branch is not uploaded over it until a readable value arrives",
+        arguments: UndecodableArrival.allCases
+    )
+    func undecodableCloudValueIsSkippedAndNeverOverwritten(arrival: UndecodableArrival) async throws {
+        let localAppearance = SynchronizedSettings.Appearance(theme: "local", fontSize: 14)
+        let storage = SynchronizerTestStorage(initialData: try storedSettings(appearance: localAppearance))
+        let keyValueStore = InMemoryCloudKeyValueStore(values: arrival == .atStart ? [appearanceKey: undecodableData] : [:])
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore)
+        await store.load()
+        let synchronizer = try #require(store.cloudSynchronizer)
+
+        switch arrival {
+        case .atStart:
+            break
+        case .serverChange, .accountChange:
+            keyValueStore.replaceValue(undecodableData, forKey: appearanceKey)
+            let reason: CloudKeyValueStoreChange.Reason = arrival == .serverChange ? .serverChange : .accountChange
+            keyValueStore.post(CloudKeyValueStoreChange(reason: reason, changedKeys: [appearanceKey]))
+            #expect(await waitUntil { !synchronizer.unreadableBranchNames.isEmpty }, "the undecodable value was never noticed")
+        }
+
+        #expect(synchronizer.unreadableBranchNames == ["appearance"])
+        #expect(store.value.appearance == localAppearance, "an undecodable value changed the local one")
+        #expect(keyValueStore.values[appearanceKey] == undecodableData, "the local value was written over a value this build cannot read")
+        #expect(keyValueStore.values[generalKey] != nil, "the readable branch should synchronize as usual")
+        keyValueStore.removeRecordedEvents()
+
+        // A local edit, saved either way, stays off iCloud for the rest of the run.
+        store.value.appearance = SynchronizedSettings.Appearance(theme: "edited here", fontSize: 16)
+        try await store.save()
+        store.value.appearance.fontSize = 17
+        let saveWithoutSuspending: () throws -> Void = store.save
+        try saveWithoutSuspending()
+        #expect(storage.saveCount == 2)
+        #expect(!keyValueStore.writtenKeys.contains(appearanceKey), "the branch was uploaded over a value this build cannot read")
+        #expect(keyValueStore.values[appearanceKey] == undecodableData)
+
+        // A readable value for the key is adopted as usual, and lifts the mark.
+        let readableAppearance = SynchronizedSettings.Appearance(theme: "readable again", fontSize: 18)
+        keyValueStore.replaceValue(try cloudEncoding(of: readableAppearance), forKey: appearanceKey)
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .serverChange, changedKeys: [appearanceKey]))
+        #expect(await waitUntil { store.value.appearance == readableAppearance }, "a readable value after an unreadable one was not adopted")
+        #expect(synchronizer.unreadableBranchNames.isEmpty, "a readable value did not lift the mark")
+
+        let laterAppearance = SynchronizedSettings.Appearance(theme: "edited afterwards", fontSize: 19)
+        store.value.appearance = laterAppearance
+        try await store.save()
+        #expect(keyValueStore.values[appearanceKey] == (try cloudEncoding(of: laterAppearance)), "uploads did not resume once the mark was lifted")
+    }
+
+    @Test("a quota violation is reported, even while saving is suspended, and changes nothing")
+    func quotaViolationIsLogged() async throws {
+        let storage = SynchronizerTestStorage(initialData: try storedSettings())
+        let keyValueStore = InMemoryCloudKeyValueStore()
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore)
+        await store.load()
+        let synchronizer = try #require(store.cloudSynchronizer)
+        #expect(synchronizer.reportedQuotaViolationCount == 0)
+
+        // A value that differs, so a quota violation mistaken for a download shows.
+        keyValueStore.replaceValue(try cloudEncoding(of: SynchronizedSettings.Appearance(theme: "elsewhere", fontSize: 30)), forKey: appearanceKey)
+        keyValueStore.removeRecordedEvents()
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .quotaViolation, changedKeys: [appearanceKey]))
+
+        #expect(await waitUntil { synchronizer.reportedQuotaViolationCount == 1 }, "the quota violation was not reported")
+        #expect(store.value.appearance == SynchronizedSettings.Appearance(), "a quota violation changed a value")
+        #expect(keyValueStore.events.isEmpty, "a quota violation wrote or synchronized something")
+
+        storage.replaceStoredData(undecodableData)
+        storage.reportExternalChange()
+        #expect(await waitUntil { store.isSavingSuspended }, "the undecodable file was never read back")
+        keyValueStore.post(CloudKeyValueStoreChange(reason: .quotaViolation, changedKeys: []))
+        #expect(await waitUntil { synchronizer.reportedQuotaViolationCount == 2 }, "a quota violation while saving is suspended was held back")
+    }
+
+    @Test("a branch whose encoding exceeds 1,048,576 bytes is not uploaded, and is reported once")
+    func branchOverOneMegabyteIsNotUploaded() async throws {
+        #expect(SettingsCloudSynchronizer<SynchronizedSettings>.maximumValueLength == 1_048_576)
+
+        let storage = SynchronizerTestStorage(initialData: try storedSettings())
+        let keyValueStore = InMemoryCloudKeyValueStore()
+        let store = makeStore(storage: storage, keyValueStore: keyValueStore)
+        await store.load()
+        let synchronizer = try #require(store.cloudSynchronizer)
+        keyValueStore.removeRecordedEvents()
+
+        // Exactly at the limit uploads.
+        let overhead = try cloudEncoding(of: SynchronizedSettings.Appearance(theme: "", fontSize: 13)).count
+        let appearanceAtTheLimit = SynchronizedSettings.Appearance(theme: String(repeating: "a", count: 1_048_576 - overhead), fontSize: 13)
+        let encodingAtTheLimit = try cloudEncoding(of: appearanceAtTheLimit)
+        #expect(encodingAtTheLimit.count == 1_048_576)
+        store.value.appearance = appearanceAtTheLimit
+        try await store.save()
+        #expect(keyValueStore.writtenKeys == [appearanceKey], "a value of exactly the limit should upload")
+        #expect(synchronizer.reportedOversizedBranchNames.isEmpty)
+        keyValueStore.removeRecordedEvents()
+
+        // One byte over is skipped; the other branch in the same save is not.
+        store.value.appearance.theme += "a"
+        store.value.general.opensAtLogin = true
+        try await store.save()
+        #expect(keyValueStore.writtenKeys == [generalKey], "an oversized branch was uploaded, or the other branch was not")
+        #expect(keyValueStore.values[appearanceKey] == encodingAtTheLimit)
+        #expect(synchronizer.reportedOversizedBranchNames == ["appearance"])
+        keyValueStore.removeRecordedEvents()
+
+        // Still over: still skipped.
+        store.value.appearance.theme += "b"
+        try await store.save()
+        #expect(keyValueStore.events.isEmpty)
+        #expect(synchronizer.reportedOversizedBranchNames == ["appearance"])
+
+        // Back under: uploads again.
+        let smallAppearance = SynchronizedSettings.Appearance(theme: "small", fontSize: 13)
+        store.value.appearance = smallAppearance
+        try await store.save()
+        #expect(keyValueStore.events == [.set(key: appearanceKey, data: try cloudEncoding(of: smallAppearance))])
+    }
+
     // MARK: - Checks at construction
 
     @Test("keys are measured in UTF-16 code units against a limit of 128")
