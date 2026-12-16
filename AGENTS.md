@@ -209,6 +209,9 @@ Opt-in traits (wiring in the trait block below):
   `com.apple.developer.ubiquity-kvstore-identifier` entitlement: nothing throws and the store reports
   nothing, values just never leave the device. The system may log `… entitlement needed to use cloud
   preferences` in Console — the clue to search for.
+  A `.settingsSearchTarget(_:)` applied to an `AnyView` or a conditional view cannot be scrolled to
+  while its row is off screen in a grouped `Form`, and nothing reports it: mark the control itself,
+  inside the branch.
 - **SpotlightPanel** (`SpotlightPanel`, enables `AppleInternal` + `Navigation`) —
   `UIFoundationAppleInternal/SpotlightPanel/` — [SpotlightPanel.md](Documentations/SpotlightPanel.md).
   The window stays borderless: `.titled` draws a second platter 40 pt outside the real one.

@@ -7,7 +7,7 @@
 - **所属愿景**: 无
 - **关联提案**: [0002](0002-reusable-settings-window.md)（可复用设置窗口）、[0003](0003-settings-navigation-history.md)（`SettingsNavigator` 与页面历史）、[0043](0043-settings-ui-on-ios.md)（iOS 上的设置界面）、[0047](0047-settings-toolbar-style.md)（工具栏标签样式）
 - **实现分支 / PR**: `feature/settings-search`（从本地 `main` 切，含另外三份设置提案的本地合并）
-- **配套文档**: 待定 —— 预计写进使用指南 [`SettingsWindow.md`](../SettingsWindow.md) 新增的「Search」一节，落地时登记
+- **配套文档**: 使用指南 [`SettingsWindow.md`](../SettingsWindow.md) 的「Search」一节（§5 之下）
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -752,11 +752,11 @@ C2. **检查点：全量**（已完成） —— 依赖：1 到 8
    - 验收：全 trait 构建（`swift build --traits AppKitPlus,AppleInternal,FilterUI,IDEIcons,Navigation,NSAttributedStringBuilder,QuickActionBar,Settings,SpotlightPanel,StatusItemController,SystemHUD,TabBar,WelcomePanel`）退出码 0；`--filter Settings` 的全部设置测试通过；示例 App 构建退出码 0
    - 证据：本机全 trait `swift build` 退出码 0；示例 App 构建退出码 0（第 6 步）。MacBook 上 `--filter "Settings|FileSystemChangeMonitorTests"` 第一次退出码 1（22 处「等自动保存」超时），定位为搜索窗口测试的真实渲染占满主线程，外部回读与 iCloud 两组测试的等待上限从 3 秒放宽到 10 秒后，连跑 3 次退出码 0，`✔ Test run with 243 tests in 26 suites passed`。
 
-9. **文档** —— 第 19、20 行
+9. **文档**（已完成） —— 第 19、20 行
    - 依赖：C2
    - 行为：`SettingsWindow.md` 新增「Search」一节：声明单项与标记控件、匹配规则、开关的三个取值、选中后发生什么、iOS 上的样子；契约写明「声明了却没标出的单项只打开页面」「同页标识不能重复」「`settingsSearchTarget` 给控件一个自己的标识」「工具栏样式没有搜索」；开头摘要、目录、§4 配置示例（加 `searchFieldVisibility`）、§7 重算说明同步；索引登记
    - 验收：`rg -n "settingsSearchTarget|searchFieldVisibility|searchItems" Documentations/SettingsWindow.md` 有结果；新加的相对链接逐个能打开
-   - 证据：（实现时填）
+   - 证据：`rg -n "settingsSearchTarget|searchFieldVisibility|searchItems" Documentations/SettingsWindow.md` 命中 16 行；脚本检查全部相对链接与锚点，无断链；改了源码注释后本机 `swift build --traits Settings` 退出码 0。插件 skill 不描述设置界面 API，未改，版本仍是 1.9.0。
 
 ## 实测结果
 
@@ -804,3 +804,6 @@ C2. **检查点：全量**（已完成） —— 依赖：1 到 8
 | 2026-12-16 | 示例里工作区单项的标题带上工作区名 | 单项不按所在页的标题匹配，不带名字时搜工作区名只会列出那一页 |
 | 2026-12-16 | `SettingsSearchDestination` 与列表内容的判定放进共用文件 `SettingsSearchListContent.swift` | 测试 target 在 iOS 上不链接 `UIFoundationSettingsUI`，抽成平台无关的逻辑才能在 macOS 上测；macOS 的 `showsSearchField` 也改用同一条规则 |
 | 2026-12-16 | 外部回读与 iCloud 测试的等待上限放宽到 10 秒 | 完整运行时搜索窗口测试的真实渲染占满主线程（实测一次让出 130–170 ms），串行化也压不住；肇事一方没有空转可删 |
+| 2026-12-16 | 「Search」放在 §5 之下，不新开顶层一节 | §6–§8 不用重新编号，已有的 §8 引用都有效 |
+| 2026-12-16 | 减少动态效果时只关滚动动画，保留高亮的淡入淡出 | Apple 的做法正是用淡入淡出代替位移动画 |
+| 2026-12-16 | `AGENTS.md` 的 Settings 一行补上「`settingsSearchTarget` 挂在 `AnyView` 或条件分支上会悄悄滚不到」 | 那一行列的是会悄悄出错的陷阱，宿主照常包控件就会踩到 |

@@ -17,6 +17,11 @@ extension View {
     /// identity does not change — the control itself, not a container rebuilt with its data.
     /// An item declared on the page but marked nowhere still opens the page when selected; it
     /// just is not scrolled to or highlighted.
+    ///
+    /// Apply it to a statically typed view. On a view wrapped in `AnyView`, an `if` / `else`, or
+    /// the result of a `@ViewBuilder` function that returns a conditional view, a grouped `Form`
+    /// cannot scroll to the row while it is off screen, and nothing reports it — SwiftUI's rule,
+    /// a plain `.id` included. When the control is conditional, mark it inside the branch.
     public func settingsSearchTarget(_ itemID: SettingsSearchItem.ID) -> some View {
         modifier(SettingsSearchTargetModifier(itemID: itemID))
     }
