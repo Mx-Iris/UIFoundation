@@ -260,6 +260,11 @@ private final class GatedSaveStorage: SettingsStorage {
         state.withLock { $0.storedData = data }
     }
 
+    /// Yields one element on the stream the store is listening to.
+    func reportExternalChange() {
+        state.withLock { $0.continuation }?.yield()
+    }
+
     /// Named apart from `save(_:)`: inside the asynchronous overload a call to
     /// `save(_:)` would pick that overload again.
     private func write(_ data: Data) {
@@ -267,6 +272,50 @@ private final class GatedSaveStorage: SettingsStorage {
             state.saveCount += 1
             state.storedData = data
         }
+    }
+}
+
+/// A storage that another process writes while the store's first read is under
+/// way: the first `load()` returns the bytes stored until then, puts
+/// `dataWrittenDuringFirstLoad` in their place, and reports that on the change
+/// stream — but only if the stream already exists, as a file monitor created
+/// after the write would never see it.
+private final class WriteDuringFirstLoadStorage: SettingsStorage {
+    private struct State {
+        var storedData: Data?
+        var dataWrittenDuringFirstLoad: Data?
+        var continuation: AsyncStream<Void>.Continuation?
+    }
+
+    private let state: Mutex<State>
+
+    init(initialData: Data, dataWrittenDuringFirstLoad: Data) {
+        state = Mutex(State(storedData: initialData, dataWrittenDuringFirstLoad: dataWrittenDuringFirstLoad))
+    }
+
+    func save(_ data: Data) throws {
+        state.withLock { $0.storedData = data }
+    }
+
+    func load() throws -> Data {
+        let (readData, continuationToReport) = state.withLock { (state: inout State) -> (Data?, AsyncStream<Void>.Continuation?) in
+            let readData = state.storedData
+            guard let writtenData = state.dataWrittenDuringFirstLoad else { return (readData, nil) }
+            state.dataWrittenDuringFirstLoad = nil
+            state.storedData = writtenData
+            return (readData, state.continuation)
+        }
+        continuationToReport?.yield()
+        guard let readData else {
+            throw FileSystemSettingsStorage.LoadError.noStoredData
+        }
+        return readData
+    }
+
+    func makeExternalChangeStream() -> AsyncStream<Void> {
+        let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        state.withLock { $0.continuation = continuation }
+        return stream
     }
 }
 
@@ -326,6 +375,44 @@ private final class TabledSettings {
     }
 
     init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        general = try container.decode(TableFreeSettings.General.self, forKey: .general)
+        title = try container.decode(String.self, forKey: .title)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(general, forKey: .general)
+        try container.encode(title, forKey: .title)
+    }
+}
+
+/// A hand-written model whose property table lists `general` only, while
+/// `accessPersistedValues()` observes `title` too and the coding writes it.
+@Observable
+private final class PartiallyTabledSettings: SettingsModel {
+    var general = TableFreeSettings.General()
+    var title = "untitled"
+
+    init() {}
+
+    @MainActor
+    func accessPersistedValues() {
+        _ = general
+        _ = title
+    }
+
+    @MainActor
+    static var persistedProperties: [PersistedProperty<PartiallyTabledSettings>] {
+        [PersistedProperty(\.general, name: "general")]
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case general
+        case title
+    }
+
+    required init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         general = try container.decode(TableFreeSettings.General.self, forKey: .general)
         title = try container.decode(String.self, forKey: .title)
@@ -505,6 +592,34 @@ struct SettingsStoreExternalChangeTests {
         let loadWithoutSuspending: () -> SettingsStore<TableFreeSettings>.LoadOutcome = synchronousStore.load
         _ = loadWithoutSuspending()
         #expect(synchronousStorage.streamCreationCount == 1)
+    }
+
+    @Test("a write landing while the first load reads storage is still reported and read back")
+    func writeDuringTheFirstLoadIsReadBack() async throws {
+        let storage = WriteDuringFirstLoadStorage(
+            initialData: try encodedSettings(title: "stored"),
+            dataWrittenDuringFirstLoad: try encodedSettings(depth: 9, title: "written during load")
+        )
+        let store = SettingsStore(defaultValue: TableFreeSettings(), storage: storage, autoSaveDelay: longAutoSaveDelay)
+
+        await store.load()
+
+        // Nothing is reloaded before the load returns.
+        #expect(store.value.title == "stored")
+        #expect(await waitUntil { store.value.title == "written during load" }, "the write made during the load was never read back")
+        #expect(store.value.general.depth == 9)
+
+        // The synchronous load watches before reading too.
+        let synchronousStorage = WriteDuringFirstLoadStorage(
+            initialData: try encodedSettings(title: "stored"),
+            dataWrittenDuringFirstLoad: try encodedSettings(depth: 9, title: "written during load")
+        )
+        let synchronousStore = SettingsStore(defaultValue: TableFreeSettings(), storage: synchronousStorage, autoSaveDelay: longAutoSaveDelay)
+        let loadWithoutSuspending: () -> SettingsStore<TableFreeSettings>.LoadOutcome = synchronousStore.load
+        _ = loadWithoutSuspending()
+
+        #expect(synchronousStore.value.title == "stored")
+        #expect(await waitUntil { synchronousStore.value.title == "written during load" }, "the write made during the synchronous load was never read back")
     }
 
     @Test("releasing the store ends its listening, so the storage stops watching")
@@ -875,6 +990,57 @@ struct SettingsStoreExternalChangeTests {
         await waitPastShortAutoSave()
         #expect(storage.saveCount == 0, "a branch already equal to storage was written again")
     }
+
+    @Test("an edit to a property the table leaves out is still written after a merge")
+    func editOutsideTheTableSurvivesAMerge() async throws {
+        let storage = ControllableStorage(initialData: try encodedSettings(depth: 5, title: "stored"))
+        let autoSaveDelay = Duration.milliseconds(200)
+        let store = SettingsStore(defaultValue: PartiallyTabledSettings(), storage: storage, autoSaveDelay: autoSaveDelay)
+        await store.load()
+
+        // `title` is observed and encoded but not in the table.
+        store.value.title = "local"
+        // Let Observation's deferred callback schedule the save.
+        try? await Task.sleep(for: .milliseconds(50))
+
+        // Another process changes a branch the table lists.
+        storage.replaceStoredData(try encodedSettings(depth: 8, title: "stored"))
+        store.reloadAfterExternalChange()
+        #expect(store.value.general.depth == 8, "the listed branch missed the external value")
+        #expect(store.value.title == "local")
+
+        #expect(await waitUntil { storage.saveCount == 1 }, "the edit outside the table never reached storage")
+        let persisted = try storage.storedData.map { try JSONDecoder().decode(PartiallyTabledSettings.self, from: $0) }
+        #expect(persisted?.title == "local", "the edit outside the table was lost")
+        #expect(persisted?.general.depth == 8, "the save overwrote the merged branch")
+
+        try? await Task.sleep(for: autoSaveDelay * 3)
+        #expect(storage.saveCount == 1, "the merge saved more than once")
+    }
+
+    @Test("a value outside the table that differs from storage but was not changed here is not written back")
+    func unchangedValueOutsideTheTableIsNotWrittenBack() async throws {
+        let storage = ControllableStorage(initialData: try encodedSettings(depth: 5, title: "stored"))
+        let store = SettingsStore(defaultValue: PartiallyTabledSettings(), storage: storage, autoSaveDelay: shortAutoSaveDelay)
+        await store.load()
+
+        // Another process changes both properties; `title` is not in the table,
+        // so it is not adopted. Writing it back would make the two processes
+        // answer each other's writes for ever.
+        storage.replaceStoredData(try encodedSettings(depth: 8, title: "external"))
+        store.reloadAfterExternalChange()
+        #expect(store.value.general.depth == 8)
+        #expect(store.value.title == "stored")
+        await waitPastShortAutoSave()
+        #expect(storage.saveCount == 0, "a value not changed here was written over the other process's")
+
+        // The next external change still finds nothing changed here.
+        storage.replaceStoredData(try encodedSettings(depth: 9, title: "external"))
+        store.reloadAfterExternalChange()
+        #expect(store.value.general.depth == 9)
+        await waitPastShortAutoSave()
+        #expect(storage.saveCount == 0, "a second external change was written back")
+    }
     // MARK: - Reading before saving
 
     @Test("a save merges an external write whose report has not been handled yet")
@@ -984,6 +1150,37 @@ struct SettingsStoreExternalChangeTests {
 
         await waitPastShortAutoSave()
         #expect(storage.saveCount == 3, "the merged value was written more than once")
+    }
+
+    @Test("an in-flight write landing over undecodable bytes resumes saving once it is read back")
+    func ownWriteOverUndecodableBytesResumesSaving() async throws {
+        let storage = GatedSaveStorage(initialData: try encodedSettings(title: "stored"))
+        let store = SettingsStore(defaultValue: TabledSettings(), storage: storage, autoSaveDelay: shortAutoSaveDelay)
+        await store.load()
+
+        store.value.title = "local"
+        storage.holdNextAsynchronousSave()
+        let explicitSave = Task { try await store.save() }
+        #expect(await waitUntil { storage.isHoldingSave }, "the save never reached storage")
+
+        // Meanwhile another process writes bytes this build cannot decode, and
+        // its report is handled: saving is suspended.
+        storage.replaceStoredData(Data("not json".utf8))
+        store.reloadAfterExternalChange()
+        #expect(store.isSavingSuspended)
+
+        // The held write lands over them, so storage holds readable data again.
+        storage.releaseHeldSave()
+        try await explicitSave.value
+        #expect(storage.saveCount == 1)
+
+        // The storage reports that write.
+        storage.reportExternalChange()
+        #expect(await waitUntil { !store.isSavingSuspended }, "readable data read back while suspended did not resume saving")
+        #expect(store.value.title == "local")
+
+        store.value.general.isEnabled = true
+        #expect(await waitUntil { storage.saveCount == 2 }, "a later edit was never saved")
     }
 
     @Test("a storage that cannot report external changes is not read before saving")
