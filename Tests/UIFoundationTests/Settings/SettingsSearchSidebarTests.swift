@@ -15,7 +15,7 @@ import Testing
 /// typed: the tests write the search session's query and selection, which is what the search
 /// field and the results list write.
 @MainActor
-@Suite("Settings search sidebar", .serialized)
+@Suite("Settings search sidebar")
 struct SettingsSearchSidebarTests {
     // MARK: - The field
 
