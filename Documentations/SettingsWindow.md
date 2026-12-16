@@ -866,8 +866,17 @@ Split settings that different processes write into different branches.
 
 **Without a property table, an external change replaces the whole value.** A model with neither
 `@SettingsModel` nor a hand-written `persistedProperties` cannot be merged branch by branch, so the
-file's value is adopted whole, and a local edit not yet written — at most one `autoSaveDelay`'s worth,
-1 s by default — is lost. Attach `@SettingsModel` to any model whose file another process writes.
+file's value is adopted whole, and every local edit not yet written is lost. Usually that is at most
+one `autoSaveDelay`'s worth, 1 s by default, but two cases lose more:
+
+- While saving is suspended over bytes this build cannot decode, edits accumulate in memory unwritten,
+  however long that lasts; a readable payload read back then replaces all of them at once.
+- Every save reads the file before writing, the synchronous `save()` of a termination flush included.
+  If another process wrote it and the report has not been handled, that read adopts the file whole,
+  drops the user's last edits, and writes the adopted value back. `save()` returns normally, so the
+  host never hears of it, and at termination nothing later can recover them.
+
+Attach `@SettingsModel` to any model whose file another process writes.
 
 **A `@PersistenceIgnored` property that is still encoded is never merged.** It is not in the
 property table, so an external change to it is not adopted, and the next save writes the local value

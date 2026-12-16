@@ -80,7 +80,9 @@ local value, every other branch takes the file's. Every save reads the file firs
 change is merged rather than overwritten. Three consequences for the model:
 
 - The merge needs the property table `@SettingsModel` generates. A root without it adopts
-  an external change whole, losing up to one auto-save delay of local edits.
+  an external change whole, losing every unsaved local edit — usually up to one auto-save
+  delay's worth, but all of them while saving is suspended, and the last ones silently when
+  the termination flush's read-before-write adopts the file.
 - Granularity is the top-level branch: two processes editing the same branch — even
   different fields of it — end with the local copy winning. Give each writer its own branch.
 - A `@PersistenceIgnored` property that is still encoded is never merged; one more reason
