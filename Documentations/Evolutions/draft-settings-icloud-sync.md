@@ -323,9 +323,10 @@ C1. **检查点：两台设备经同一个键值存储收敛**（已完成） �
    - 验收：`rg -n "iCloud synchronization" Documentations/SettingsWindow.md` 有结果；两个 `plugin.json` 版本号一致且已增加
    - 证据：`rg -n "iCloud synchronization" Documentations/SettingsWindow.md` 3 行命中（目录、新小节、§8）；两个 `plugin.json` 都是 1.9.0，均能按 JSON 解析。
 
-C2. **检查点：全 trait 构建、整套设置测试、真实同步** —— 依赖：步骤 1–6
+C2. **检查点：全 trait 构建、整套设置测试、真实同步**（自动部分已完成） —— 依赖：步骤 1–6
    - 验收：全 trait `swift build` 退出码 0；`swift test --traits Settings --filter Settings` 退出码 0 并有汇总行（测试按项目约定放到 MacBook 上跑）。真实跨设备同步：要你看：在一个下游 App 里打开同步、带权限签名，两台登录同一 Apple 账号的 Mac 上各开一份，在一台改一个标了标记的设置，几十秒内另一台的设置窗口里跟着变，没标记的设置不变
-   - 证据：
+   - 证据：本机全 trait `swift build` 退出码 0；MacBook 上 `--filter "Settings|FileSystemChangeMonitorTests"` 退出码 0，`✔ Test run with 184 tests in 21 suites passed`，宏测试 `17 tests in 1 suite passed`。
+     真实跨设备同步未做：要你看（带权限的签名构建，两台登录同一 Apple 账号的 Mac）。
 
 ## 实测结果
 
