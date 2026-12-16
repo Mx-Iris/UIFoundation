@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 设置界面搜索：找到页面与单项设置，打开、滚动并高亮</title>
+<style>
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   Copy this whole <style> block verbatim. Page-specific rules, if any, go only
+   in the marked block at the end. Must render in WebKit (Safari, Xcode preview,
+   Quick Look): no JavaScript, no external resources. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+
+/* ===== Page-specific styles (only for elements the shared style lacks, e.g. UI mockups) ===== */
+svg .lifeline { fill: none; stroke: var(--separator); stroke-width: 1.2; stroke-dasharray: 4 4; }
+.wrap-code code { word-break: break-all; }
+.wrap-code td:nth-child(2) { min-width: 64px; }
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 设置界面搜索：找到页面与单项设置，打开、滚动并高亮</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-16</dd></div>
+    <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
+    <div><dt>原文</dt><dd><code>draft-settings-search.md</code></dd></div>
+    <div><dt>关联提案</dt><dd><a href="0002-reusable-settings-window.md">0002</a>、<a href="0003-settings-navigation-history.md">0003</a>、<a href="0043-settings-ui-on-ios.md">0043</a>、<a href="0047-settings-toolbar-style.md">0047</a></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>设置界面加搜索，像 macOS「系统设置」那样：侧栏顶部一个搜索框，输入后侧栏改列结果，结果既有页面，也有页面里的单项设置；选中一条就打开那一页、滚到那项设置、短暂高亮它。可搜的单项由宿主在声明页面的地方一并声明，页面里对应的控件用一个修饰符标出位置；页面标题不用声明就能搜。macOS 的侧栏样式（三个入口都算）和 iOS、Mac Catalyst、visionOS 的列表宿主都有；工具栏标签样式这次不加。全部是新增 API，没声明任何搜索项的现有宿主外观不变。</p>
+</section>
+
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 560" role="img" aria-label="What changes in UIFoundationSettingsUI">
+    <rect class="group" x="10" y="10" width="980" height="170" rx="10"/>
+    <text class="group-label" x="22" y="30">shared — macOS 14 · iOS 17 · Mac Catalyst 17 · visionOS 1</text>
+    <rect class="box-changed" x="25" y="42" width="220" height="50" rx="6"/><text x="35" y="62">SettingsPage</text><text class="caption" x="35" y="80">+ searchKeywords · searchItems</text>
+    <rect class="box-added" x="265" y="42" width="220" height="50" rx="6"/><text x="275" y="62">SettingsSearchItem</text><text class="caption" x="275" y="80">title · id · keywords</text>
+    <rect class="box-added" x="505" y="42" width="220" height="50" rx="6"/><text x="515" y="62">SettingsSearchItemBuilder</text><text class="caption" x="515" y="80">if · for · if #available</text>
+    <rect class="box-kept" x="745" y="42" width="230" height="50" rx="6"/><text x="755" y="62">SettingsForm</text><text class="caption" x="755" y="80">Form .grouped (unchanged)</text>
+    <rect class="box-added" x="25" y="110" width="220" height="50" rx="6"/><text x="35" y="130">settingsSearchTarget(_:)</text><text class="caption" x="35" y="148">.id + highlight overlay</text>
+    <rect class="box-added" x="265" y="110" width="200" height="50" rx="6"/><text x="275" y="130">SettingsSearchIndex</text><text class="caption" x="275" y="148">six match tiers</text>
+    <rect class="box-added" x="485" y="110" width="250" height="50" rx="6"/><text x="495" y="130">SettingsSearchRevealContainer</text><text class="caption" x="495" y="148">ScrollViewReader · scrollTo</text>
+    <rect class="box-added" x="755" y="110" width="220" height="50" rx="6"/><text x="765" y="130">SettingsSearchResultLabel</text><text class="caption" x="765" y="148">icon · title · page title</text>
+
+    <rect class="group" x="10" y="200" width="620" height="345" rx="10"/>
+    <text class="group-label" x="22" y="220">macOS only</text>
+    <rect class="box-changed" x="25" y="235" width="280" height="50" rx="6"/><text x="35" y="255">SettingsConfiguration</text><text class="caption" x="35" y="273">+ searchFieldVisibility</text>
+    <rect class="box-changed" x="325" y="235" width="290" height="50" rx="6"/><text x="335" y="255">SettingsRootView</text><text class="caption" x="335" y="273">+ searchIndex · @State searchSession</text>
+    <rect class="box-changed" x="25" y="305" width="280" height="44" rx="6"/><text x="35" y="323">SettingsSidebar</text><text class="caption" x="35" y="340">columnWidth stays outermost</text>
+    <rect class="box-added" x="25" y="360" width="280" height="50" rx="6"/><text x="35" y="380">SettingsSidebarSearchContent</text><text class="caption" x="35" y="398">.searchable(placement: .sidebar)</text>
+    <rect class="box-added" x="25" y="420" width="280" height="44" rx="6"/><text x="35" y="438">SettingsSearchResultsList</text><text class="caption" x="35" y="455">List · selection in session</text>
+    <rect class="box-changed" x="325" y="305" width="290" height="44" rx="6"/><text x="335" y="323">SettingsDetailPane</text><text class="caption" x="335" y="340">page wrapped in reveal container</text>
+    <rect class="box-added" x="325" y="360" width="290" height="50" rx="6"/><text x="335" y="380">SettingsSearchSession</text><text class="caption" x="335" y="398">query · selection · revealRequest</text>
+    <rect class="box-kept" x="325" y="420" width="290" height="44" rx="6"/><text x="335" y="438">SettingsNavigator</text><text class="caption" x="335" y="455">navigate(to:) records the visit</text>
+    <rect class="box-kept" x="25" y="480" width="590" height="44" rx="6"/><text x="35" y="498">SettingsWindowController · SettingsScene</text><text class="caption" x="35" y="515">host SettingsRootView — no code change</text>
+
+    <rect class="group" x="645" y="200" width="345" height="345" rx="10"/>
+    <text class="group-label" x="657" y="220">iOS · Mac Catalyst · visionOS</text>
+    <rect class="box-changed" x="660" y="235" width="315" height="50" rx="6"/><text x="670" y="255">SettingsNavigationStack</text><text class="caption" x="670" y="273">+ .searchable · results list</text>
+    <rect class="box-added" x="660" y="305" width="315" height="50" rx="6"/><text x="670" y="325">SettingsSearchDestination</text><text class="caption" x="670" y="343">pageID + itemID, pushed for item results</text>
+    <rect class="box-changed" x="660" y="375" width="315" height="50" rx="6"/><text x="670" y="395">SettingsViewController</text><text class="caption" x="670" y="413">+ searchFieldVisibility · hosts the stack</text>
+
+    <path class="arrow" d="M 470 235 L 365 162"/>
+    <path class="arrow" d="M 305 385 L 323 385"/>
+    <path class="arrow" d="M 470 410 L 470 418"/>
+    <path class="arrow" d="M 615 327 L 637 327 L 637 188 L 620 188 L 620 162"/>
+    <path class="arrow" d="M 960 235 L 960 188 L 700 188 L 700 162"/>
+    <path class="arrow" d="M 818 285 L 818 303"/>
+  </svg>
+  </div>
+  <p class="figure-caption">macOS 的三个入口都经 <code>SettingsRootView</code>，所以侧栏的改动只在根视图里；揭示容器和匹配索引两个平台共用。</p>
+
+  <div class="figure">
+  <svg viewBox="0 0 1100 540" role="img" aria-label="Type a query, select a result, navigate, scroll, highlight">
+    <rect class="box-kept" x="5" y="20" width="170" height="40" rx="6"/><text x="90" y="44" text-anchor="middle">User</text>
+    <rect class="box-changed" x="190" y="20" width="170" height="40" rx="6"/><text x="275" y="38" text-anchor="middle">SettingsSidebar</text><text class="caption" x="275" y="53" text-anchor="middle">search content · results</text>
+    <rect class="box-added" x="375" y="20" width="170" height="40" rx="6"/><text x="460" y="44" text-anchor="middle">SettingsSearchSession</text>
+    <rect class="box-kept" x="560" y="20" width="170" height="40" rx="6"/><text x="645" y="44" text-anchor="middle">SettingsNavigator</text>
+    <rect class="box-changed" x="745" y="20" width="170" height="40" rx="6"/><text x="830" y="38" text-anchor="middle">SettingsDetailPane</text><text class="caption" x="830" y="53" text-anchor="middle">reveal container</text>
+    <rect class="box-added" x="925" y="20" width="170" height="40" rx="6"/><text x="1010" y="38" text-anchor="middle">page target</text><text class="caption" x="1010" y="53" text-anchor="middle">settingsSearchTarget</text>
+    <path class="lifeline" d="M 90 60 L 90 525"/>
+    <path class="lifeline" d="M 275 60 L 275 525"/>
+    <path class="lifeline" d="M 460 60 L 460 525"/>
+    <path class="lifeline" d="M 645 60 L 645 525"/>
+    <path class="lifeline" d="M 830 60 L 830 525"/>
+    <path class="lifeline" d="M 1010 60 L 1010 525"/>
+
+    <text class="caption" x="96" y="90">types "font"</text>
+    <path class="arrow" d="M 90 96 L 273 96"/>
+    <path class="arrow" d="M 275 124 L 305 124 L 305 138 L 278 138"/>
+    <text class="caption" x="312" y="134">index.results(for: query)</text>
+    <text class="caption" x="96" y="166">selects a result, or Return</text>
+    <path class="arrow" d="M 90 172 L 273 172"/>
+    <text class="caption" x="281" y="200">open(_:with: navigator)</text>
+    <path class="arrow" d="M 275 206 L 458 206"/>
+    <text class="caption" x="466" y="234">navigate(to: "editor")</text>
+    <path class="arrow" d="M 460 240 L 643 240"/>
+    <text class="caption" x="651" y="256">records a visit</text>
+    <path class="arrow" d="M 460 272 L 490 272 L 490 286 L 463 286"/>
+    <text class="caption" x="497" y="282">revealRequest = (page, item, n)</text>
+    <text class="caption" x="651" y="314">currentPageID changed</text>
+    <path class="arrow arrow-weak" d="M 645 320 L 828 320"/>
+    <text class="caption" x="466" y="346">revealRequest changed</text>
+    <path class="arrow arrow-weak" d="M 460 352 L 828 352"/>
+    <path class="arrow" d="M 830 376 L 860 376 L 860 390 L 833 390"/>
+    <text class="caption" x="866" y="386">yield · scrollTo(target, .center)</text>
+    <text class="caption" x="836" y="418">highlightedItemID = item</text>
+    <path class="arrow" d="M 830 424 L 1008 424"/>
+    <text class="caption" x="560" y="450">markRevealed(request)</text>
+    <path class="arrow" d="M 830 456 L 462 456"/>
+    <path class="arrow" d="M 830 480 L 860 480 L 860 494 L 833 494"/>
+    <text class="caption" x="866" y="490">clock.sleep(2 s) · highlight off</text>
+  </svg>
+  </div>
+  <p class="figure-caption">只让出一次主线程就滚动够不够是推测，步骤 4 的端到端测试来定。</p>
+
+  <details>
+    <summary>文本版（与提案原文相同）</summary>
+    <div class="details-body">
+<pre><code>UIFoundationSettingsUI   (trait Settings)
+  shared: macOS 14 / iOS 17 / Mac Catalyst 17 / visionOS 1
+    SettingsPage
+      id, title, icon, content
++     declaredSearchKeywords, declaredSearchItems          (internal storage)
++     searchKeywords(_:) -&gt; SettingsPage                   (public, appends)
++     searchItems { SettingsSearchItem ... } -&gt; SettingsPage
++   SettingsSearchItem (title, id, keywords)  +  SettingsSearchItemBuilder
++   View.settingsSearchTarget(_ itemID:)                   .id(SettingsSearchTargetIdentifier) + highlight overlay
++   SettingsSearchIndex (internal)                         pages -&gt; [SettingsSearchResult], six match tiers
++   SettingsSearchRevealContainer (internal)               ScrollViewReader { page.content }
++   SettingsSearchResultLabel (internal)
+
+  macOS only
+    SettingsConfiguration
++     searchFieldVisibility: Visibility = .automatic       sidebar style only
+    SettingsRootView
++     searchIndex (built in init)   @State searchSession: SettingsSearchSession
+      .sidebar -&gt; NavigationSplitView
+~       SettingsSidebar
++         SettingsSidebarSearchContent   .searchable(placement: .sidebar)
+            query empty      -&gt; List(pages, selection: navigator.currentPageID)   (unchanged)
++           query non-empty  -&gt; SettingsSearchResultsList | ContentUnavailableView.search
+          .toolbar(removing: .sidebarToggle)
+          .navigationSplitViewColumnWidth(width)           still outermost
+~       SettingsDetailPane
++         SettingsSearchRevealContainer(page.content, request: searchSession.revealRequest)
+      .toolbar -&gt; SettingsToolbarTabView                   (unchanged, no search)
+    SettingsWindowController, SettingsScene                (unchanged: they host SettingsRootView)
+
+  iOS / Mac Catalyst / visionOS only
+~   SettingsNavigationStack(title:onDone:searchFieldVisibility:pages:)
++     .searchable(text:)
++     query non-empty -&gt; result rows
++       page result  -&gt; NavigationLink(value: page.id)
++       item result  -&gt; NavigationLink(value: SettingsSearchDestination)
++                         -&gt; SettingsSearchRevealContainer(page.content)
+~   SettingsViewController(title:searchFieldVisibility:pages:)</code></pre>
+<pre><code>user types "font" in the sidebar search field
+  SettingsSidebarSearchContent  ($searchSession.query)
+    SettingsSearchIndex.results(for: "font")             re-run only in this child view
+      List(results, selection: $searchSession.selectedResultID)
+
+user selects "Font Size — Editor"   (or presses Return: first result)
+  onChange(of: searchSession.selectedResultID)
+    SettingsSearchSession.open(resultID, with: navigator)
+      SettingsNavigator.navigate(to: "editor")           records a visit; no-op if already on "editor"
+      revealRequest = SettingsSearchRevealRequest(pageID: "editor", itemID: "editor.fontSize", sequence: n)
+
+SettingsDetailPane re-runs (navigator.currentPageID, revealRequest changed)
+  SettingsSearchRevealContainer(pageID: "editor", content: EditorPage, request)
+    .task(id: request)
+      guard request.pageID == pageID
+      await Task.yield()                                 page laid out? (verified by step 4)
+      withAnimation { proxy.scrollTo(SettingsSearchTargetIdentifier("editor.fontSize"), anchor: .center) }
+      highlightedRequest = request
+      searchSession.markRevealed(request)                back / forward later will not re-reveal
+    .environment(\.settingsSearchHighlightedItemID, "editor.fontSize")
+      Stepper(...).settingsSearchTarget("editor.fontSize")
+        SettingsSearchHighlight visible
+    .task(id: highlightedRequest)
+      try await clock.sleep(for: .seconds(2))            test clock returns at once
+      highlightedRequest = nil                           highlight fades out</code></pre>
+    </div>
+  </details>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <h3>macOS，侧栏样式，查询不为空</h3>
+  <p>三个入口外观相同；查询为空时侧栏与现状相同，只多顶部的搜索框。</p>
+  <div class="figure">
+  <svg viewBox="0 0 1000 420" role="img" aria-label="macOS sidebar with search results">
+    <rect class="group" x="10" y="10" width="980" height="400" rx="10"/>
+    <text class="group-label" x="22" y="30">SettingsWindow — SettingsWindowController / SwiftUI.Settings / host window</text>
+    <rect class="box-kept" x="25" y="40" width="950" height="30" rx="6"/><text x="35" y="60">● ● ●</text><text x="120" y="60">[‹ ›]</text><text x="175" y="60">Editor</text><text class="caption" x="700" y="60">title: selected page</text>
+    <rect class="box-changed" x="25" y="80" width="280" height="315" rx="6"/><text x="35" y="98">SettingsSidebar</text><text class="caption" x="35" y="112">width 185 · sidebar toggle removed</text>
+    <rect class="box-added" x="40" y="120" width="250" height="40" rx="6"/><text x="50" y="137">🔍 font</text><text x="270" y="137">⊗</text><text class="caption" x="50" y="152">.searchable(placement: .sidebar)</text>
+    <rect class="box-added" x="40" y="168" width="250" height="215" rx="6"/><text x="50" y="185">SettingsSearchResultsList</text><text class="caption" x="50" y="198">List · selection: searchSession</text>
+    <rect class="box-added" x="52" y="206" width="226" height="40" rx="6"/><text x="62" y="223">[icon] Font Size</text><text class="caption" x="62" y="238">Editor · selected</text>
+    <rect class="box-added" x="52" y="253" width="226" height="40" rx="6"/><text x="62" y="270">[icon] Font Smoothing</text><text class="caption" x="62" y="285">Appearance</text>
+    <rect class="box-added" x="52" y="300" width="226" height="40" rx="6"/><text x="62" y="317">[icon] Fonts</text><text class="caption" x="62" y="332">page result</text>
+    <text class="caption" x="52" y="365">rows: SettingsSearchResultLabel</text>
+    <text class="caption" x="52" y="377">onChange -&gt; open(_:with: navigator)</text>
+
+    <rect class="box-changed" x="320" y="80" width="655" height="315" rx="6"/><text x="330" y="98">SettingsDetailPane</text><text class="caption" x="330" y="112">toolbar: SettingsNavigationControls (unchanged)</text>
+    <rect class="box-added" x="335" y="120" width="625" height="263" rx="6"/><text x="345" y="137">SettingsSearchRevealContainer</text><text class="caption" x="345" y="151">ScrollViewReader · request: searchSession.revealRequest</text>
+    <rect class="box-kept" x="350" y="160" width="595" height="212" rx="6"/><text x="360" y="177">host page: SettingsForm</text><text class="caption" x="360" y="191">Form .grouped · scrolled so the target is centred</text>
+    <rect class="box-added" x="365" y="203" width="565" height="46" rx="6"/><text x="375" y="221">Font Size</text><text x="820" y="221">[ 13 ] [–|+]</text><text class="caption" x="375" y="238">Stepper.settingsSearchTarget("editor.fontSize") · accent outline, 2 s</text>
+    <rect class="box-kept" x="365" y="259" width="565" height="34" rx="6"/><text x="375" y="281">Tab Width</text><text x="820" y="281">[ 4 ]</text>
+    <rect class="box-kept" x="365" y="303" width="565" height="34" rx="6"/><text x="375" y="325">…</text>
+  </svg>
+  </div>
+  <p class="figure-caption">没有结果时，搜索框下面换成 <code>ContentUnavailableView.search(text:)</code>；清空查询后回到页面列表，选中项是 Editor。</p>
+<pre><code>  SettingsWindowController : XiblessWindowController&lt;SettingsWindow&gt;     (or SettingsScene / embedding host)
+    NSHostingController&lt;SettingsRootView&gt;
+~     SettingsRootView                       @State searchSession: SettingsSearchSession · searchIndex
+        NavigationSplitView
+~         SettingsSidebar                    .toolbar(removing: .sidebarToggle) · .navigationSplitViewColumnWidth(185)
++           SettingsSidebarSearchContent     .searchable(text: $searchSession.query, placement: .sidebar)
+                                             .onSubmit(of: .search) -&gt; select first result
+              List(pages)                    query empty · selection: navigator.currentPageID (unchanged)
++             SettingsSearchResultsList      query non-empty · selection: searchSession.selectedResultID
++               List(results)                onChange -&gt; searchSession.open(_:with: navigator)
++                 SettingsSearchResultLabel  icon: SettingsPageIcon(page.icon) · title · page title
++             ContentUnavailableView.search  query non-empty, no results
+~         SettingsDetailPane                 toolbar: SettingsNavigationControls (unchanged)
++           SettingsSearchRevealContainer    request: searchSession.revealRequest
+              page.content                   host's SettingsForm
++               Stepper.settingsSearchTarget("editor.fontSize")   reads \.settingsSearchHighlightedItemID
++                 SettingsSearchHighlight    overlay, visible while highlighted</code></pre>
+
+  <h3>iOS / Mac Catalyst / visionOS，列表宿主，查询不为空</h3>
+  <div class="figure figure-narrow">
+  <svg viewBox="0 0 640 500" role="img" aria-label="iOS settings list with search results">
+    <rect class="group" x="10" y="10" width="620" height="480" rx="10"/>
+    <text class="group-label" x="22" y="30">SettingsViewController : UIViewController</text>
+    <text class="caption" x="22" y="44">UIHostingController&lt;SettingsNavigationStack&gt;</text>
+    <rect class="box-changed" x="25" y="52" width="590" height="420" rx="6"/><text x="35" y="70">SettingsNavigationStack</text><text class="caption" x="35" y="84">NavigationStack · @State searchQuery</text>
+    <rect class="box-kept" x="40" y="94" width="560" height="34" rx="6"/><text x="50" y="116">Settings</text><text x="545" y="116">Done</text>
+    <rect class="box-added" x="40" y="138" width="560" height="44" rx="6"/><text x="50" y="156">🔍 font</text><text x="545" y="156">Cancel</text><text class="caption" x="50" y="172">.searchable(text: $searchQuery)</text>
+    <rect class="box-changed" x="40" y="192" width="560" height="230" rx="6"/><text x="50" y="210">List — results instead of pages</text><text class="caption" x="50" y="224">rows: SettingsSearchResultLabel</text>
+    <rect class="box-added" x="55" y="234" width="530" height="50" rx="6"/><text x="65" y="253">[icon] Font Size / Editor</text><text x="565" y="253">›</text><text class="caption" x="65" y="272">NavigationLink(value: SettingsSearchDestination)</text>
+    <rect class="box-added" x="55" y="292" width="530" height="50" rx="6"/><text x="65" y="311">[icon] Font Smoothing / Appearance</text><text x="565" y="311">›</text><text class="caption" x="65" y="330">NavigationLink(value: SettingsSearchDestination)</text>
+    <rect class="box-added" x="55" y="350" width="530" height="50" rx="6"/><text x="65" y="369">[icon] Fonts</text><text x="565" y="369">›</text><text class="caption" x="65" y="388">NavigationLink(value: page.id)</text>
+    <text class="caption" x="50" y="446">tap an item result -&gt; push SettingsSearchRevealContainer(page.content)</text>
+    <text class="caption" x="50" y="460">page scrolled to the target, target highlighted 2 s</text>
+  </svg>
+  </div>
+<pre><code>~ SettingsViewController : UIViewController        init(title:searchFieldVisibility:pages:)
+    UIHostingController&lt;SettingsNavigationStack&gt;
+~     SettingsNavigationStack                      @State searchQuery
+        NavigationStack
+~         List                                     pages, or results while searchQuery is non-empty
+            NavigationLink(value: page.id)         page rows and page results (unchanged destination)
++           NavigationLink(value: SettingsSearchDestination)   item results
++             SettingsSearchResultLabel
++         .searchable(text: $searchQuery)          only when the field is shown
++         ContentUnavailableView.search            no results
+          .navigationDestination(for: SettingsPage.ID.self)   page.content (unchanged)
++         .navigationDestination(for: SettingsSearchDestination.self)
++           SettingsSearchRevealContainer          request built from the destination
+              page.content
+                ....settingsSearchTarget(id)</code></pre>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table class="wrap-code">
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsSearchItem.swift</code> · <code>SettingsSearchItem</code>、<code>SettingsSearchItemBuilder</code></td><td><span class="tag tag-added">新增</span></td><td>可搜单项的值类型；返回数组的 result builder，支持 <code>if</code>、<code>for</code>、<code>if #available</code></td><td>在声明页面的地方声明单项</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsPage.swift</code> · <code>SettingsPage</code></td><td><span class="tag tag-changed">修改</span></td><td>内部存储 <code>declaredSearchKeywords</code>、<code>declaredSearchItems</code>；公开修饰方法 <code>searchKeywords(_:)</code>、<code>searchItems(_:)</code></td><td>页面携带搜索声明；三个初始化器不动</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsSearchDeclarationTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>声明与 builder 的行为</td><td>步骤 1 的行为</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsSearchIndex.swift</code> · <code>SettingsSearchIndex</code>、<code>SettingsSearchResult</code>、<code>SettingsSearchMatchQuality</code></td><td><span class="tag tag-added">新增</span></td><td>从页面列表建索引；折叠、切词、六档匹配、排序；<code>hasDeclaredSearchEntries</code></td><td>匹配是纯函数，两个平台共用、可单测</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsSearchIndexTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>匹配与排序</td><td>步骤 2 的行为</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsSearchTarget.swift</code> · <code>View.settingsSearchTarget(_:)</code>、<code>SettingsSearchTargetIdentifier</code>、<code>SettingsSearchTargetModifier</code>、<code>SettingsSearchHighlight</code>、<code>EnvironmentValues.settingsSearchHighlightedItemID</code>、<code>EnvironmentValues.settingsSearchHighlightClock</code></td><td><span class="tag tag-added">新增</span></td><td>公开的标记修饰符；内部的 id 包装类型、高亮层、两个环境值</td><td>页面里标出单项的位置并显示高亮</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsSearchRevealContainer.swift</code> · <code>SettingsSearchRevealRequest</code>、<code>SettingsSearchRevealContainer</code></td><td><span class="tag tag-added">新增</span></td><td><code>ScrollViewReader</code> 包页面；收到请求后滚动、高亮、计时结束高亮</td><td>两个平台共用的揭示逻辑</td><td class="numeric">3</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsSearchRevealTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>屏幕外窗口里量滚动位置与高亮；测试内的立即时钟</td><td>步骤 3 的行为</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsConfiguration.swift</code> · <code>SettingsConfiguration</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>searchFieldVisibility</code> 与 <code>init</code> 参数；内部 <code>showsSearchField(hasDeclaredSearchEntries:)</code>；文件改为 <code>import SwiftUI</code>（<code>Visibility</code> 在那里）</td><td>macOS 上的开关</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsSearchSession.swift</code> · <code>SettingsSearchSession</code></td><td><span class="tag tag-added">新增</span></td><td>macOS 的查询、结果选中、揭示请求；<code>open(_:with:)</code>、<code>markRevealed(_:)</code></td><td>侧栏与详情区之间的共享状态</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsSearchResultLabel.swift</code> · <code>SettingsSearchResultLabel</code></td><td><span class="tag tag-added">新增</span></td><td>结果行：页面图标、标题、所在页</td><td>两个平台的结果行长得一样</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsRootView.swift</code> · <code>SettingsRootView</code>、<code>SettingsSidebar</code>、<code>SettingsDetailPane</code>，新增私有 <code>SettingsSidebarSearchContent</code>、<code>SettingsSidebarPageList</code>、<code>SettingsSearchResultsList</code></td><td><span class="tag tag-changed">修改</span></td><td><code>init</code> 建索引；<code>@State</code> 持有会话；侧栏按开关挂搜索框、在页面列表与结果间切换；详情区用揭示容器包页面</td><td>macOS 三个入口共用的实现</td><td class="numeric">4</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsConfigurationTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>开关默认值与判定规则</td><td>步骤 4 的行为</td><td class="numeric">4</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsSearchSidebarTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>搜索框的有无与位置、结果切换、打开结果与历史、端到端揭示；窗口控制器与嵌入两种宿主</td><td>步骤 4、5 的行为</td><td class="numeric">4、5</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsSceneTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增一个在子进程里跑的 scene 测试：侧栏样式的 scene 有搜索框</td><td>步骤 5 的行为</td><td class="numeric">5</td></tr>
+      <tr><td><code>UIFoundationExample-macOS/UIFoundationExample-macOS/Demos/SettingsDemoViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>Workbench 各页声明搜索词与单项，页面里的控件标上 <code>settingsSearchTarget</code></td><td>演示与目测</td><td class="numeric">6</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsNavigationStack.swift</code> · <code>SettingsNavigationStack</code>，新增内部 <code>SettingsSearchDestination</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>searchFieldVisibility</code> 参数；<code>.searchable</code>；列表在页面与结果间切换；单项结果的推入目标</td><td>iOS、Catalyst、visionOS 的搜索</td><td class="numeric">7</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsViewController.swift</code> · <code>SettingsViewController</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>searchFieldVisibility</code> 参数并转交</td><td>与 <code>SettingsNavigationStack</code> 对称</td><td class="numeric">7</td></tr>
+      <tr><td><code>Documentations/SettingsWindow.md</code></td><td><span class="tag tag-changed">修改</span></td><td>新增「Search」一节；开头摘要、目录、§4 配置示例、§7 重算说明、§8 契约同步</td><td>组件指南与行为同批更新</td><td class="numeric">9</td></tr>
+      <tr><td><code>Documentations/Evolutions/README.md</code>、<code>Documentations/README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>登记本提案；设置窗口那一行提到搜索</td><td>索引</td><td class="numeric">9</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>不改的：<code>SettingsWindowController.swift</code>、<code>SettingsScene.swift</code>（经根视图拿到搜索）、<code>UIFoundationSettings</code> 模型层、<code>Package.swift</code>、<code>Localizable.xcstrings</code>（搜索框提示与无结果画面都用系统自带的本地化文字）、插件 skill（<code>uifoundation-settings-layer</code> 只讲模型层，窗口与页面 API 指向 <code>SettingsWindow.md</code>）。</p>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <h3>声明</h3>
+  <p>可搜的东西分两种，都在声明页面的地方写，页面视图本身不必渲染：</p>
+  <ul>
+    <li><strong>页面</strong>：标题自动可搜。<code>SettingsPage</code> 加修饰方法 <code>searchKeywords(_:)</code>，给页面补标题以外的搜索词（同义词、旧名字）。</li>
+    <li><strong>单项设置</strong>：新类型 <code>SettingsSearchItem</code>，有标题、标识和可选的搜索词。<code>SettingsPage</code> 加修饰方法 <code>searchItems { … }</code>，用新的 result builder <code>SettingsSearchItemBuilder</code> 列出，支持 <code>if</code>、<code>for</code>、<code>if #available</code>。</li>
+    <li>两个修饰方法都返回新的 <code>SettingsPage</code>，多次调用时追加，不覆盖。现有的三个初始化器不动。</li>
+    <li>页面里，对应的控件写 <code>.settingsSearchTarget("&lt;同一个标识&gt;")</code>。它做两件事：给控件挂一个只有本库认得的 <code>.id</code>，供滚动代理定位；在控件上叠一层高亮，平时透明。</li>
+    <li>单项的标识必须显式给，不像页面那样默认取标题：它要和页面里修饰符的参数对上，取标题的话一本地化就对不上。同一页里标识不能重复。</li>
+    <li>声明了却没在页面里标出的单项，选中后照样打开那一页，只是不滚动、不高亮，也不报错（实验证实找不到 id 时什么也不做）。使用指南把这条写进契约。</li>
+  </ul>
+  <h3>匹配</h3>
+  <p>纯函数，放在内部的 <code>SettingsSearchIndex</code> 里，跨平台：</p>
+  <ul>
+    <li>查询与候选文字都先折叠大小写、变音符号与全半角（<code>folding(options:locale:)</code>，取当前 locale）。查询按空白拆成若干词，首尾空白去掉后为空的查询不出结果。</li>
+    <li>页面的候选文字是标题与页面搜索词；单项的是它自己的标题与搜索词，<strong>不含所在页的标题</strong>——否则搜页名会把那页的每一项都列出来。</li>
+    <li>查询里的每个词都要命中，候选才算匹配。命中质量从高到低分六档：标题与整个查询相同；标题以整个查询开头；每个词都是标题里某个单词的前缀；每个词都是标题的子串；每个词是标题或某个搜索词里单词的前缀；每个词是标题或某个搜索词的子串。单词按非字母、非数字的字符切分；中日韩文字没有空格，整段算一个单词，靠前缀与子串两档命中。</li>
+    <li>结果按质量排序，同档按声明顺序：页面按页面列表的顺序，页面排在它自己的单项前面，单项按声明顺序。</li>
+    <li>字符串一律用宿主传进来的字符串，库不做本地化；宿主传的标题已是本地化后的文字。</li>
+  </ul>
+  <h3>macOS 侧栏样式</h3>
+  <p>三个入口（<code>SettingsWindowController</code>、<code>SettingsScene</code>、嵌入的 <code>SettingsRootView</code>）都经 <code>SettingsRootView</code>，改动只在根视图里，两个窗口类不用改：</p>
+  <ul>
+    <li>是否显示搜索框由 <code>SettingsConfiguration</code> 的新属性 <code>searchFieldVisibility</code>（类型 <code>Visibility</code>）决定，默认 <code>.automatic</code>：
+      <ul>
+        <li><code>.automatic</code>：有任何一页声明了搜索词或单项时才显示。</li>
+        <li><code>.visible</code>：总是显示，只有页面标题可搜也显示。</li>
+        <li><code>.hidden</code>：从不显示。</li>
+        <li>工具栏样式下一律不显示（见后续项）。</li>
+      </ul>
+    </li>
+    <li>搜索框用 <code>.searchable(text:placement: .sidebar)</code> 放在侧栏顶部，提示文字用系统默认的「Search」，库不新增本地化字符串。</li>
+    <li>查询（去掉首尾空白后）为空时，侧栏照旧是页面列表，选中项仍由 navigator 派生；不为空时，侧栏改列结果；没有结果时显示 <code>ContentUnavailableView.search(text:)</code>。结果行左边是所在页的图标，标题是页面名或单项名；单项结果第二行用小号次要色写所在页的标题。</li>
+    <li>选中一条结果：
+      <ul>
+        <li>先 <code>navigator.navigate(to:)</code> 到那一页，所以前进、后退历史照常记录；结果就在当前页时不记访问。</li>
+        <li>单项结果再发一个「揭示请求」，详情区收到后滚过去并高亮。页面结果只打开页面。</li>
+        <li>再次选中同一条结果不会重复揭示（<code>List</code> 不为相同的选中写回）；换一条再选回来会。</li>
+        <li>在搜索框里按回车，打开排在第一的结果。</li>
+      </ul>
+    </li>
+    <li>查询改变时清掉结果的选中；清空查询后侧栏回到页面列表，选中项就是 navigator 的当前页，也就是刚才打开的那页。</li>
+    <li>查询、结果选中、揭示请求放在内部的 <code>@Observable</code> 类 <code>SettingsSearchSession</code> 里，由根视图的 <code>@State</code> 持有，宿主看不到。只有侧栏的搜索子视图读查询，打字时只有它重算；只有详情区读揭示请求。</li>
+    <li><code>.searchable</code> 加在侧栏内容上，<code>toolbar(removing:)</code> 之内；<code>.navigationSplitViewColumnWidth(width)</code> 仍在最外层。</li>
+  </ul>
+  <h3>揭示</h3>
+  <p>内部视图 <code>SettingsSearchRevealContainer</code>，两个平台共用：</p>
+  <ul>
+    <li>用 <code>ScrollViewReader</code> 包住页面内容，收到属于本页的揭示请求后，先让出一次主线程，再在动画里 <code>scrollTo(目标, anchor: .center)</code>；系统开了「减少动态效果」时不加动画。</li>
+    <li>然后把这一项设为高亮。高亮经环境值传给页面里的 <code>settingsSearchTarget</code>：控件外圈一道强调色圆角描边，淡入、停留 2 秒、淡出。</li>
+    <li>计时用环境里的时钟，测试注入一个立即返回的时钟，不用真实时间等待。</li>
+    <li>macOS 上揭示完成后清掉会话里的请求，之后经后退、前进回到这一页不会再揭示一次。</li>
+    <li>只让出一次主线程够不够是推测，步骤 4 的端到端测试来定；不够时改为在下一次布局之后再滚一次（重复滚到同一个目标没有副作用），并记进决策日志。</li>
+  </ul>
+  <h3>iOS、Mac Catalyst、visionOS 的列表宿主</h3>
+  <ul>
+    <li><code>SettingsNavigationStack</code> 与 <code>SettingsViewController</code> 的初始化器各加一个 <code>searchFieldVisibility: Visibility = .automatic</code> 参数，规则与 macOS 相同。</li>
+    <li>搜索框用 <code>.searchable(text:)</code> 的默认位置，即导航栏下的搜索栏。查询不为空时，列表改列结果，没有结果时同样显示 <code>ContentUnavailableView.search(text:)</code>。</li>
+    <li>页面结果照旧推入 <code>page.id</code>；单项结果推入内部值 <code>SettingsSearchDestination</code>（页面标识加单项标识），它的目标视图用揭示容器包住页面，出现时滚动并高亮。</li>
+    <li>返回后结果列表仍在，这是 <code>NavigationStack</code> 与 <code>.searchable</code> 本来的行为。iOS 上没有 navigator，也就没有要记的历史。</li>
+  </ul>
+  <h3>非目标</h3>
+  <ul>
+    <li><strong>自动从页面视图树收集可搜项。</strong>不在屏幕上的页面不渲染，收集不到。</li>
+    <li><strong>把页面改写成声明式内容树</strong>（SettingsKit 那样）。会破坏现有 <code>SettingsPage { 任意 View }</code> 的 API。</li>
+    <li><strong>揭示页面里下钻子页（页内 <code>NavigationStack</code>）上的控件。</strong>子页的路径归页面自己管，库够不到；这类设置可以把单项指向入口那一行。</li>
+    <li><strong>模糊匹配、拼写纠错、按拼音或缩写匹配。</strong>先用确定、好解释的六档规则。</li>
+    <li><strong>搜索设置的当前值</strong>（例如某个下拉框选中的文字）。值随设置变化，要在页面外读模型，超出声明式索引的范围。</li>
+    <li><strong>结果分组、面包屑超过一级。</strong>设置只有「页 › 项」两级，第二行写页名就够了。</li>
+    <li><strong>关窗后保留查询。</strong>系统设置也不保留。</li>
+  </ul>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <ul>
+    <li><strong>设置一多，找一项只能挨页猜。</strong>下游 LyricsX 的设置窗口有 10 页（<code>LyricsXSettingsWindowController</code> 里逐页列出），示例 App 的 Workbench 设置有 7 到 11 页（<code>SettingsDemoViewController.swift</code> 的 <code>workbenchSettingsPages</code>，工作区页与开发者页随设置增减）。「字体大小在 Appearance 还是 Editor」只能一页页点开看。</li>
+    <li><strong>库里没有任何搜索。</strong><code>Sources/UIFoundationSettingsUI/</code> 里检索 <code>searchable</code>、<code>ScrollViewReader</code>、<code>scrollTo</code> 没有结果。</li>
+    <li><strong>宿主自己补不上。</strong>侧栏是私有的 <code>SettingsSidebar</code>（<code>SettingsRootView.swift:154</code>），宿主没有地方挂搜索框；页面在库里只是一个不透明的 <code>AnyView</code>（<code>SettingsPage.swift:45</code>、<code>:81</code>），库以外没人能在页面外面套一层滚动代理，也就做不到「打开后滚到那一项」。</li>
+    <li><strong>同类框架都有。</strong>调研的第三方设置框架里，搜索是它们有、本库没有的最显眼的一块（见调研「前人怎么做的」）。</li>
+  </ul>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details open>
+    <summary>调用点</summary>
+    <div class="details-body">
+      <p>最简单——什么都不写。现有宿主外观不变（<code>.automatic</code> 且没有声明）；想让页面标题可搜，只改配置：</p>
+<pre><code>SettingsWindowController(configuration: SettingsConfiguration(searchFieldVisibility: .visible)) {
+    SettingsPage("General", id: "general", symbol: "gearshape") { GeneralPage() }
+    SettingsPage("Editor", id: "editor", symbol: "text.alignleft") { EditorPage() }
+}</code></pre>
+      <p>最常见——声明单项，页面里标出位置：</p>
+<pre><code>SettingsPage("Editor", id: "editor", symbol: "text.alignleft") {
+    EditorPage()
+}
+.searchItems {
+    SettingsSearchItem("Font Size", id: "editor.fontSize", keywords: ["text size", "zoom"])
+    SettingsSearchItem("Tab Width", id: "editor.tabWidth")
+}
+
+struct EditorPage: View {
+    @AppSettings(\.editor) private var editor
+
+    var body: some View {
+        SettingsForm {
+            Section("Text") {
+                Stepper("Font Size", value: $editor.fontSize, in: 9 ... 24)
+                    .settingsSearchTarget("editor.fontSize")
+                Stepper("Tab Width", value: $editor.tabWidth, in: 2 ... 8)
+                    .settingsSearchTarget("editor.tabWidth")
+            }
+        }
+    }
+}</code></pre>
+      <p>最复杂——页面搜索词、条件单项、本地化字符串、关掉搜索框：</p>
+<pre><code>SettingsPage(String(localized: "Appearance"), id: "appearance", symbol: "paintpalette") {
+    AppearancePage()
+}
+.searchKeywords([String(localized: "theme"), String(localized: "dark mode")])
+.searchItems {
+    SettingsSearchItem(String(localized: "Accent Colour"), id: "appearance.accent")
+    if #available(macOS 26.0, *) {
+        SettingsSearchItem(String(localized: "Glass Tint"), id: "appearance.glassTint")
+    }
+    for workspace in workspaces {
+        SettingsSearchItem(workspace.name, id: "appearance.workspace.\(workspace.id)")
+    }
+}
+
+SettingsConfiguration(searchFieldVisibility: .hidden)                       // macOS
+SettingsNavigationStack(searchFieldVisibility: .hidden) { … }              // iOS</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>公开 API 与形状取舍</summary>
+    <div class="details-body">
+<pre><code>// SettingsSearchItem.swift — #if Settings &amp;&amp; (os(macOS) || os(iOS) || os(visionOS))
+
+/// One setting on a settings page that search can find.
+///
+/// Declared beside the page, because a page that is not on screen is never rendered:
+///
+/// ```swift
+/// SettingsPage("Editor", id: "editor", symbol: "text.alignleft") { EditorPage() }
+///     .searchItems {
+///         SettingsSearchItem("Font Size", id: "editor.fontSize", keywords: ["zoom"])
+///     }
+/// ```
+///
+/// Inside the page, mark the control with ``SwiftUI/View/settingsSearchTarget(_:)`` and the same
+/// identifier; selecting the result then scrolls to it and highlights it.
+@available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
+public struct SettingsSearchItem: Identifiable, Hashable, Sendable {
+    /// Names the control that `settingsSearchTarget(_:)` marks. Unique within its page. Never
+    /// derived from the title: the title is localized, the identifier must not be.
+    public let id: String
+    /// Shown in the results and matched against the query. Pass a localized string.
+    public let title: String
+    /// Further words that find this item. Pass localized strings.
+    public let keywords: [String]
+
+    public init(_ title: String, id: String, keywords: [String] = [])
+}
+
+/// Builds a page's searchable items.
+@available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
+@resultBuilder
+public enum SettingsSearchItemBuilder {
+    public static func buildBlock(_ components: [SettingsSearchItem]...) -&gt; [SettingsSearchItem]
+    public static func buildExpression(_ expression: SettingsSearchItem) -&gt; [SettingsSearchItem]
+    public static func buildExpression(_ expression: [SettingsSearchItem]) -&gt; [SettingsSearchItem]
+    public static func buildOptional(_ component: [SettingsSearchItem]?) -&gt; [SettingsSearchItem]
+    public static func buildEither(first component: [SettingsSearchItem]) -&gt; [SettingsSearchItem]
+    public static func buildEither(second component: [SettingsSearchItem]) -&gt; [SettingsSearchItem]
+    public static func buildArray(_ components: [[SettingsSearchItem]]) -&gt; [SettingsSearchItem]
+    public static func buildLimitedAvailability(_ component: [SettingsSearchItem]) -&gt; [SettingsSearchItem]
+}
+
+// SettingsPage.swift
+@available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
+extension SettingsPage {
+    /// Words besides the title that find this page. Calling it again adds to the earlier words.
+    public func searchKeywords(_ keywords: [String]) -&gt; SettingsPage
+
+    /// Settings on this page that search can find, in the order results list them. Calling it
+    /// again adds to the earlier items.
+    public func searchItems(@SettingsSearchItemBuilder _ items: () -&gt; [SettingsSearchItem]) -&gt; SettingsPage
+}
+
+// SettingsSearchTarget.swift
+@available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
+extension View {
+    /// Marks this view as the place a search result for `itemID` scrolls to and highlights.
+    ///
+    /// Gives the view an identity of its own for scrolling, so put it on a view whose
+    /// identity does not change — the control itself, not a container rebuilt with its data.
+    public func settingsSearchTarget(_ itemID: SettingsSearchItem.ID) -&gt; some View
+}
+
+// SettingsConfiguration.swift — macOS
+public struct SettingsConfiguration {
+    // existing properties unchanged
+
+    /// Whether the sidebar has a search field. Sidebar style only; the toolbar style never
+    /// shows one.
+    ///
+    /// `.automatic`, the default, shows it once any page declares search keywords or items.
+    /// `.visible` shows it for page titles alone; `.hidden` never shows it.
+    public var searchFieldVisibility: Visibility
+
+    public init(
+        title: String = "Settings",
+        style: Style = .sidebar,
+        contentWidth: CGFloat = 715,
+        minimumContentHeight: CGFloat = 400,
+        sidebarWidth: CGFloat = 185,
+        sidebarIconSize: CGFloat = 20,
+        showsNavigationControls: Bool = true,
+        searchFieldVisibility: Visibility = .automatic
+    )
+}
+
+// SettingsNavigationStack.swift / SettingsViewController.swift — iOS, Mac Catalyst, visionOS
+public init(
+    title: String = "Settings",
+    onDone: (() -&gt; Void)? = nil,
+    searchFieldVisibility: Visibility = .automatic,
+    @SettingsPageBuilder pages: () -&gt; [SettingsPage]
+)                                                        // SettingsNavigationStack
+
+public init(
+    title: String = "Settings",
+    searchFieldVisibility: Visibility = .automatic,
+    @SettingsPageBuilder pages: () -&gt; [SettingsPage]
+)                                                        // SettingsViewController</code></pre>
+      <p>API 形状的取舍（按 <code>apple-style-api-design</code> 的顺序：先写调用点，再找 SDK 先例）：</p>
+      <ul>
+        <li><strong>修饰方法而不是新的初始化器参数。</strong>三个初始化器都以 <code>content</code> 尾随闭包收尾，再加参数要么三处各加一个，要么出现第二个尾随闭包。挂在声明值上的修饰方法有 SwiftUI <code>Tab</code> 的先例，页面初始化器一行不动，没声明的页面零代价。</li>
+        <li><strong>单项用顶层类型、builder 返回数组。</strong>builder 闭包里的隐式成员链在 Swift 6.2 解析不出类型（本项目 <code>CLAUDE.md</code> 记过），所以不用嵌套类型配 <code>.init</code>；要支持 <code>if</code>、<code>for</code>、<code>if #available</code>，所以用 builder 而不是数组字面量。只读一遍的配置用返回数组的 builder，是 skill 的规则。</li>
+        <li><strong><code>keywords</code> 照 Core Spotlight 与 <code>NSUserActivity</code> 的叫法。</strong></li>
+        <li><strong>标记修饰符叫 <code>settingsSearchTarget</code>，不叫 anchor。</strong>SwiftUI 里 anchor 指 <code>UnitPoint</code>（<code>scrollTo(_:anchor:)</code>）和 <code>Anchor&lt;Value&gt;</code>，同一个调用链里会混；target 与 <code>scrollTargetLayout()</code> 一族的说法一致。</li>
+        <li><strong>单项标识不给默认值。</strong>它影响正确性（要与页面里的修饰符对上），skill 规定这类参数不给默认值。</li>
+        <li><strong>开关用 <code>Visibility</code>，默认 <code>.automatic</code>。</strong>默认安全：现有宿主更新依赖后外观不变。渐进披露：想要搜索的宿主声明了单项就自动出现，不必再找第二个开关。只用标题搜索的宿主写 <code>.visible</code>。<code>Visibility</code> 是 SwiftUI 表达这三种意思的既有类型。</li>
+        <li><strong>不公开索引、会话和揭示请求。</strong>目前没有需要它们的调用点；公开深链（<code>navigate(to:revealing:)</code>）留作后续项。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>内部类型</summary>
+    <div class="details-body">
+<pre><code>// SettingsSearchIndex.swift — shared
+@available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
+struct SettingsSearchIndex {
+    init(pages: [SettingsPage])                      // reads titles and declarations only, never content
+    var hasDeclaredSearchEntries: Bool               // any page has keywords or items
+    func results(for query: String) -&gt; [SettingsSearchResult]
+}
+
+@available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
+struct SettingsSearchResult: Identifiable, Hashable {
+    struct ID: Hashable {
+        let pageID: SettingsPage.ID
+        let itemID: SettingsSearchItem.ID?           // nil for a page result
+    }
+    let id: ID
+    let title: String                                // page title or item title
+    let pageTitle: String
+    let matchQuality: SettingsSearchMatchQuality
+    let declarationOrder: Int                        // page, then its items, then the next page
+}
+
+/// Best first. Every query word has to match for any tier.
+enum SettingsSearchMatchQuality: Int, Comparable {
+    case titleEqualsQuery
+    case titleStartsWithQuery
+    case titleWordPrefixes
+    case titleSubstrings
+    case keywordWordPrefixes                         // title or keywords
+    case keywordSubstrings
+}</code></pre>
+      <ul>
+        <li>规范化：<code>text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: .current)</code>；建索引时对每个候选算一次，查询时对查询算一次。</li>
+        <li>切词：按 <code>!character.isLetter &amp;&amp; !character.isNumber</code> 切分，丢掉空段。</li>
+        <li>「标题与整个查询相同」「以整个查询开头」比较的是规范化、并把连续空白压成一个空格之后的整个查询。</li>
+        <li>排序键 <code>(matchQuality, declarationOrder)</code>。结果的图标不进索引，结果行按 <code>pageID</code> 回到页面列表里取。</li>
+      </ul>
+<pre><code>// SettingsSearchTarget.swift — shared
+struct SettingsSearchTargetIdentifier: Hashable {    // only this module creates it: never equal to a host's own .id
+    let itemID: SettingsSearchItem.ID
+}
+
+struct SettingsSearchTargetModifier: ViewModifier {
+    let itemID: SettingsSearchItem.ID
+    @Environment(\.settingsSearchHighlightedItemID) private var highlightedItemID
+
+    func body(content: Content) -&gt; some View {
+        content
+            .overlay { SettingsSearchHighlight(isVisible: highlightedItemID == itemID) }
+            .id(SettingsSearchTargetIdentifier(itemID: itemID))
+    }
+}
+
+/// An accent-coloured rounded outline around the target; fades in and out.
+struct SettingsSearchHighlight: View {
+    let isVisible: Bool
+}
+
+extension EnvironmentValues {
+    @Entry var settingsSearchHighlightedItemID: SettingsSearchItem.ID? = nil
+    /// Times the highlight. Tests put a clock here that returns at once.
+    @Entry var settingsSearchHighlightClock: any Clock&lt;Duration&gt; = ContinuousClock()
+}
+
+// SettingsSearchRevealContainer.swift — shared
+struct SettingsSearchRevealRequest: Hashable {
+    let pageID: SettingsPage.ID
+    let itemID: SettingsSearchItem.ID
+    let sequence: Int                                // selecting another result makes a new request
+}
+
+struct SettingsSearchRevealContainer: View {
+    static let highlightDuration: Duration = .seconds(2)
+
+    let pageID: SettingsPage.ID
+    let content: AnyView
+    let request: SettingsSearchRevealRequest?
+    let onReveal: (SettingsSearchRevealRequest) -&gt; Void
+
+    @State private var highlightedRequest: SettingsSearchRevealRequest?
+    @Environment(\.settingsSearchHighlightClock) private var clock
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            content
+                .environment(\.settingsSearchHighlightedItemID, highlightedRequest?.itemID)
+                .task(id: request) { await reveal(using: proxy) }
+                .task(id: highlightedRequest) { await endHighlightAfterDuration() }
+        }
+    }
+
+    // reveal: guard request?.pageID == pageID; await Task.yield();
+    //         scrollTo(SettingsSearchTargetIdentifier(itemID:), anchor: .center), animated unless reducesMotion;
+    //         highlightedRequest = request; onReveal(request)
+    // endHighlightAfterDuration: try? await clock.sleep(for: Self.highlightDuration);
+    //         if not cancelled, highlightedRequest = nil
+}</code></pre>
+      <p>高亮的结束放在另一个以 <code>highlightedRequest</code> 为 id 的 <code>task</code> 里：macOS 上 <code>onReveal</code> 清掉会话里的请求，第一个 <code>task</code> 的 id 随之变化、被取消，不会连带把高亮提前收掉。</p>
+<pre><code>// SettingsSearchSession.swift — macOS
+@available(macOS 14.0, *)
+@MainActor
+@Observable
+final class SettingsSearchSession {
+    var query = ""
+    var selectedResultID: SettingsSearchResult.ID?
+    private(set) var revealRequest: SettingsSearchRevealRequest?
+
+    /// Navigates through the navigator, so history records the visit, then asks the detail
+    /// pane to reveal the item. A page result only navigates.
+    func open(_ resultID: SettingsSearchResult.ID, with navigator: SettingsNavigator)
+
+    /// Clears the request once revealed, so coming back to the page through history does not
+    /// reveal it again. Ignores a request that has already been replaced.
+    func markRevealed(_ request: SettingsSearchRevealRequest)
+}
+
+// SettingsConfiguration.swift — macOS
+extension SettingsConfiguration {
+    /// Sidebar style, and `searchFieldVisibility` is `.visible`, or `.automatic` with declarations.
+    func showsSearchField(hasDeclaredSearchEntries: Bool) -&gt; Bool
+}
+
+// SettingsNavigationStack.swift — iOS, Mac Catalyst, visionOS
+struct SettingsSearchDestination: Hashable {
+    let pageID: SettingsPage.ID
+    let itemID: SettingsSearchItem.ID
+}</code></pre>
+      <p>macOS 侧栏（<code>SettingsRootView.swift</code> 内，私有）：</p>
+<pre><code>private struct SettingsSidebar: View {
+    let pages: [SettingsPage]
+    let searchIndex: SettingsSearchIndex
+    let navigator: SettingsNavigator
+    let searchSession: SettingsSearchSession
+    let showsSearchField: Bool
+    let width: CGFloat
+    let iconSize: CGFloat
+
+    var body: some View {
+        Group {
+            if showsSearchField {
+                SettingsSidebarSearchContent(…)      // reads searchSession.query; .searchable(placement: .sidebar)
+            } else {
+                SettingsSidebarPageList(…)           // today's List(pages, selection:), unchanged
+            }
+        }
+        .toolbar(removing: .sidebarToggle)
+        .navigationSplitViewColumnWidth(width)       // still last — see SettingsWindow.md §8
+    }
+}</code></pre>
+      <ul>
+        <li><code>SettingsSidebarSearchContent</code> 的 body：查询去空白后为空时放页面列表，否则放 <code>SettingsSearchResultsList</code> 或 <code>ContentUnavailableView.search(text:)</code>；挂 <code>.searchable(text: $boundSession.query, placement: .sidebar)</code>、<code>.onSubmit(of: .search)</code>（选中第一条结果）、<code>.onChange(of: searchSession.query)</code>（清掉结果选中）。</li>
+        <li><code>SettingsSearchResultsList</code>：<code>List(results, selection: $boundSession.selectedResultID)</code>，<code>.onChange(of: searchSession.selectedResultID)</code> 里对非 <code>nil</code> 的值调用 <code>open(_:with:)</code>。选中绑定用 <code>@Bindable</code> 的 key path，不手写 <code>Binding(get:set:)</code>，与现有侧栏的写法一致。</li>
+        <li><code>SettingsDetailPane</code> 把 <code>selectedPage.content</code> 换成 <code>SettingsSearchRevealContainer(pageID:content:request: searchSession.revealRequest, onReveal: searchSession.markRevealed)</code>。详情区因此在揭示请求变化时多重算一次；请求只在用户选中结果时出现，代价可以接受。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <details>
+    <summary>现状代码</summary>
+    <div class="details-body">
+      <ul>
+        <li><code>SettingsPage</code>（<code>SettingsPage.swift:12</code>）只有 <code>id</code>、<code>title</code>、<code>icon</code> 三个公开属性和一个返回 <code>AnyView</code> 的内容闭包；三个公开初始化器的最后一个参数都是 <code>@ViewBuilder content</code>，宿主普遍用尾随闭包写。<code>SettingsPageBuilder</code>（<code>:87</code>）支持 <code>if</code>、<code>for</code>。</li>
+        <li><code>SettingsRootView</code>（<code>SettingsRootView.swift</code>）在 <code>init</code> 里预先算好 <code>pageIdentifiers</code>（<code>:40</code>），自带的 navigator 放在 <code>@State</code>（<code>:53</code>）。body 按样式分支；侧栏样式是 <code>NavigationSplitView { SettingsSidebar } detail: { SettingsDetailPane }</code>。根视图的文档说明它刻意不读 navigator 的被观察属性，导航时只让侧栏、详情、工具栏三块各自重算。</li>
+        <li><code>SettingsSidebar</code>（<code>:154</code>）是 <code>List(pages, selection: $boundNavigator.currentPageID)</code>（<code>:168</code>），外面依次套 <code>.toolbar(removing: .sidebarToggle)</code>（<code>:190</code>）和 <code>.navigationSplitViewColumnWidth(width)</code>（<code>:198</code>）。<strong>这两个修饰符的先后顺序有讲究</strong>：宽度必须在最外层，否则侧栏宽度悄悄退回 144 pt（<code>SettingsWindow.md</code> §8「Sidebar collapsing」，<code>SettingsWindowChromeTests</code> 守着）。</li>
+        <li><code>SettingsDetailPane</code>（<code>:204</code>）直接放 <code>selectedPage.content</code>（<code>:215</code>），没有滚动代理。页面一般是 <code>SettingsForm</code>，即 <code>Form</code> 加 <code>.formStyle(.grouped)</code>（<code>SettingsForm.swift:28</code>）。</li>
+        <li><code>SettingsNavigator.navigate(to:)</code>（<code>SettingsNavigator.swift:88</code>）记一次访问；导航到当前页什么也不做。navigator 只在 macOS 上存在。</li>
+        <li>三个 macOS 入口都经 <code>SettingsRootView</code>：<code>SettingsWindowController</code> 的侧栏样式在 <code>installSidebarContent()</code>（<code>SettingsWindowController.swift:110</code>）里托管它，<code>SettingsScene</code> 在 <code>SwiftUI.Settings</code> 里放它（<code>SettingsScene.swift:59</code>）。所以侧栏的改动只落在根视图一处。</li>
+        <li>iOS 宿主 <code>SettingsNavigationStack</code> 是 <code>NavigationStack { List(pages) { NavigationLink(value: page.id) } }</code>（<code>:53</code>），页面经 <code>navigationDestination(for: SettingsPage.ID.self)</code>（<code>:63</code>）推入；<code>SettingsViewController</code> 包着它。iOS 上没有 navigator，历史由 <code>NavigationStack</code> 管。</li>
+        <li><code>SettingsConfiguration</code> 只在 macOS 上存在；<code>init</code>（<code>:67</code>）的参数全部带默认值，最后一个是 <code>showsNavigationControls</code>。</li>
+        <li>测试只在 macOS 上编：测试 target 只在 AppKit 平台上依赖 <code>UIFoundationSettingsUI</code>（<code>Package.swift</code> 的 <code>UIFoundationTests</code>）。0043 的 iOS 宿主因此只做了交叉编译验证。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>上游与 SDK 的现成能力</summary>
+    <div class="details-body">
+      <p>出处：macOS 27.2 SDK 的 <code>SwiftUI.swiftinterface</code>、<code>SwiftUICore.swiftinterface</code>（Xcode 27.2，Swift 6.4.2）。</p>
+      <ul>
+        <li><code>View.searchable(text:placement:prompt:)</code>，<code>SearchFieldPlacement.sidebar</code> 在 macOS 上把搜索框放进 <code>NavigationSplitView</code> 的侧栏（macOS 12 起）。<code>prompt</code> 传 <code>nil</code> 时用系统自带、已本地化的「Search」。</li>
+        <li><code>ScrollViewReader</code> / <code>ScrollViewProxy.scrollTo(_:anchor:)</code>（macOS 11、iOS 14 起），按任意 <code>Hashable</code> 的 <code>.id</code> 找视图。</li>
+        <li><code>ContentUnavailableView.search(text:)</code>（macOS 14、iOS 17 起），系统自带的「无结果」画面。</li>
+        <li><code>View.onSubmit(of: .search)</code>：在搜索框里按回车。</li>
+        <li><code>View.searchFocused(_:)</code> 要 macOS 15、iOS 18，低于本包的 macOS 14 下限。</li>
+        <li><code>Visibility</code>（<code>.automatic</code> / <code>.visible</code> / <code>.hidden</code>）是 SwiftUI 表达「显示与否、可交给系统决定」的通用类型，<code>toolbar(_:for:)</code>、<code>searchSuggestions(_:for:)</code> 都用它。</li>
+        <li>「声明值后面接修饰方法」的先例：<code>TabContent.customizationID(_:)</code> 这类修饰方法挂在 <code>Tab</code> 这种声明值上，而不是视图上。</li>
+        <li>「标题之外的搜索词」在 Apple 框架里叫 keywords：Core Spotlight 的 <code>CSSearchableItemAttributeSet.keywords</code>（<code>CSSearchableItemAttributeSet_General.h:56</code>）、<code>NSUserActivity.keywords</code>。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>前人怎么做的</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>Aeastr/SettingsKit</strong>（<a href="https://github.com/Aeastr/SettingsKit">github.com/Aeastr/SettingsKit</a>，仍在维护，Swift 6.2，iOS 17 / macOS 14）搜索最完整：
+          <ul>
+            <li>控件上写 <code>.indexed(title, tags:)</code> 进索引，页面标题默认可搜，<code>.settingsSearchEntry(title:terms:)</code> 让搜索用的标签与显示的标签分开，<code>.unindexed()</code> 排除。</li>
+            <li>结果带面包屑；选中策略分「打开目标」「打开所在页」「就地揭示」。</li>
+            <li>揭示经一个 <code>revealRequest</code> 交给 App：App 自己用 <code>ScrollViewReader.scrollTo</code> 滚过去，再调用 <code>completeReveal</code>。macOS 上经 <code>.searchSuggestions</code> 给最近搜索。</li>
+            <li>呈现与存储都留给 App。它的索引靠遍历自己的 <code>SettingsContent</code> 声明树得到，不需要渲染页面——前提是页面整个写成它的声明式内容树。</li>
+          </ul>
+        </li>
+        <li><strong>aheze/Setting</strong>（<a href="https://github.com/aheze/Setting">github.com/aheze/Setting</a>）、<strong>inamiy/SherlockForms</strong>：都是可搜索的 result builder 设置库，分别从 2024、2023 年起不再维护。</li>
+        <li><strong>sindresorhus/Settings</strong>：没有搜索。</li>
+        <li><strong>本方案取 SettingsKit 的两点</strong>：页面标题默认可搜；揭示由「滚动代理 + id」完成。<strong>不取它的声明树</strong>：那要把页面改写成库的内容树，现有 <code>SettingsPage { 任意 View }</code> 的 API 就破坏了（决策日志）。本库的页面是任意 SwiftUI，不在屏幕上的页面根本不渲染，所以可搜的单项只能在声明页面的地方一并声明。</li>
+      </ul>
+    </div>
+  </details>
+  <details open>
+    <summary>验证过什么</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>小实验：不透明页面能否从外面滚到某个控件</strong>
+          <ul>
+            <li>做法：<code>NSHostingView</code> 托管一个根视图，根视图用 <code>ScrollViewReader</code> 包住一个 <code>AnyView</code>；<code>AnyView</code> 里是 48 行的分组 <code>Form</code>（6 个 <code>Section</code>，每个 8 个 <code>Toggle</code>，各带 <code>.id</code>），窗口 530 × 400、无边框、放在屏幕外。<code>onAppear</code> 之后<strong>延迟 0.6 秒</strong>调用 <code>proxy.scrollTo(&lt;id&gt;, anchor: .center)</code>，再读页面滚动视图的 <code>documentVisibleRect</code>。</li>
+            <li>结论：能。<code>ScrollViewReader</code> 不必知道页面内容，按 id 就找得到页面里任意深度的视图，包括页面子视图里的控件和 <code>Section</code> 本身；找不到的 id 什么也不做，不报错。分组 <code>Form</code> 背后是 SwiftUI 的 <code>HostingScrollView</code>。</li>
+            <li>证据（每条命令都是 <code>FormScrollProbe &lt;目标 id&gt;</code>，起点都是可见范围 y 0..400，文档高 2153）：<code>row-5-6</code> → <code>visible.y=1753..2153</code>（在表尾，居中被夹到底）；<code>row-2-3</code> → <code>677..1077</code>（居中）；某个 <code>Section</code> 的 id → <code>1023..1423</code>；页面子视图 <code>ChildRows</code> 里 <code>Toggle</code> 的 <code>nested-target</code> → <code>1564..1964</code>；没人用的 id → 仍是 <code>0..400</code>。</li>
+            <li>代码在 <code>/tmp/spikes/settings-form-scroll/</code>，只在本机，没有推送，也没有建 spike 分支（没用到项目代码）。环境 macOS 27.2，Swift 6.4.2。</li>
+          </ul>
+        </li>
+      </ul>
+      <div class="callout callout-warning">
+        <p class="callout-title">没验证的（都写进了落地步骤的验收）</p>
+        <ul>
+          <li><strong>导航后马上滚动行不行。</strong>实验等了 0.6 秒才滚；本方案是在切到新页的同一次更新之后、让出一次主线程就滚，此时 <code>Form</code> 是否已经排好版不知道。这是本方案最大的技术风险，步骤 4 的端到端测试专门量它。</li>
+          <li><strong>macOS 14、15 上的行为。</strong>实验只在 27.2 上做过，本包的下限是 macOS 14。</li>
+          <li><strong>iOS、Mac Catalyst、visionOS 上的滚动。</strong>那里的分组 <code>Form</code> 是按需创建行的 UIKit 列表，屏幕外的行可能还不存在，<code>scrollTo</code> 能否找到行里面的控件不知道。</li>
+          <li><strong><code>.searchable(placement: .sidebar)</code> 与侧栏那对修饰符的相互影响</strong>：侧栏宽度能否保住、macOS 26 起搜索框会不会被搬进工具栏。</li>
+          <li><strong>控件上已经有宿主自己的 <code>.id</code> 时</strong>，再套一层 <code>.id</code> 后哪一个对 <code>scrollTo</code> 生效。</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <h3>源码兼容性（source compatibility）</h3>
+  <p>纯新增：</p>
+  <ul>
+    <li>新增 <code>SettingsSearchItem</code>、<code>SettingsSearchItemBuilder</code>、<code>View.settingsSearchTarget(_:)</code>、<code>SettingsPage.searchKeywords(_:)</code>、<code>SettingsPage.searchItems(_:)</code>。</li>
+    <li><code>SettingsConfiguration.init</code> 在末尾多一个带默认值的 <code>searchFieldVisibility:</code>；<code>SettingsNavigationStack.init</code>、<code>SettingsViewController.init</code> 在 <code>pages:</code> 之前多一个带默认值的 <code>searchFieldVisibility:</code>。按标签调用、<code>super.init(title:pages:)</code> 都照常编译。</li>
+    <li>行为：取默认值 <code>.automatic</code> 且一页都没声明搜索的宿主，界面与现在完全相同。</li>
+    <li>宿主模块里若自己有叫 <code>SettingsSearchItem</code> 的类型，引用时要加模块名；可能性很小。</li>
+  </ul>
+  <h3>ABI 兼容性</h3>
+  <p>不适用 —— 本库以 SPM 源码分发，使用方每次重新编译。</p>
+  <h3>下游影响</h3>
+  <p>本地检出里检索 <code>SettingsPage(</code>、<code>SettingsWindowController(</code> 等得到：</p>
+  <ul>
+    <li><strong>本仓库</strong>：只改 <code>UIFoundationSettingsUI</code>、它的测试和示例 App 的设置 demo；<code>UIFoundationSettings</code> 不变。</li>
+    <li><strong>LyricsX</strong>：10 页，经 <code>LyricsXSettingsWindowController : SettingsWindowController</code> 与侧栏样式接入，每页在自己文件的 <code>static var settingsPage</code> 里建 <code>SettingsPage</code>。默认 <code>.automatic</code>，不声明就没有搜索框；它页数最多，是最自然的第一个采用者，声明就加在各页的 <code>settingsPage</code> 上。</li>
+    <li><strong>XCOrganizer</strong>：4 页，经 <code>SettingsWindowController</code> 接入，行为不变。</li>
+    <li><strong>ReverseEngineeringToolbox</strong>：1 页，经 <code>ApplicationSettingsWindowController</code> 接入，行为不变；只有一页时搜索没有意义，保持默认即可。</li>
+    <li><strong>HerdrSidecar</strong>：只用模型层（<code>SettingsAccess</code>、<code>SidecarSettings</code> 建在 <code>UIFoundationSettings</code> 上），没有 <code>SettingsPage</code>，不受影响。</li>
+    <li><strong>RuntimeViewer</strong>：设置窗口仍是自己的 <code>RuntimeViewerSettingsUI.SettingsRootView</code>（0002 的回接还没做），没有用本库的 <code>SettingsPage</code>，不受影响。</li>
+  </ul>
+  <h3>文档与示例</h3>
+  <p>release note 写一句：设置界面新增搜索——<code>SettingsPage</code> 上声明 <code>searchItems</code>，页面里用 <code>settingsSearchTarget(_:)</code> 标出控件。</p>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <p>测试命令统一为 <code>queued-build swift test --traits Settings --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/UIFoundation-SettingsSearch --filter &lt;套件&gt;</code>，按项目记忆放在家里的 MacBook Pro 上跑（代码经 git 拉取）。「通过」指原始退出码为 0，输出以 <code>Test run with … tests</code> 汇总行结尾，且没有失败。窗口测试只用 <code>Task.yield()</code> 等待，不用真实时间；高亮计时用测试注入的立即时钟；不模拟点击，选中结果一律直接写会话状态或调用 <code>open(_:with:)</code>。</p>
+  <div class="table-wrap">
+  <table class="wrap-code">
+    <thead><tr><th>步骤</th><th>做什么</th><th>依赖</th><th>行为</th><th>验收</th><th>证据</th></tr></thead>
+    <tbody>
+      <tr><td class="numeric">1</td><td>声明 API（改动地图第 1–3 行）</td><td>无</td><td><code>pageWithoutDeclarationsHasNoSearchEntries</code>、<code>searchKeywordsAppendAcrossCalls</code>、<code>searchItemsAppendAcrossCallsInDeclarationOrder</code>、<code>searchItemsBuilderSupportsIfForAndAvailability</code>、<code>existingPageInitializersStillCompileUnchanged</code></td><td><code>--filter SettingsSearchDeclarationTests</code> 通过；<code>UIFoundationSettingsUI</code> 按 0043 的做法交叉编译到 iOS 模拟器、Mac Catalyst、visionOS 模拟器，退出码都是 0</td><td>（实现时填）</td></tr>
+      <tr><td class="numeric">2</td><td>匹配与排序（第 4、5 行）</td><td>1</td><td><code>emptyOrWhitespaceQueryHasNoResults</code>、<code>pageTitlesMatchWithoutDeclarations</code>、<code>matchingIgnoresCaseDiacriticsAndWidth</code>、<code>wordPrefixMatchesInsideTitles</code>、<code>substringMatchesInsideWords</code>、<code>everyQueryWordMustMatch</code>、<code>keywordsFindWhatTitlesDoNot</code>、<code>itemsDoNotMatchOnTheirPageTitle</code>、<code>betterTiersRankFirst</code>、<code>tiesKeepDeclarationOrderWithPagesBeforeTheirItems</code>、<code>chineseTitlesMatchByPrefixAndSubstring</code>、<code>hasDeclaredSearchEntriesOnlyWithKeywordsOrItems</code></td><td><code>--filter SettingsSearchIndexTests</code> 通过</td><td>（实现时填）</td></tr>
+      <tr><td class="numeric">3</td><td>滚动与高亮（第 6–8 行）</td><td>1</td><td><code>revealScrollsTheFormToTheTarget</code>（屏幕外窗口里 48 行的分组 <code>Form</code>，照小实验的形状，揭示后目标在可见范围内）、<code>revealReachesATargetInsideAChildView</code>、<code>revealOfAnUnmarkedItemLeavesTheFormWhereItIs</code>、<code>revealIgnoresARequestForAnotherPage</code>、<code>onlyTheRequestedTargetIsHighlighted</code>（页面里放一个读环境值的探针视图）、<code>highlightEndsAfterItsDuration</code>（立即时钟）、<code>anotherRequestForTheSameItemRevealsAgain</code></td><td><code>--filter SettingsSearchRevealTests</code> 通过；失败信息带揭示前后的 <code>documentVisibleRect</code></td><td>（实现时填）</td></tr>
+      <tr><td class="numeric">4</td><td>macOS 侧栏：搜索框、结果、打开结果（第 9–14 行）</td><td>2、3</td><td><code>defaultSearchFieldVisibilityIsAutomatic</code>、<code>automaticShowsTheFieldOnlyWithDeclarations</code>、<code>visibleShowsTheFieldForPageTitlesAlone</code>、<code>hiddenNeverShowsTheField</code>、<code>toolbarStyleNeverShowsTheField</code>、<code>searchFieldSitsInTheSidebarNotTheToolbar</code>（窗口里找到的 <code>NSSearchField</code> 在侧栏一栏之内，工具栏项与改动前相同）、<code>nonEmptyQueryShowsResultsInsteadOfPages</code>（侧栏列表的行数等于结果数）、<code>openingAResultOnAnotherPageRecordsOneVisit</code>、<code>openingAResultOnTheCurrentPageAddsNoVisitButReveals</code>、<code>openingAPageResultMakesNoRevealRequest</code>、<code>changingTheQueryClearsTheResultSelection</code>、<code>clearingTheQueryRestoresThePageListAndSelection</code>、<code>goingBackAfterARevealDoesNotRevealAgain</code>、<code>revealRunsRightAfterNavigatingToAnotherPage</code>（端到端：从 General 打开 Editor 页的单项，目标进入可见范围）</td><td><code>--filter "SettingsSearchSidebarTests|SettingsConfigurationTests"</code> 通过；<code>SettingsWindowChromeTests</code>（侧栏 185 pt、收起按钮被移除）与 <code>SettingsNavigationControlsTests</code> 仍然通过。<code>revealRunsRightAfterNavigatingToAnotherPage</code> 失败时按方案「揭示」一节的退路改实现并记决策日志，不改测试</td><td>（实现时填）</td></tr>
+      <tr><td class="numeric">5</td><td>三个 macOS 宿主都有搜索（第 14、15 行）</td><td>4</td><td><code>windowControllerShowsTheSearchField</code>、<code>embeddedRootViewShowsTheSearchField</code>（<code>NSHostingView</code> 嵌在宿主自己的视图里，窗口没有 SwiftUI 工具栏）、<code>sidebarSceneShowsTheSearchField</code>（退出测试，子进程结尾打印 <code>DONE</code>，照 <code>SettingsSceneTests</code> 现有写法）</td><td><code>--filter "SettingsSearchSidebarTests|SettingsSceneTests"</code> 通过（scene 测试要 macOS 26 及以上）</td><td>（实现时填）</td></tr>
+      <tr><td class="numeric">6</td><td>示例 App：Workbench 设置可搜（第 16 行）</td><td>4</td><td>General、Appearance、Editor、Updates、Advanced 各声明两三个单项，对应控件标上 <code>settingsSearchTarget</code>；Appearance 加页面搜索词；工作区页按工作区名生成单项</td><td>按项目说明把树 rsync 到名为 <code>UIFoundation</code> 的临时目录，<code>swift-xcode-build build --project UIFoundationExample-macOS/UIFoundationExample-macOS.xcodeproj --scheme UIFoundationExample-macOS -- CODE_SIGNING_ALLOWED=NO</code> 退出码 0</td><td>（实现时填）</td></tr>
+      <tr><td class="numeric">C1</td><td><strong>检查点：macOS 上能用</strong></td><td>4、5、6</td><td>—</td><td>自动部分由步骤 4、5 的测试覆盖。要你看——打开 Settings Window demo 的侧栏样式窗口（要点击才能打开，截图做不到）：输入「font」看结果与第二行页名；选中后切页、滚动、高亮的观感与时长；后退回到原页；回车打开第一条；无结果画面；清空后的选中项；深浅色；macOS 26 起侧栏搜索框的玻璃外观</td><td>（实现时填）</td></tr>
+      <tr><td class="numeric">7</td><td>iOS、Mac Catalyst、visionOS 的列表宿主（第 17、18 行）</td><td>2、3</td><td><code>navigationStackShowsTheSearchFieldPerVisibility</code>、<code>nonEmptyQueryListsResultsInsteadOfPages</code>、<code>itemResultPushesThePageAndRevealsTheItem</code>、<code>pageResultPushesThePageOnly</code>、<code>settingsViewControllerPassesVisibilityThrough</code>。测试 target 在这些平台上不链接 <code>UIFoundationSettingsUI</code>，这些行为测不到（0043 同样如此），由右边的验收覆盖</td><td>交叉编译到 iOS 模拟器、iOS 真机、Mac Catalyst、visionOS 模拟器，退出码都是 0。要你看——在 iOS 模拟器或真机上点开结果，看滚动与高亮（开模拟器要用户另行授权；屏幕外的行能否被滚到是这里最大的未知）</td><td>（实现时填）</td></tr>
+      <tr><td class="numeric">8</td><td>在 macOS 26 上复测滚动与搜索框（不改代码）</td><td>3、4、5</td><td>—</td><td>在 Ultra 上的 macOS 26 虚拟机（<code>xcode-build-and-test</code> skill 的「macOS 26 环境」，Xcode 26.6）跑 <code>--filter "SettingsSearchRevealTests|SettingsSearchSidebarTests|SettingsWindowChromeTests"</code>，全部通过。macOS 14、15 不复测，作为已知风险写进使用指南的「Search」一节</td><td>（实现时填）</td></tr>
+      <tr><td class="numeric">C2</td><td><strong>检查点：全量</strong></td><td>1 到 8</td><td>—</td><td>全 trait 构建（<code>swift build --traits AppKitPlus,AppleInternal,FilterUI,IDEIcons,Navigation,NSAttributedStringBuilder,QuickActionBar,Settings,SpotlightPanel,StatusItemController,SystemHUD,TabBar,WelcomePanel</code>）退出码 0；<code>--filter Settings</code> 的全部设置测试通过；示例 App 构建退出码 0</td><td>（实现时填）</td></tr>
+      <tr><td class="numeric">9</td><td>文档（第 19、20 行）</td><td>C2</td><td><code>SettingsWindow.md</code> 新增「Search」一节：声明单项与标记控件、匹配规则、开关的三个取值、选中后发生什么、iOS 上的样子；契约写明「声明了却没标出的单项只打开页面」「同页标识不能重复」「<code>settingsSearchTarget</code> 给控件一个自己的标识」「工具栏样式没有搜索」；开头摘要、目录、§4 配置示例（加 <code>searchFieldVisibility</code>）、§7 重算说明同步；索引登记</td><td><code>rg -n "settingsSearchTarget|searchFieldVisibility|searchItems" Documentations/SettingsWindow.md</code> 有结果；新加的相对链接逐个能打开</td><td>（实现时填）</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>工具栏样式的搜索。</strong>那里的工具栏归标签所有：AppKit 那套里 <code>NSTabViewController</code> 是工具栏的 delegate，SwiftUI 那套由 <code>Settings</code> scene 的私有标签样式生成工具栏，都没有放搜索框的现成位置；而且没有侧栏可以列结果，要另设计弹出的结果列表。Safari、Mail 这类经典设置窗口本身也没有搜索。</li>
+    <li><strong>⌘F 聚焦搜索框。</strong>需要的 <code>searchFocused(_:)</code> 要 macOS 15、iOS 18，高于本包下限。</li>
+    <li><strong>公开深链</strong>：<code>navigate(to:revealing:)</code> 之类，让宿主从菜单或通知直接打开到某一项；以及宿主可写的查询。目前没有调用点要它。</li>
+    <li><strong>最近搜索</strong>：SettingsKit 在 macOS 上经 <code>searchSuggestions</code> 给最近搜索，等有人要再加。</li>
+    <li><strong>漏标的诊断。</strong>声明了却没标出的单项目前静默。iOS 的列表按需创建行，不能靠「渲染时登记」来判断目标存不存在，要另想办法。</li>
+    <li><strong>辅助功能。</strong>揭示后把 VoiceOver 焦点移到目标、或播报一句，这次没做。</li>
+    <li><strong>macOS 14、15 上的复测。</strong>没有现成环境，用户决定暂不为此新建虚拟机；等有宿主在这两个版本上报告问题再补。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>12 条，最近一条：揭示用 ScrollViewReader 包页面加库私有的 id 类型</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-16</td><td>Created as Draft</td><td>调研第三方设置框架后，搜索是本库设置界面最显眼的缺口。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>粒度：页面加页面上声明的单项</td><td>用户定的。不在屏幕上的页面不渲染，单项只能在声明页面处声明，页面里用修饰符标位置；页面标题默认可搜；只做纯新增。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>选中结果：经 navigator 导航、滚到控件、短暂高亮</td><td>用户定的。经 <code>SettingsNavigator</code> 走，前进、后退历史照常记录。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>否：把页面改写成声明式内容树</td><td>用户否了 SettingsKit 那种做法：要把页面改写成库的内容树，会破坏 <code>SettingsPage { 任意 View }</code> 的 API。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>可选工序</td><td>用了带验收、做小实验，没用独立方案对比。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>第一版范围：macOS 侧栏样式与 iOS 列表宿主，工具栏样式不加</td><td>默认取法，用户可推翻。工具栏样式没有放搜索框与结果的现成位置，列为后续项。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>匹配：折叠大小写与变音符号，单词前缀与子串，按命中质量排序、同档按声明顺序</td><td>默认取法，用户可推翻。起草时补充：全半角也折叠；查询每个词都要命中；单项不按所在页标题匹配，免得搜页名列出整页。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>查询不为空时侧栏改列结果，清空后回到页面列表与当前选中</td><td>默认取法，用户可推翻；即系统设置的行为。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>开关用 <code>searchFieldVisibility: Visibility</code>，默认 <code>.automatic</code></td><td>起草时定的，用户可推翻。有页面声明了搜索才显示：现有宿主更新后外观不变，采用搜索的宿主不必再找开关；<code>Visibility</code> 是 SwiftUI 的既有类型。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>声明挂在 <code>SettingsPage</code> 的修饰方法上，不加初始化器参数</td><td>起草时定的。三个初始化器都以尾随闭包收尾，修饰方法不动它们，有 SwiftUI <code>Tab</code> 修饰方法的先例。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>标记修饰符叫 <code>settingsSearchTarget</code>，单项标识必须显式给</td><td>起草时定的。anchor 在 SwiftUI 的滚动 API 里另有含义；标识要与页面里的修饰符对上，不能取会被本地化的标题。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>macOS 14、15 不复测，标为已知风险</td><td>用户决定：现有环境只有 macOS 26 虚拟机，不为此新建 macOS 14 虚拟机；步骤 8 改为在 macOS 26 上复测，风险写进使用指南。</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>揭示用 <code>ScrollViewReader</code> 包页面加库私有的 id 类型</td><td>小实验证实不透明页面能按 id 滚到任意深度的控件；私有类型不会与宿主自己的 <code>.id</code> 相等。导航后立刻滚动是否可行没验证，交给步骤 4 的测试。</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>

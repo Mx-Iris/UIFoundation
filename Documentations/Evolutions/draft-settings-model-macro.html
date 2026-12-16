@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 用宏生成设置模型的持久化观察</title>
+<style>
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   Copy this whole <style> block verbatim. Page-specific rules, if any, go only
+   in the marked block at the end. Must render in WebKit (Safari, Xcode preview,
+   Quick Look): no JavaScript, no external resources. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+
+/* ===== Page-specific styles (only for elements the shared style lacks, e.g. UI mockups) ===== */
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 用宏生成设置模型的持久化观察</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-16</dd></div>
+    <div><dt>创建日期</dt><dd>2026-12-16</dd></div>
+    <div><dt>作者</dt><dd>JH</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>所属愿景</dt><dd>无</dd></div>
+    <div><dt>实现分支 / PR</dt><dd><code>feature/settings-model-macro</code></dd></div>
+    <div><dt>原文</dt><dd><code>draft-settings-model-macro.md</code></dd></div>
+  </dl>
+  <p><strong>关联提案</strong>：<a href="0005-observable-settings-model.md">0005 可观察的设置模型</a>、<a href="0042-settings-store-on-all-platforms.md">0042 设置存储覆盖全部平台</a>、<a href="draft-settings-external-change-reload.md">draft 设置文件被外部改动时自动回读</a>（用本提案的属性表做逐分支合并）、<a href="draft-settings-icloud-sync.md">draft 设置分支经 iCloud 同步</a>（用本提案的属性表和宏）</p>
+  <p><strong>配套文档</strong>：待定 —— 落地时登记实现说明 / 使用指南的链接</p>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">前期调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>新增 <code>@SettingsModel</code> 宏。把它贴在设置模型类上，就会自动生成 <code>accessPersistedValues()</code>，并生成一张逐分支的属性表。不该触发保存的属性用 <code>@PersistenceIgnored</code> 排除。宿主不用再手写那份分支列表，「漏写一个分支，改它就不会保存」的坑从此消失。Codable 仍由宿主负责（MetaCodable 或手写）。属性表留给后续两份提案，用于逐分支合并和逐分支同步。</p>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <p><strong>手写列表的约定会悄无声息地失效。</strong> <code>SettingsModel</code> 要求宿主实现 <code>accessPersistedValues()</code>，在里面逐个读出每个会被编码的属性（<code>Sources/UIFoundationSettings/PersistentSettings.swift:30</code>）。<code>SettingsStore</code> 在 <code>withObservationTracking</code> 里调用它，靠这次读取得知哪些属性需要观察（<code>Sources/UIFoundationSettings/SettingsStore.swift:224</code>）。使用指南把这一条列为第一条约定（<code>Documentations/SettingsWindow.md</code> §8「Every encoded property must be read by <code>accessPersistedValues()</code>」）：漏写的分支照样会被编码，但单独改它永远不会触发保存。编译器不会报错，运行时也不报错，只有用户发现「重启后设置没了」才会暴露。</p>
+  <p><strong>下游五个模型全部手写这份列表</strong>，而且要和属性声明、编码键保持同步：</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>下游</th><th>文件</th><th>手写的分支数</th></tr></thead>
+    <tbody>
+      <tr><td>LyricsX</td><td><code>LyricsXPackage/Sources/LyricsXSettings/Settings.swift</code></td><td class="numeric">8</td></tr>
+      <tr><td>XCOrganizer</td><td><code>XCOrganizerPackage/Sources/XCOrganizerAppCore/Settings/Settings.swift</code></td><td class="numeric">4</td></tr>
+      <tr><td>HerdrSidecar</td><td><code>HerdrSidecarPackage/Sources/HerdrSidecarAppCore/Settings/SidecarSettings.swift</code></td><td class="numeric">3</td></tr>
+      <tr><td>ReverseEngineeringToolbox</td><td><code>Components/Sources/SettingsCore/Settings.swift</code></td><td class="numeric">有</td></tr>
+      <tr><td>本仓库示例 App</td><td><code>UIFoundationExample-macOS/…/Demos/SettingsDemoViewController.swift:242</code></td><td class="numeric">7</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>XCOrganizer 在这个方法上写了 15 行注释，专门警告另一个同样不报错的坑：分支要是改成引用类型，原地修改不会触发观察，「所有设置都悄悄不再保存」。</p>
+  <p><strong>后续两份提案需要知道模型有哪些分支。</strong> 外部改动回读要按分支合并，iCloud 同步要每个分支占一个键。目前 store 只把模型当成一个整体的 <code>Codable</code> 值，不知道它由哪些分支组成。</p>
+  <p><strong>同类框架已经用宏解决了这个问题。</strong> fatbobman/ObservableDefaults 用类级宏把 <code>@Observable</code> 模型的属性接到 UserDefaults，不需要宿主逐个列出属性（见前期调研）。</p>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <h3>模块与依赖（改动前后）</h3>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 300" role="img" aria-label="Module dependencies">
+    <rect class="box-kept" x="20" y="24" width="300" height="46" rx="6"/><text x="32" y="52">UIFoundationSettingsUI</text>
+    <rect class="box-changed" x="20" y="124" width="300" height="52" rx="6"/><text x="32" y="146">UIFoundationSettings</text><text class="caption" x="32" y="164">#if Settings; no dependencies before</text>
+    <rect class="box-added" x="20" y="226" width="300" height="52" rx="6"/><text x="32" y="248">UIFoundationSettingsMacrosTests</text><text class="caption" x="32" y="266">test target</text>
+    <rect class="box-added" x="390" y="24" width="300" height="52" rx="6"/><text x="402" y="46">OSToolbox</text><text class="caption" x="402" y="64">@Loggable / #log</text>
+    <rect class="box-added" x="390" y="124" width="300" height="52" rx="6"/><text x="402" y="146">UIFoundationSettingsMacros</text><text class="caption" x="402" y="164">.macro target</text>
+    <rect class="box-added" x="390" y="226" width="300" height="52" rx="6"/><text x="402" y="256">SwiftSyntaxMacrosGenericTestSupport</text>
+    <rect class="box-added" x="760" y="118" width="220" height="64" rx="6"/><text x="772" y="140">swift-syntax</text><text class="caption" x="772" y="157">"600.0.0" ..&lt; "604.0.0"</text><text class="caption" x="772" y="172">already pinned at 603.0.2</text>
+    <path class="arrow" d="M 170 70 L 170 124"/>
+    <path class="arrow" d="M 320 140 L 355 140 L 355 50 L 390 50"/>
+    <path class="arrow" d="M 320 150 L 390 150"/>
+    <path class="arrow" d="M 320 244 L 360 244 L 360 166 L 390 166"/>
+    <path class="arrow" d="M 320 262 L 390 262"/>
+    <path class="arrow" d="M 690 150 L 760 150"/>
+  </svg>
+  </div>
+  <p class="figure-caption">箭头指向被依赖的一方。<code>UIFoundationSettings</code> 原本没有任何依赖，改动后依赖新的宏 target 和 <code>OSToolbox</code>；测试 target 依赖宏 target 与 <code>SwiftSyntaxMacrosGenericTestSupport</code>。</p>
+
+  <h3>宏展开（宿主写的 → 编译器看到的）</h3>
+<pre><code>  @Observable                              @Observable
+  @SettingsModel                           final class Settings: PersistentSettings {
+  final class Settings: PersistentSettings {   var general = General()
+      var general = General()                  var appearance = Appearance() { didSet { … } }
+      var appearance = Appearance() {          @PersistenceIgnored var lastOpenedPage = ""
+          didSet { … }                         @ObservationIgnored var relay: Relay?
+      }                                  +     @MainActor func accessPersistedValues() {
+      @PersistenceIgnored                +         _ = general
+      var lastOpenedPage = ""            +         _ = appearance
+      @ObservationIgnored                +     }
+      var relay: Relay?                  +     @MainActor static var persistedProperties: [PersistedProperty&lt;Settings&gt;] {
+      static let store = …               +         [PersistedProperty(\Settings.general, name: "general"),
+  }                                      +          PersistedProperty(\Settings.appearance, name: "appearance")]
+                                         +     }
+                                               static let store = …
+                                           }
+                                           (no extension: PersistentSettings already implies SettingsModel)</code></pre>
+
+  <h3>谁用属性表</h3>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 220" role="img" aria-label="Consumers of the property table">
+    <rect class="box-added" x="20" y="84" width="300" height="52" rx="6"/><text x="32" y="106">SettingsModel</text><text x="32" y="124">  .persistedProperties</text>
+    <rect class="box-changed" x="430" y="14" width="550" height="52" rx="6"/><text x="442" y="36">SettingsStore.armPersistenceObservation()</text><text class="caption" x="442" y="54">reference-type check, once · (this proposal)</text>
+    <rect class="box-added" x="430" y="84" width="550" height="52" rx="6"/><text x="442" y="106">SettingsStore merge on external change</text><text class="caption" x="442" y="124">encodedValue / copyValue · (external-change-reload)</text>
+    <rect class="box-added" x="430" y="154" width="550" height="52" rx="6"/><text x="442" y="176">SettingsCloudSynchronizer</text><text class="caption" x="442" y="194">encodedValue / decodeValue · (icloud-sync)</text>
+    <path class="arrow" d="M 430 40 L 375 40 L 375 100 L 320 100"/>
+    <path class="arrow arrow-weak" d="M 430 110 L 320 110"/>
+    <path class="arrow arrow-weak" d="M 430 180 L 375 180 L 375 120 L 320 120"/>
+  </svg>
+  </div>
+  <p class="figure-caption">箭头从使用方指向属性表。实线是本提案里的用法；虚线来自后续两份提案（外部改动回读、iCloud 同步）。</p>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <p>无：本提案只改模型层与宏，不涉及界面。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Package.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增依赖 swift-syntax <code>"600.0.0" ..&lt; "604.0.0"</code>；新增 <code>.macro(name: "UIFoundationSettingsMacros")</code>；<code>UIFoundationSettings</code> 依赖它，并依赖 <code>OSToolbox</code>；新增测试 target <code>UIFoundationSettingsMacrosTests</code></td><td>宏需要独立的编译单元；日志宏需要 <code>OSToolbox</code></td><td class="numeric">1</td></tr>
+      <tr><td><code>Package.resolved</code></td><td><span class="tag tag-changed">修改</span></td><td>只更新 <code>originHash</code>（<code>shasum -a 256 Package.swift</code>），各个 pin 不动</td><td>改 manifest 后哈希不匹配，SwiftPM 会在不带 trait 的情况下重新解析，进而删掉 AppKitPlus 的 pin（见 CLAUDE.md）</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsMacros/UIFoundationSettingsMacrosPlugin.swift</code> · <code>UIFoundationSettingsMacrosPlugin</code></td><td><span class="tag tag-added">新增</span></td><td><code>CompilerPlugin</code> 入口</td><td>宏插件入口</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/UIFoundationSettings/SettingsModelMacros.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>@SettingsModel</code>、<code>@PersistenceIgnored</code> 的宏声明</td><td>对外入口</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/UIFoundationSettings/PersistedProperty.swift</code> · <code>PersistedProperty</code></td><td><span class="tag tag-added">新增</span></td><td>公开的 <code>name</code> 与构造器；internal 的读取、编码比较、复制、解码写回</td><td>属性表的元素</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/UIFoundationSettings/PersistentSettings.swift</code> · <code>SettingsModel</code></td><td><span class="tag tag-changed">修改</span></td><td>新增要求 <code>static var persistedProperties</code>，默认实现返回空数组；更新文档注释示例为宏写法</td><td>属性表的入口；手写模型照旧编译</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsMacros/SettingsModelMacro.swift</code> · <code>SettingsModelMacro</code></td><td><span class="tag tag-added">新增</span></td><td>member + extension 宏实现：收集属性、生成两个成员、补遵循、诊断</td><td>核心</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsMacros/PersistenceIgnoredMacro.swift</code> · <code>PersistenceIgnoredMacro</code></td><td><span class="tag tag-added">新增</span></td><td>展开为空的 peer 宏</td><td>标记</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsMacros/SettingsModelDiagnostic.swift</code> · <code>SettingsModelDiagnostic</code></td><td><span class="tag tag-added">新增</span></td><td>三条诊断消息与 fix-it</td><td>宏报错</td><td class="numeric">3</td></tr>
+      <tr><td><code>Tests/UIFoundationSettingsMacrosTests/SettingsModelMacroTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>展开快照：各种属性写法、两种顺序、诊断与 fix-it</td><td>宏的契约</td><td class="numeric">3</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/PersistedPropertyTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>手写表的四种操作</td><td>表的契约</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsModelMacroBehaviorTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>贴宏的模型接上 store：每个分支的修改都会保存，被排除的不保存，带 <code>didSet</code> 的照常</td><td>端到端行为</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/UIFoundationSettings/SettingsStore.swift</code> · <code>SettingsStore</code></td><td><span class="tag tag-changed">修改</span></td><td>第一次挂观察时检查属性表，对引用类型分支报一次日志；类型标 <code>@Loggable</code></td><td>提议方案第 6 条</td><td class="numeric">5</td></tr>
+      <tr><td><code>UIFoundationExample-macOS/…/Demos/SettingsDemoViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>示例模型改用 <code>@SettingsModel</code>，删掉手写的 <code>accessPersistedValues()</code>；手写 Codable 保留</td><td>演示新写法</td><td class="numeric">6</td></tr>
+      <tr><td><code>Documentations/SettingsWindow.md</code></td><td><span class="tag tag-changed">修改</span></td><td>§1 与 §2 的示例换成宏写法；§8 的第一条约定改为「用宏就不必手写；不用宏时照旧」，并补上 <code>@PersistenceIgnored</code> 与编码的关系、引用类型分支的提醒</td><td>使用指南与行为同批改</td><td class="numeric">6</td></tr>
+      <tr><td><code>AgentPlugins/uifoundation/skills/uifoundation-settings-layer/SKILL.md</code></td><td><span class="tag tag-changed">修改</span></td><td>第 26、81、275 行附近讲 <code>accessPersistedValues()</code> 的地方改成推荐宏</td><td>skill 描述的公开 API 变了</td><td class="numeric">6</td></tr>
+      <tr><td><code>AgentPlugins/uifoundation/.claude-plugin/plugin.json</code>、<code>.codex-plugin/plugin.json</code></td><td><span class="tag tag-changed">修改</span></td><td><code>version</code> 1.6.0 → 1.7.0</td><td>插件只在版本号变化时更新</td><td class="numeric">6</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <ol>
+    <li><strong><code>@SettingsModel</code> 宏</strong>贴在设置模型类上，与 <code>@Observable</code> 并用，顺序不限。它做两件事：
+      <ul>
+        <li>成员部分：生成 <code>accessPersistedValues()</code>，逐个直接读取被持久化的属性（<code>_ = general</code>），和手写版完全一样，展开结果一眼能看懂；再生成 <code>static var persistedProperties</code>，即属性表。</li>
+        <li>extension 部分：类还没有遵循 <code>SettingsModel</code> 时，补上这个遵循。类已经写了 <code>: PersistentSettings</code>（它细化自 <code>SettingsModel</code>）时，编译器不会要求宏再补，这一部分就不生成任何东西。</li>
+      </ul>
+    </li>
+    <li><strong>哪些属性算被持久化的</strong>：类体内直接声明的实例存储 <code>var</code>，带 <code>willSet</code> / <code>didSet</code> 的也算。以下几类排除：
+      <ul>
+        <li><code>let</code>：不会变，无需观察；</li>
+        <li><code>static</code> / <code>class</code> 属性和计算属性；</li>
+        <li>标了 <code>@ObservationIgnored</code> 的：本来就观察不到；</li>
+        <li>标了 <code>@PersistenceIgnored</code> 的。</li>
+      </ul>
+      <p>一行声明多个变量（<code>var a = 1, b = 2</code>）时逐个计入。</p>
+    </li>
+    <li><strong><code>@PersistenceIgnored</code></strong> 是一个展开为空的标记，只给 <code>@SettingsModel</code> 读。带这个标记的属性改了不会触发保存，后续的逐分支合并和同步也会跳过它。它<strong>不影响编码</strong>：编码仍归宿主管，不想写进文件的属性，宿主还要在 Codable 里把它排除（例如 MetaCodable 的 <code>@IgnoreCoding</code>）。使用指南要把这一点写明。</li>
+    <li><strong>属性表 <code>PersistedProperty&lt;Model&gt;</code></strong>：一项对应一个被持久化的顶层属性，带属性名和一个可写的 key path。对外只公开名字和构造器，生成的代码要用它们，手写模型也可以自己拼一张表。表项提供的读取、编码比较、实例间复制、解码写回这四种操作都是 <code>internal</code>，只给 store 和后续两份提案用。编码比较用带 <code>.sortedKeys</code> 的 <code>JSONEncoder</code>，同样的值总是得到同样的字节。</li>
+    <li><strong><code>SettingsModel</code> 新增要求 <code>static var persistedProperties</code></strong>，默认实现返回空数组，手写的模型不用改就能编译。空表的意思只有一个：「这个模型没有提供逐分支信息」，用到它的功能各自退化（规则写在对应提案里）。<code>accessPersistedValues()</code> 仍是没有默认实现的要求，不用宏也不手写时照旧编译报错，不会悄悄退化成什么都不观察。</li>
+    <li><strong>引用类型分支的运行时提醒</strong>：store 第一次挂观察时检查属性表。值是类类型的分支，用 <code>#log(.fault)</code> 报一次「这个分支是引用类型，原地修改不会触发保存」。只报一次，不 trap，因为整体替换这类分支仍然有效，有的宿主可能有意这样用。数组、可选值里装着类的情况不报，只在使用指南里提醒。</li>
+    <li><strong>宏的诊断</strong>：
+      <ul>
+        <li>贴在非 class 上：报错。</li>
+        <li>贴在非 <code>final</code> 的 class 上：报错，并给出加上 <code>final</code> 的 fix-it。属性表的类型是 <code>[PersistedProperty&lt;Self&gt;]</code>，生成代码里写的是具体类名，非 final 的类满足不了这个要求，与其让用户看到一串看不懂的类型错误，不如直接报出原因。</li>
+        <li>一个被持久化的属性都没有：警告。</li>
+      </ul>
+    </li>
+    <li><strong>宏所在的位置</strong>：新增宏 target <code>UIFoundationSettingsMacros</code>，<code>UIFoundationSettings</code> 依赖它。本包直接依赖 swift-syntax，版本约束与 FrameworkToolbox 一致（<code>"600.0.0" ..&lt; "604.0.0"</code>），依赖图里不会多出新版本。宏的声明放在 <code>UIFoundationSettings</code> 里，和整个模块一样包在 <code>#if Settings</code> 之内。</li>
+  </ol>
+  <h3>非目标</h3>
+  <ul>
+    <li><strong>生成 Codable</strong>：下游已经用 MetaCodable 的 <code>@Codable</code> 或手写编码，再生成一份会和 <code>@Codable</code> 冲突。用户定了宏不碰 Codable。</li>
+    <li><strong>观察分支内部的字段</strong>：观察粒度仍是顶层属性，和现在手写的效果一样，改变粒度属于另一件事（指南 §7）。</li>
+    <li><strong>深入数组和可选值去检查引用类型</strong>：判断规则会变复杂、误报变多；只在指南里提醒。</li>
+    <li><strong>自动迁移下游</strong>：宏是纯新增，下游删掉手写列表、贴上宏，按各自节奏迁移，不在本提案里改。</li>
+  </ul>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details open>
+    <summary>宏声明（<code>Sources/UIFoundationSettings/SettingsModelMacros.swift</code>）</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">#if</span> Settings
+
+<span class="token-comment">/// Generates ``SettingsModel/accessPersistedValues()`` and
+/// ``SettingsModel/persistedProperties`` from the class's stored `var`s, and
+/// adds the `SettingsModel` conformance when the class does not declare it.
+///
+/// ```swift
+/// @Observable
+/// @SettingsModel
+/// final class Settings: PersistentSettings {
+///     var general = General()
+///     var appearance = Appearance()
+///     @PersistenceIgnored var lastOpenedPage = ""
+///
+///     @MainActor
+///     static let store = SettingsStore(defaultValue: Settings(), storage: …)
+/// }
+/// ```
+///
+/// Encoding stays the class's own: write `Codable` by hand or with a coding macro.</span>
+<span class="token-macro">@attached</span>(member, names: named(accessPersistedValues), named(persistedProperties))
+<span class="token-macro">@attached</span>(extension, conformances: <span class="token-type">SettingsModel</span>)
+<span class="token-keyword">public macro</span> SettingsModel() = <span class="token-macro">#externalMacro</span>(module: <span class="token-string">"UIFoundationSettingsMacros"</span>, type: <span class="token-string">"SettingsModelMacro"</span>)
+
+<span class="token-comment">/// Leaves a stored property out of ``SettingsModel()``'s observation list and
+/// property table: changing it does not schedule a save, and per-branch merging
+/// and synchronization skip it. Does not affect encoding.</span>
+<span class="token-macro">@attached</span>(peer)
+<span class="token-keyword">public macro</span> PersistenceIgnored() = <span class="token-macro">#externalMacro</span>(module: <span class="token-string">"UIFoundationSettingsMacros"</span>, type: <span class="token-string">"PersistenceIgnoredMacro"</span>)
+
+<span class="token-keyword">#endif</span></code></pre>
+    </div>
+  </details>
+  <details open>
+    <summary>属性表与协议（<code>PersistedProperty.swift</code>、<code>PersistentSettings.swift</code>）</summary>
+    <div class="details-body">
+<pre><code><span class="token-comment">/// One top-level stored property of a settings model that persistence tracks.</span>
+<span class="token-macro">@available</span>(macOS 14.0, iOS 17.0, macCatalyst 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *)
+<span class="token-keyword">public struct</span> <span class="token-type">PersistedProperty</span>&lt;Model: <span class="token-type">SettingsModel</span>&gt; {
+    <span class="token-comment">/// The property's name in source. Stable identifier for per-branch features.</span>
+    <span class="token-keyword">public let</span> name: <span class="token-type">String</span>
+
+    <span class="token-keyword">let</span> valueIsReferenceType: <span class="token-type">Bool</span>
+    <span class="token-keyword">let</span> accessValue: <span class="token-macro">@MainActor</span> (Model) -&gt; <span class="token-type">Void</span>
+    <span class="token-keyword">let</span> encodedValue: <span class="token-macro">@MainActor</span> (Model) <span class="token-keyword">throws</span> -&gt; <span class="token-type">Data</span>
+    <span class="token-keyword">let</span> copyValue: <span class="token-macro">@MainActor</span> (_ source: Model, _ destination: Model) -&gt; <span class="token-type">Void</span>
+    <span class="token-keyword">let</span> decodeValue: <span class="token-macro">@MainActor</span> (<span class="token-type">Data</span>, Model) <span class="token-keyword">throws</span> -&gt; <span class="token-type">Void</span>
+
+    <span class="token-keyword">public init</span>&lt;Value: <span class="token-type">Codable</span>&gt;(_ keyPath: <span class="token-type">ReferenceWritableKeyPath</span>&lt;Model, Value&gt;, name: <span class="token-type">String</span>)
+}
+
+<span class="token-keyword">public protocol</span> <span class="token-type">SettingsModel</span>: <span class="token-type">AnyObject</span>, <span class="token-type">Codable</span>, <span class="token-type">Observable</span> {
+    <span class="token-macro">@MainActor</span> <span class="token-keyword">func</span> accessPersistedValues()
+    <span class="token-macro">@MainActor</span> <span class="token-keyword">static var</span> persistedProperties: [<span class="token-type">PersistedProperty</span>&lt;<span class="token-type">Self</span>&gt;] { <span class="token-keyword">get</span> }
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">SettingsModel</span> {
+    <span class="token-comment">/// No per-branch information. Features that need it fall back as their
+    /// documentation describes.</span>
+    <span class="token-macro">@MainActor</span> <span class="token-keyword">public static var</span> persistedProperties: [<span class="token-type">PersistedProperty</span>&lt;<span class="token-type">Self</span>&gt;] { [] }
+}</code></pre>
+      <p><code>encodedValue</code> 用一个模块内共享的 <code>JSONEncoder</code>，<code>outputFormatting = [.sortedKeys]</code>，只用来比较，不写进文件。</p>
+    </div>
+  </details>
+  <details open>
+    <summary>宏收集属性的规则（<code>SettingsModelMacro.collectPersistedPropertyNames(in:)</code>）</summary>
+    <div class="details-body">
+      <p>按顺序判断：</p>
+      <ol>
+        <li>成员不是 <code>VariableDeclSyntax</code> → 跳过；</li>
+        <li><code>bindingSpecifier</code> 不是 <code>var</code> → 跳过；</li>
+        <li>修饰符含 <code>static</code> / <code>class</code> → 跳过；</li>
+        <li>特性名含 <code>ObservationIgnored</code> 或 <code>PersistenceIgnored</code> → 跳过；</li>
+        <li>对每个 binding：模式不是简单标识符 → 跳过；有 accessor 块，且不全是 <code>willSet</code> / <code>didSet</code> → 是计算属性，跳过；</li>
+        <li>其余按声明顺序计入。</li>
+      </ol>
+    </div>
+  </details>
+  <details open>
+    <summary>诊断（<code>SettingsModelDiagnostic</code>）与展开测试</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>情形</th><th>严重度</th><th>消息</th><th>fix-it</th></tr></thead>
+        <tbody>
+          <tr><td>不是 class</td><td>error</td><td><code>@SettingsModel can only be applied to a class</code></td><td>无</td></tr>
+          <tr><td>class 不是 final</td><td>error</td><td><code>@SettingsModel requires a final class</code></td><td>插入 <code>final</code></td></tr>
+          <tr><td>没有被持久化的属性</td><td>warning</td><td><code>@SettingsModel found no stored 'var' to persist</code></td><td>无</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p>宏展开测试用 swift-syntax 自带的 <code>SwiftSyntaxMacrosGenericTestSupport.assertMacroExpansion(_:expandedSource:diagnostics:macroSpecs:failureHandler:)</code>，失败交给 Swift Testing 的 <code>Issue.record</code>。不引入 pointfreeco/swift-macro-testing，少一个依赖。</p>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>前期调研</h2>
+  <details>
+    <summary>现状代码、下游编码方式、前人做法、验证过什么</summary>
+    <div class="details-body">
+      <h4>现状代码怎么走的</h4>
+      <ul>
+        <li><code>SettingsModel</code>：<code>AnyObject &amp; Codable &amp; Observable</code>，唯一的要求是 <code>@MainActor func accessPersistedValues()</code>（<code>Sources/UIFoundationSettings/PersistentSettings.swift:30</code>）。<code>PersistentSettings</code> 在它之上加 <code>static var store</code>。</li>
+        <li><code>SettingsStore.armPersistenceObservation()</code> 在 <code>withObservationTracking</code> 里读 <code>value.accessPersistedValues()</code>，每次变化后重新挂观察，并用 <code>observationGeneration</code> 让旧回调失效（<code>Sources/UIFoundationSettings/SettingsStore.swift:224</code>）。</li>
+        <li>本包目前没有宏 target。<code>Package.resolved</code> 里已经有 swift-syntax 603.0.2，是 FrameworkToolbox（约束 <code>"600.0.0" ..&lt; "604.0.0"</code>，<code>../FrameworkToolbox/Package.swift:146</code>）和 AssociatedObject（<code>"509.0.0" ..&lt; "604.0.0"</code>）间接带进来的。</li>
+        <li><code>UIFoundationSettings</code> target 目前没有任何依赖（<code>Package.swift</code> 中 <code>name: "UIFoundationSettings"</code> 一段）。</li>
+      </ul>
+      <h4>下游的编码方式</h4>
+      <p>LyricsX、XCOrganizer 用 MetaCodable 的 <code>@Codable</code> + <code>@Default(...)</code> 生成 Codable，用 <code>@IgnoreCoding</code> 排除字段；HerdrSidecar 和示例 App 手写 <code>init(from:)</code> / <code>encode(to:)</code>，用 <code>decodeIfPresent ?? 默认值</code> 兼容缺键。LyricsX 的分支属性带 <code>didSet</code>。</p>
+      <h4>前人怎么做的</h4>
+      <ul>
+        <li>Observation：<code>@Observable</code> 宏和 <code>Observable</code> 协议同名；宏通过 extension 补上协议遵循；<code>@ObservationIgnored</code> 用来排除属性。</li>
+        <li>SwiftData：<code>@Model</code> 宏，加上 <code>@Transient</code>、<code>@Attribute(...)</code> 这类属性级标记。</li>
+        <li>fatbobman/ObservableDefaults（<a href="https://github.com/fatbobman/ObservableDefaults">https://github.com/fatbobman/ObservableDefaults</a>）：<code>@ObservableDefaults</code> 类级宏，把被观察的属性接到 UserDefaults，并在外部改动时逐属性通知。</li>
+      </ul>
+      <h4>验证过什么</h4>
+      <ul>
+        <li><strong>小实验：自制宏能否和 <code>@Observable</code> 叠用、生成观察列表和属性表</strong> —— 做法：写一个成员宏，扫描类体内的存储 <code>var</code>，生成 <code>accessPersistedValues()</code> 和 <code>static var persistedProperties</code>，再写一个展开为空的同级标记宏（peer macro）；分别按 <code>@Observable @Macro</code> 和 <code>@Macro @Observable</code> 两种顺序贴在类上，宏与同名协议放在同一模块。结论：两种顺序都能编译，行为一致。宏和同名协议可以共存（<code>extension X: PersistedSettings {}</code> 能编译）。生成的列表包含带 <code>didSet</code> 的属性，跳过了带标记的、<code>@ObservationIgnored</code> 的、计算属性和 <code>static</code> 属性。改任一分支的叶子字段都会触发观察，改被排除的属性不会。属性表能逐分支编码，也能解码后写回另一个实例。实验里的名字是 <code>@PersistedSettings</code>、<code>@SettingsTransient</code>、协议 <code>PersistedSettings</code>，分别对应本提案的 <code>@SettingsModel</code>、<code>@PersistenceIgnored</code>、<code>SettingsModel</code>。证据：<code>queued-build swift build --package-path /tmp/spikes/settings-macro …</code> 退出码 0；运行输出 <code>ObservableFirst keys: ["general", "appearance"]</code>、<code>edit of @SettingsTransient windowFrame: onChange fired = false</code>、<code>decoded into fresh model, general.confirmsBeforeQuitting = true</code>、<code>MacroFirst leaf edit: onChange fired = true</code>。代码在 <code>/tmp/spikes/settings-macro/</code>（本地，未建分支，未推送）。</li>
+        <li>宏只能看到声明处写出来的源码，看不到类型信息，所以没法判断某个分支是值类型还是引用类型，只能在运行时判断（见提议方案第 6 条）。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <h3>源码兼容性（source compatibility）</h3>
+  <p>纯新增。<code>SettingsModel</code> 的新要求带默认实现，现有手写模型不改也能编译。新增的顶层名字是 <code>SettingsModel</code>（宏，与已有协议同名，和 <code>Observable</code> 一样）、<code>PersistenceIgnored</code>、<code>PersistedProperty</code>。宿主模块里已经有同名类型时会遮蔽它们，这种情况可能性很低，也不影响已有代码。</p>
+  <h3>下游影响</h3>
+  <ul>
+    <li>本仓库：<code>UIFoundationSettings</code>、<code>UIFoundationSettingsUI</code>（无需改动）、示例 App（迁移到宏）。</li>
+    <li>下游仓库：LyricsX、XCOrganizer、HerdrSidecar、ReverseEngineeringToolbox 都在手写 <code>accessPersistedValues()</code>。升级后不改也能编译，想用宏时贴上 <code>@SettingsModel</code>、删掉手写方法即可；它们的 MetaCodable <code>@Codable</code> 与宏可以并存。</li>
+    <li>构建成本：只用 <code>UIFoundationSettings</code> product 的宿主，从此要编译 swift-syntax（SwiftPM 有预编译版本时除外）。四个下游都已经通过 MetaCodable 或 FrameworkToolbox 依赖 swift-syntax，实际不增加成本。</li>
+  </ul>
+  <h3>文档与示例（条件项）</h3>
+  <p>发版说明加一句：「<code>@SettingsModel</code> 替你生成 <code>accessPersistedValues()</code>」。</p>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <details open>
+    <summary>6 步 + 2 个检查点</summary>
+    <div class="details-body">
+      <h4>1. 搭骨架：宏 target、依赖与空声明 —— 改动地图第 1–4 行</h4>
+      <ul>
+        <li>依赖：无</li>
+        <li>行为：<code>settingsMacroTargetBuildsWithTheSettingsTrait</code>；<code>packageResolvedKeepsEveryPinAfterTheManifestEdit</code></li>
+        <li>验收：<code>swift build --traits Settings</code> 退出码 0；<code>git diff Package.resolved</code> 只有 <code>originHash</code> 一行变化，AppKitPlus 的 pin 还在</li>
+        <li>证据：</li>
+      </ul>
+      <h4>2. 属性表与协议要求 —— 第 5、6、11 行</h4>
+      <ul>
+        <li>依赖：步骤 1</li>
+        <li>行为：<code>handBuiltTableReadsEachProperty</code>；<code>encodedValueIsStableAcrossKeyOrder</code>；<code>copyValueMovesOneBranchBetweenInstances</code>；<code>decodeValueWritesBackIntoTheModel</code>；<code>modelWithoutTableReportsAnEmptyTable</code></li>
+        <li>验收：<code>swift test --traits Settings --filter PersistedPropertyTests</code> 退出码 0，输出以 <code>Test run with … tests</code> 汇总行结尾（只有单元测试）</li>
+        <li>证据：</li>
+      </ul>
+      <h4>3. 宏实现与展开测试 —— 第 7–10 行</h4>
+      <ul>
+        <li>依赖：步骤 2</li>
+        <li>行为：<code>collectsStoredVarsInDeclarationOrder</code>；<code>includesPropertiesWithObservers</code>；<code>skipsLetStaticComputedIgnoredAndObservationIgnored</code>；<code>expandsMultipleBindingsInOneDeclaration</code>；<code>addsConformanceOnlyWhenMissing</code>；<code>rejectsNonClass</code>；<code>rejectsNonFinalClassWithFixIt</code>；<code>warnsWhenNothingIsPersisted</code></li>
+        <li>验收：<code>swift test --traits Settings --filter SettingsModelMacroTests</code> 退出码 0（只有单元测试）</li>
+        <li>证据：</li>
+      </ul>
+      <h4>4. 贴宏的模型接上 store 的行为 —— 第 12 行</h4>
+      <ul>
+        <li>依赖：步骤 3</li>
+        <li>行为：<code>editToEveryPersistedBranchSchedulesASave</code>；<code>editToAnIgnoredPropertyDoesNotSave</code>；<code>branchWithDidSetStillSaves</code>；<code>macroBeforeAndAfterObservableBehaveTheSame</code>；<code>tableMatchesTheObservedProperties</code></li>
+        <li>验收：<code>swift test --traits Settings --filter SettingsModelMacroBehaviorTests</code> 退出码 0（只有单元测试）</li>
+        <li>证据：</li>
+      </ul>
+      <h4>C1. 检查点：宏可以替代手写列表 —— 依赖：步骤 2、3、4</h4>
+      <ul>
+        <li>验收：把 <code>SettingsStoreTests</code> 里的 <code>DemoSettings</code> 临时改用宏（只在本地，不提交），全部 <code>SettingsStoreTests</code> 照样通过 → 宏生成的列表与手写版效果相同</li>
+        <li>证据：</li>
+      </ul>
+      <h4>5. 引用类型分支的提醒 —— 第 13 行</h4>
+      <ul>
+        <li>依赖：步骤 2</li>
+        <li>行为：<code>referenceTypeBranchIsReportedOnce</code>；<code>valueTypeBranchesAreNotReported</code>（用 internal 的检查函数断言被报告的属性名，不断言日志文本）</li>
+        <li>验收：<code>swift test --traits Settings --filter SettingsStoreTests</code> 退出码 0（只有单元测试）</li>
+        <li>证据：</li>
+      </ul>
+      <h4>6. 示例 App、使用指南、插件 skill —— 第 14–17 行</h4>
+      <ul>
+        <li>依赖：步骤 4、5</li>
+        <li>行为：<code>exampleSettingsModelUsesTheMacro</code></li>
+        <li>验收：从名为 <code>UIFoundation</code> 的目录构建示例 App（<code>swift-xcode-build build --project UIFoundationExample-macOS/UIFoundationExample-macOS.xcodeproj --scheme UIFoundationExample-macOS -- CODE_SIGNING_ALLOWED=NO</code>）退出码 0；<code>rg -n "accessPersistedValues" Documentations/SettingsWindow.md AgentPlugins/</code> 只剩「不用宏时」的说明；两个 <code>plugin.json</code> 都是 1.7.0</li>
+        <li>证据：</li>
+      </ul>
+      <h4>C2. 检查点：全 trait 构建与整套设置测试 —— 依赖：步骤 1–6</h4>
+      <ul>
+        <li>验收：CLAUDE.md 里的全 trait <code>swift build</code> 退出码 0；<code>swift test --traits Settings --filter Settings</code> 退出码 0，并有汇总行（测试按项目约定放到 MacBook 上跑）</li>
+        <li>证据：</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>下游迁移</strong>：LyricsX、XCOrganizer、HerdrSidecar、ReverseEngineeringToolbox 各自删掉手写列表、贴上宏；本提案落地后逐个做，不阻塞。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>9 条，最近一条：可选工序：用了带验收、做小实验，没用独立方案对比</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-16</td><td>Created as Draft</td><td>对比同类设置框架后发现，手写 <code>accessPersistedValues()</code> 是本模块最容易悄悄出错的约定，ObservableDefaults 已经用宏消除了它</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>宏不生成 Codable</td><td>用户决定；下游大多用 MetaCodable 的 <code>@Codable</code>，再生成一份会冲突，宏只负责观察列表和属性表</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>生成逐分支属性表</td><td>外部改动回读的逐分支合并、iCloud 的分键同步都需要知道模型由哪些分支组成，表放在本提案里，后两份直接用</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>宏与协议同名 <code>SettingsModel</code></td><td>照 <code>@Observable</code> / <code>Observable</code> 的先例；小实验证明同名可以共存</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>要求 final class</td><td>属性表的类型是 <code>[PersistedProperty&lt;Self&gt;]</code>，非 final 的类满足不了；改成报清楚的错误</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>引用类型分支只记日志、不 trap</td><td>整体替换这类分支仍然有效，trap 会误伤有意这样用的宿主</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>展开测试用 swift-syntax 自带的 GenericTestSupport</td><td>少引入一个第三方依赖，失败转给 Swift Testing</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>属性表不要求 <code>Sendable</code>，操作都是 <code>@MainActor</code> 闭包</td><td>表只在主线程用；本包是 Swift 5 语言模式，key path 字面量不会推断为 <code>Sendable</code>，要求它会让生成代码在下游报错</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>可选工序：用了带验收、做小实验，没用独立方案对比</td><td>用户选择</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>

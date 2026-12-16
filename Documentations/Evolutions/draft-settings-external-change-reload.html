@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 设置文件被外部改动时自动回读</title>
+<style>
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   Copy this whole <style> block verbatim. Page-specific rules, if any, go only
+   in the marked block at the end. Must render in WebKit (Safari, Xcode preview,
+   Quick Look): no JavaScript, no external resources. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+
+/* ===== Page-specific styles (only for elements the shared style lacks, e.g. UI mockups) ===== */
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 设置文件被外部改动时自动回读</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-16</dd></div>
+    <div><dt>创建日期</dt><dd>2026-12-16</dd></div>
+    <div><dt>作者</dt><dd>JH</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>所属愿景</dt><dd>无</dd></div>
+    <div><dt>实现分支 / PR</dt><dd>待定</dd></div>
+    <div><dt>原文</dt><dd><code>draft-settings-external-change-reload.md</code></dd></div>
+  </dl>
+  <p><strong>关联提案</strong>：<a href="0005-observable-settings-model.md">0005 可观察的设置模型</a>、<a href="draft-settings-model-macro.md">draft 用宏生成设置模型的持久化观察</a>（本提案的逐分支合并依赖它的属性表）、<a href="draft-settings-icloud-sync.md">draft 设置分支经 iCloud 同步</a>（复用本提案的合并规则）</p>
+  <p><strong>配套文档</strong>：待定 —— 落地时登记实现说明 / 使用指南的链接</p>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">前期调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>设置文件被别的进程改写时，<code>SettingsStore</code> 自动读回并按分支合并：本机改过、还没写盘的分支保留本机值，其余分支采纳磁盘上的新值，界面跟着刷新。别的进程包括同一 App 的 helper、扩展、另一个实例，或者手工编辑。保存前也先和磁盘比对，不再把别人刚写进去的内容整个覆盖掉。自定义存储可以通过一个新的可选要求报告外部改动。</p>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <p><strong>现在磁盘上的改动只在启动时读一次，之后读不回来，还会被覆盖。</strong> <code>SettingsStore</code> 只在 <code>load()</code> 里读存储（<code>Sources/UIFoundationSettings/SettingsStore.swift:111</code>、<code>:131</code>）。<code>save()</code> 把内存里的整个值编码后直接写出（<code>:192</code>、<code>:208</code>），写之前不看磁盘。<code>FileSystemSettingsStorage</code> 也不监听文件（<code>Sources/UIFoundationSettings/SettingsStorage.swift</code>）。所以别的进程写入后，本进程内存里还是旧值；下一次自动保存会把整个文件覆盖回去，别人的改动就丢了，没有任何提示。</p>
+  <p><strong>这个 API 本身就鼓励共享文件。</strong> <code>FileSystemSettingsStorage.init(fileURL:)</code> 的文档注释写的用途之一是「hosts that keep settings inside a group container」（<code>SettingsStorage.swift</code> 中该构造器的注释）。App 和它的扩展或 helper 通过 App Group 共用一份设置文件，正是上面那种覆盖会发生的场景。</p>
+  <p><strong>iCloud 同步要用同一套「把外来的改动按分支并进来」的机制。</strong> 另一台设备的改动也是一种外部改动，冲突规则必须一致（见关联提案）。</p>
+  <p><strong>同类框架已经这样做了。</strong> pointfreeco/swift-sharing 的 <code>fileStorage</code> 在磁盘文件被外部改写后自动重新读取（README：「if the file on disk changes from an external write, both instances of <code>@Shared</code> will…」）；fatbobman/ObservableDefaults 在 UserDefaults 被外部改动时逐属性通知。</p>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <h3>改了什么</h3>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 560" role="img" aria-label="What changes">
+    <rect class="box-changed" x="20" y="16" width="470" height="118" rx="8"/><text class="group-label" x="32" y="38">SettingsStorage (protocol)</text>
+    <rect class="box-kept" x="34" y="50" width="442" height="30" rx="5"/><text x="44" y="70">save / load</text><text class="caption" x="160" y="70">async + sync pairs</text>
+    <rect class="box-added" x="34" y="86" width="442" height="38" rx="5"/><text x="44" y="102">makeExternalChangeStream() -&gt; AsyncStream&lt;Void&gt;</text><text class="caption" x="44" y="117">default: finishes at once</text>
+
+    <rect class="box-changed" x="20" y="156" width="470" height="80" rx="8"/><text class="group-label" x="32" y="178">FileSystemSettingsStorage</text>
+    <rect class="box-added" x="34" y="190" width="442" height="34" rx="5"/><text x="44" y="212">makeExternalChangeStream()</text>
+
+    <rect class="box-added" x="560" y="140" width="420" height="160" rx="8"/><text class="group-label" x="572" y="162">FileSystemChangeMonitor</text>
+    <rect class="box-added" x="574" y="174" width="392" height="36" rx="5"/><text x="584" y="189">DispatchSource on parent directory</text><text class="caption" x="584" y="203">.write</text>
+    <rect class="box-added" x="574" y="216" width="392" height="36" rx="5"/><text x="584" y="231">DispatchSource on file descriptor</text><text class="caption" x="584" y="245">.write .extend .delete .rename</text>
+    <rect class="box-added" x="574" y="258" width="392" height="36" rx="5"/><text x="584" y="273">100 ms quiet period</text><text class="caption" x="584" y="287">─▶ yield ()</text>
+    <path class="arrow" d="M 476 207 L 560 207"/><text class="caption" x="494" y="200">creates</text>
+
+    <rect class="box-changed" x="20" y="316" width="960" height="228" rx="8"/><text class="group-label" x="32" y="338">SettingsStore</text>
+    <rect class="box-kept" x="34" y="350" width="455" height="40" rx="5"/><text x="44" y="374">value, isSavingSuspended</text>
+    <rect class="box-added" x="34" y="396" width="455" height="40" rx="5"/><text x="44" y="412">lastPersistedData: Data?</text><text class="caption" x="44" y="428">bytes last read or written</text>
+    <rect class="box-added" x="34" y="442" width="455" height="40" rx="5"/><text x="44" y="458">persistedBaseline: [String: Data]</text><text class="caption" x="44" y="474">per-branch encodings at that moment</text>
+    <rect class="box-changed" x="34" y="488" width="455" height="44" rx="5"/><text x="44" y="505">load()</text><text class="caption" x="44" y="522">records baseline; first call starts listening</text>
+    <rect class="box-changed" x="511" y="350" width="455" height="40" rx="5"/><text x="521" y="366">save()</text><text class="caption" x="521" y="382">reads storage first when it reports changes; records baseline</text>
+    <rect class="box-added" x="511" y="396" width="455" height="40" rx="5"/><text x="521" y="420">reloadAfterExternalChange()</text>
+    <rect class="box-added" x="511" y="442" width="455" height="40" rx="5"/><text x="521" y="458">merge(_ incoming: Value)</text><text class="caption" x="521" y="474">uses Value.persistedProperties</text>
+  </svg>
+  </div>
+  <p class="figure-caption">三个已有类型各加一块：协议多一个带默认实现的要求，文件存储实现它并创建新的 <code>FileSystemChangeMonitor</code>，<code>SettingsStore</code> 记住基准、负责回读与合并。</p>
+
+  <h3>收到外部改动的数据流</h3>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 600" role="img" aria-label="External change data flow">
+    <rect class="box-kept" x="20" y="16" width="330" height="46" rx="6"/><text x="32" y="44">other process writes Settings.json</text>
+    <rect class="box-added" x="20" y="96" width="330" height="50" rx="6"/><text x="32" y="117">FileSystemChangeMonitor</text><text class="caption" x="32" y="134">directory / file events, 100 ms quiet</text>
+    <rect class="box-added" x="20" y="180" width="330" height="46" rx="6"/><text x="32" y="208">AsyncStream yields ()</text>
+    <rect class="box-added" x="20" y="260" width="330" height="50" rx="6"/><text x="32" y="281">SettingsStore</text><text x="32" y="298">  .reloadAfterExternalChange()</text><text class="caption" x="280" y="281">@MainActor</text>
+    <path class="arrow" d="M 185 62 L 185 96"/>
+    <path class="arrow" d="M 185 146 L 185 180"/>
+    <path class="arrow" d="M 185 226 L 185 260"/>
+
+    <rect class="box-added" x="410" y="16" width="570" height="46" rx="6"/><text x="422" y="36">storage.load()</text><text class="caption" x="422" y="52">missing file → ignore</text>
+    <rect class="box-added" x="410" y="76" width="570" height="46" rx="6"/><text x="422" y="96">data == lastPersistedData ?</text><text class="caption" x="422" y="112">yes → ignore (own write / unchanged)</text>
+    <rect class="box-added" x="410" y="136" width="570" height="46" rx="6"/><text x="422" y="156">JSONDecoder().decode(Value.self)</text><text class="caption" x="422" y="172">fails → suspend saving, log</text>
+    <rect class="box-added" x="410" y="196" width="570" height="40" rx="6"/><text x="422" y="221">merge(incoming)</text>
+    <path class="arrow" d="M 350 285 L 380 285 L 380 39 L 410 39"/>
+    <path class="arrow" d="M 380 99 L 410 99"/>
+    <path class="arrow" d="M 380 159 L 410 159"/>
+    <path class="arrow" d="M 380 216 L 410 216"/>
+
+    <rect class="box-added" x="470" y="256" width="510" height="46" rx="6"/><text x="482" y="276">table empty → value = incoming</text><text class="caption" x="482" y="292">whole replacement</text>
+    <rect class="box-added" x="470" y="316" width="510" height="78" rx="6"/><text x="482" y="336">per branch:</text><text class="caption" x="494" y="356">locally dirty (encoded != baseline) → keep local</text><text class="caption" x="494" y="374">else if incoming differs → copyValue(incoming → value)</text>
+    <rect class="box-added" x="470" y="408" width="510" height="46" rx="6"/><text x="482" y="428">re-arm observation</text><text class="caption" x="482" y="444">merge writes schedule nothing</text>
+    <rect class="box-added" x="470" y="468" width="510" height="40" rx="6"/><text x="482" y="493">update lastPersistedData / persistedBaseline</text>
+    <rect class="box-added" x="470" y="522" width="510" height="46" rx="6"/><text x="482" y="542">any branch kept local ?</text><text class="caption" x="482" y="558">→ scheduleAutoSave()</text>
+    <path class="arrow" d="M 440 236 L 440 545 L 470 545"/>
+    <path class="arrow" d="M 440 279 L 470 279"/>
+    <path class="arrow" d="M 440 355 L 470 355"/>
+    <path class="arrow" d="M 440 431 L 470 431"/>
+    <path class="arrow" d="M 440 488 L 470 488"/>
+  </svg>
+  </div>
+  <p class="figure-caption">回读按顺序走四步：读存储、比对字节、解码、合并；任一步命中「忽略」或「失败」就停在那里。合并按模型有没有属性表分两路，之后重新挂观察、更新基准，有本机未写盘的分支才安排自动保存。</p>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <p>无：本提案只改模型层，界面只是随观察自然刷新，布局不变。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Sources/UIFoundationSettings/SettingsStorage.swift</code> · <code>SettingsStorage</code></td><td><span class="tag tag-changed">修改</span></td><td>新增要求 <code>makeExternalChangeStream()</code>，默认实现返回立刻结束的流</td><td>存储报告外部改动的入口</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/UIFoundationSettings/SettingsStorage.swift</code> · <code>FileSystemSettingsStorage</code></td><td><span class="tag tag-changed">修改</span></td><td>实现 <code>makeExternalChangeStream()</code>，创建监听器</td><td>文件存储能报告外部改动</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/UIFoundationSettings/FileSystemChangeMonitor.swift</code> · <code>FileSystemChangeMonitor</code></td><td><span class="tag tag-added">新增</span></td><td>internal：目录与文件描述符两个事件源、重新挂载、100 ms 合并、取消；状态放在一个 <code>Mutex&lt;State&gt;</code> 里</td><td>小实验得出的监听组合</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/UIFoundationSettings/SettingsStore.swift</code> · <code>SettingsStore</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>lastPersistedData</code>、<code>persistedBaseline</code>；读入、写出时更新；首次 <code>load()</code> 后开始听流；<code>reloadAfterExternalChange()</code>；<code>merge(_:)</code>；<code>save()</code> 写前先读</td><td>回读、合并、写前比对</td><td class="numeric">3、4、5</td></tr>
+      <tr><td><code>Package.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>UIFoundationSettings</code> 依赖 <code>OSToolbox</code>（宏提案已加的话这一行跳过）</td><td><code>Mutex</code> 与日志宏</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsStoreExternalChangeTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>用可控的替身存储测回读与合并的各条规则</td><td>store 的契约</td><td class="numeric">3、4、5</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/FileSystemChangeMonitorTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>真文件：原子写、普通写、删除重建、连续写合并、另一个进程（<code>Process</code> 跑 <code>/bin/sh</code>）写入</td><td>监听器的契约</td><td class="numeric">2</td></tr>
+      <tr><td><code>Documentations/SettingsWindow.md</code></td><td><span class="tag tag-changed">修改</span></td><td>§6 表格加「External changes」一行；§8 补合并粒度与「没有属性表时整体采纳」；<code>init(fileURL:)</code> 与 App Group 的说明</td><td>使用指南与行为同批改</td><td class="numeric">6</td></tr>
+      <tr><td><code>AgentPlugins/uifoundation/skills/uifoundation-settings-layer/SKILL.md</code></td><td><span class="tag tag-changed">修改</span></td><td>讲保存行为的段落（第 32–41 行附近）补一句：文件被外部改动会按分支合并；自定义存储可实现新要求</td><td>skill 描述的行为变了</td><td class="numeric">6</td></tr>
+      <tr><td><code>AgentPlugins/uifoundation/.claude-plugin/plugin.json</code>、<code>.codex-plugin/plugin.json</code></td><td><span class="tag tag-changed">修改</span></td><td><code>version</code> 加一个小版本</td><td>插件只在版本号变化时更新</td><td class="numeric">6</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <ol>
+    <li><strong>存储报告外部改动的能力。</strong> <code>SettingsStorage</code> 新增要求 <code>makeExternalChangeStream()</code>，返回一个 <code>AsyncStream&lt;Void&gt;</code>：每当存储内容可能被别人改了，就产出一个元素。默认实现返回一个立刻结束的流，意思是「这个存储报告不了外部改动」。现有的自定义存储不用改就能编译，行为也和以前一样。</li>
+    <li><strong><code>FileSystemSettingsStorage</code> 实现它</strong>，照小实验的结论组合两个监听：
+      <ul>
+        <li>父目录上挂一个事件源：原子替换、删除、重建都会报；</li>
+        <li>文件描述符上挂一个事件源：原地写入会报；收到删除或改名，或目录事件发现文件换了，就重新挂上；文件不存在时只靠目录监听，直到文件重建。</li>
+      </ul>
+      <p>一次原子写会触发两三个事件，所以监听器在事件停止 100 ms 之后才产出一个元素。目录不存在时先创建它（保存时本来也会创建）。流结束（store 释放）时取消两个事件源、关闭描述符。</p>
+    </li>
+    <li><strong>store 什么时候开始听</strong>：第一次 <code>load()</code> 返回之后（不论结果是什么），store 开始迭代这个流，只启动一次。还没 <code>load()</code> 的 store 不听：没读过磁盘，就没有基准可以比较。</li>
+    <li><strong>基准</strong>：store 记住最近一次成功读入或写出的完整字节（<code>lastPersistedData</code>），以及当时每个分支的编码（<code>persistedBaseline</code>，按属性表逐项用带 <code>.sortedKeys</code> 的 JSON 编码）。读入、写出、合并之后都更新它们。某个分支「本机改过、还没写盘」，就是指它当前的编码和基准里的不一样。</li>
+    <li><strong>收到外部改动时</strong>（<code>reloadAfterExternalChange()</code>）：
+      <ol>
+        <li>同步读一次存储。文件不存在：忽略，内存值保留，下次保存会重建文件。其他读取错误：记日志，忽略。</li>
+        <li>读到的字节和 <code>lastPersistedData</code> 一样：是本进程自己的写入，或者内容没变，忽略。</li>
+        <li>解码失败：照读失败处理，暂停保存并记日志，保护读不懂的数据，内存值不变。之后一次成功的回读或载入会恢复保存，和现在 <code>load()</code> 的规则一样。</li>
+        <li>解码成功：按第 6 条合并，再更新基准。合并后还有本机未写盘的分支，就安排一次自动保存，把合并后的整体写回去，让磁盘也收敛到合并结果。没有的话不写盘，避免两个进程互相回写。</li>
+      </ol>
+    </li>
+    <li><strong>合并规则</strong>（用户定为逐分支合并）：
+      <ul>
+        <li><strong>模型有属性表</strong>（用了 <code>@SettingsModel</code>，或手写了表）：逐个分支比较。本机改过、还没写盘的分支保留本机值；其余分支，外部值和本机值不同就用 key path 写进当前对象。当前对象不换，只有真正变了的分支会通知观察者，界面里持有这个对象的地方照常工作。</li>
+        <li><strong>模型没有属性表</strong>：分不出分支，只能整体采纳外部值，替换 <code>value</code>，和 <code>load()</code> 一样。本机还没写盘的改动（最多一个自动保存间隔，默认 1 秒）会丢。使用指南写明这一点，并建议用宏。</li>
+        <li>合并时写进去的值不能触发保存：写完立刻重新挂观察、换代，让写入引起的回调失效。需要保存时由第 5.4 步明确安排。</li>
+      </ul>
+    </li>
+    <li><strong>保存前先读一次。</strong> 存储能报告外部改动时（流还没结束），<code>save()</code> 的两个重载在写之前先同步读一次存储。读到的内容和 <code>lastPersistedData</code> 不一样，就先按第 5、6 条合并，再编码写出。这样即使外部写入发生在本进程处理事件之前，也不会被覆盖。读和写之间仍有几毫秒的空档，本提案接受这个空档（见非目标）。不报告外部改动的存储不做这一步，行为和成本都不变。</li>
+  </ol>
+  <h3>非目标</h3>
+  <ul>
+    <li><strong>文件协调（<code>NSFileCoordinator</code>）</strong>：只有所有写方都参与协调才有用，手工编辑和别的工具不会参与；小实验也显示 <code>NSFilePresenter</code> 在删除重建后就失灵。</li>
+    <li><strong>完全消除读写之间的空档</strong>：要跨进程加锁，代价和复杂度都超过设置文件的需要。</li>
+    <li><strong>分支内部的三方合并</strong>：合并粒度是顶层属性。同一个分支两边都改了，本机赢。</li>
+    <li><strong>冲突提示界面</strong>：设置改动都很小，按规则静默合并即可。</li>
+    <li><strong>关闭回读的开关</strong>：目前没有需要关掉的场景，需要时再给 <code>FileSystemSettingsStorage</code> 加一个选项。</li>
+    <li><strong>同一进程里两个 store 共用一个文件</strong>：「一个模型类型一个 store」本来就是约定（指南 §8）。</li>
+  </ul>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details open>
+    <summary>协议（<code>SettingsStorage.swift</code>）</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">public protocol</span> <span class="token-type">SettingsStorage</span>: <span class="token-type">Sendable</span> {
+    <span class="token-keyword">func</span> save(_ data: <span class="token-type">Data</span>) <span class="token-keyword">async throws</span>
+    <span class="token-keyword">func</span> load() <span class="token-keyword">async throws</span> -&gt; <span class="token-type">Data</span>
+    <span class="token-keyword">func</span> save(_ data: <span class="token-type">Data</span>) <span class="token-keyword">throws</span>
+    <span class="token-keyword">func</span> load() <span class="token-keyword">throws</span> -&gt; <span class="token-type">Data</span>
+
+    <span class="token-comment">/// Yields whenever the stored payload may have been changed by someone other
+    /// than the store using this storage — another process, another device, a
+    /// person editing the file. The store reloads and merges after each element.
+    ///
+    /// Return a stream that finishes at once when the storage cannot tell; that
+    /// is what the default implementation does.</span>
+    <span class="token-keyword">func</span> makeExternalChangeStream() -&gt; <span class="token-type">AsyncStream</span>&lt;<span class="token-type">Void</span>&gt;
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">SettingsStorage</span> {
+    <span class="token-keyword">public func</span> makeExternalChangeStream() -&gt; <span class="token-type">AsyncStream</span>&lt;<span class="token-type">Void</span>&gt; {
+        <span class="token-type">AsyncStream</span> { continuation <span class="token-keyword">in</span> continuation.finish() }
+    }
+}</code></pre>
+    </div>
+  </details>
+  <details open>
+    <summary>监听器（<code>FileSystemChangeMonitor.swift</code>，internal）</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">final class</span> <span class="token-type">FileSystemChangeMonitor</span>: <span class="token-type">Sendable</span> {
+    <span class="token-keyword">static let</span> quietPeriod: <span class="token-type">Duration</span> = .milliseconds(<span class="token-number">100</span>)
+
+    <span class="token-keyword">init</span>(fileURL: <span class="token-type">URL</span>, onChange: <span class="token-macro">@escaping @Sendable</span> () -&gt; <span class="token-type">Void</span>)
+    <span class="token-keyword">func</span> cancel()
+
+    <span class="token-keyword">private struct</span> <span class="token-type">State</span> {
+        <span class="token-keyword">var</span> directorySource: (<span class="token-keyword">any</span> <span class="token-type">DispatchSourceFileSystemObject</span>)?
+        <span class="token-keyword">var</span> fileSource: (<span class="token-keyword">any</span> <span class="token-type">DispatchSourceFileSystemObject</span>)?
+        <span class="token-keyword">var</span> pendingNotification: <span class="token-type">DispatchWorkItem</span>?
+        <span class="token-keyword">var</span> isCancelled = <span class="token-keyword">false</span>
+    }
+    <span class="token-keyword">private let</span> state: <span class="token-type">Mutex</span>&lt;<span class="token-type">State</span>&gt;          <span class="token-comment">// FrameworkToolbox's Mutex (OSToolbox)</span>
+    <span class="token-keyword">private let</span> queue: <span class="token-type">DispatchQueue</span>          <span class="token-comment">// serial, private</span>
+}</code></pre>
+      <ul>
+        <li>两个事件源都在私有串行队列上回调；<code>onChange</code> 由合并计时器在队列上调用，流的 continuation 是 <code>Sendable</code> 的，直接 <code>yield</code>。</li>
+        <li>文件描述符只监听 <code>.write .extend .delete .rename</code>：小实验里 <code>.attrib</code> 只和 <code>write,extend</code> 一起出现，<code>.link</code> 只和 <code>delete</code> 一起出现，多监听它们不会多报任何改动。</li>
+        <li><code>Mutex</code> 无条件遵循 <code>@unchecked Sendable</code>（<code>FrameworkToolbox/Sources/OSToolbox/Mutex.swift:6</code>），所以事件源放进 <code>Mutex&lt;State&gt;</code> 后，监听器能通过 <code>Sendable</code> 检查。</li>
+        <li>文件描述符用 <code>open(path, O_EVTONLY)</code> 打开；事件含 <code>.delete</code> / <code>.rename</code> 时取消旧源、关闭描述符，然后尝试重新打开。打开失败（文件不存在）就不挂，等下一次目录事件。</li>
+        <li>锁里只改状态，不调用外部传入的代码：先在锁里取出要取消的源，出锁后再取消（遵守 CLAUDE.md 关于 <code>withLock</code> 的约定）。</li>
+      </ul>
+    </div>
+  </details>
+  <details open>
+    <summary><code>FileSystemSettingsStorage.makeExternalChangeStream()</code></summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">public func</span> makeExternalChangeStream() -&gt; <span class="token-type">AsyncStream</span>&lt;<span class="token-type">Void</span>&gt; {
+    <span class="token-type">AsyncStream</span>(bufferingPolicy: .bufferingNewest(<span class="token-number">1</span>)) { continuation <span class="token-keyword">in</span>
+        <span class="token-keyword">let</span> monitor = <span class="token-type">FileSystemChangeMonitor</span>(fileURL: fileURL) { continuation.yield() }
+        continuation.onTermination = { _ <span class="token-keyword">in</span> monitor.cancel() }
+    }
+}</code></pre>
+      <p><code>bufferingNewest(1)</code>：store 还在处理上一次回读时又来了几次改动，只需要再回读一次。</p>
+    </div>
+  </details>
+  <details open>
+    <summary>store 的新增部分（<code>SettingsStore.swift</code>，均为 internal / private）</summary>
+    <div class="details-body">
+<pre><code><span class="token-macro">@ObservationIgnored</span> <span class="token-keyword">private var</span> lastPersistedData: <span class="token-type">Data</span>?
+<span class="token-macro">@ObservationIgnored</span> <span class="token-keyword">private var</span> persistedBaseline: [<span class="token-type">String</span>: <span class="token-type">Data</span>] = [:]
+<span class="token-macro">@ObservationIgnored</span> <span class="token-keyword">private var</span> externalChangeTask: <span class="token-type">Task</span>&lt;<span class="token-type">Void</span>, <span class="token-type">Never</span>&gt;?
+<span class="token-macro">@ObservationIgnored</span> <span class="token-keyword">private var</span> storageReportsExternalChanges = <span class="token-keyword">false</span>
+
+<span class="token-keyword">private func</span> startListeningForExternalChangesIfNeeded()   <span class="token-comment">// called at the end of both load() overloads</span>
+<span class="token-keyword">func</span> reloadAfterExternalChange()                           <span class="token-comment">// @MainActor; internal for tests</span>
+<span class="token-keyword">private func</span> merge(_ incoming: <span class="token-type">Value</span>)
+<span class="token-keyword">private func</span> recordPersisted(_ data: <span class="token-type">Data</span>)                 <span class="token-comment">// sets lastPersistedData and persistedBaseline</span>
+<span class="token-keyword">private func</span> readStorageBeforeSaving()                     <span class="token-comment">// save() prologue when storageReportsExternalChanges</span></code></pre>
+      <ul>
+        <li><code>storageReportsExternalChanges</code>：流在开始迭代后结束（默认实现），就设回 <code>false</code>，于是 <code>save()</code> 不会再做写前读取。</li>
+        <li><code>externalChangeTask</code> 用 <code>[weak self]</code> 迭代流；store 释放时任务结束，流的 <code>onTermination</code> 取消监听。</li>
+        <li>「本机改过」的判定：<code>try property.encodedValue(value) != persistedBaseline[property.name]</code>。编码失败的分支当作本机改过，保留本机值。</li>
+        <li>写前读取用同步的 <code>storage.load()</code>，async 和同步两个 <code>save()</code> 都用它：文件很小，没必要为它挂起，而且同步的 <code>save()</code> 本来就不能挂起。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>前期调研</h2>
+  <details>
+    <summary>现状代码、原子写的行为、三种监听的小实验、前人做法</summary>
+    <div class="details-body">
+      <h4>现状代码怎么走的</h4>
+      <ul>
+        <li><code>SettingsStore.adopt(_:)</code> 解码后整体替换 <code>value</code>，再同步地重新挂观察，旧对象上的回调因 <code>observationGeneration</code> 变化而失效，所以载入不会触发回写（<code>SettingsStore.swift:174</code>）。本提案的合并沿用这套「改完立刻换代」的办法。</li>
+        <li>读失败的处理：<code>recordOutcome(_:)</code> 在 <code>.failed</code> 时暂停保存（<code>isSavingSuspended</code>），保护读不懂的数据不被默认值覆盖（<code>:154</code>）。</li>
+        <li><code>SettingsStorage</code> 的每个操作都是 async / 同步重载对，同步版本供退出时刷写（<code>SettingsStorage.swift</code> 协议注释）。</li>
+        <li>本仓库测试里的 <code>RecordingStorage</code>（<code>Tests/UIFoundationTests/Settings/SettingsStoreTests.swift:15</code>）和插件 skill 示例里的测试替身（<code>AgentPlugins/uifoundation/skills/uifoundation-settings-layer/SKILL.md:56</code>）都实现了 <code>SettingsStorage</code>。新要求必须带默认实现，这些实现才不用改。</li>
+      </ul>
+      <h4><code>Data.write(to:options: [.atomic])</code> 的写法</h4>
+      <p>先写临时文件再改名替换。替换后文件的 inode 变了，所以监听旧文件描述符会收到 <code>delete</code> 事件。</p>
+      <h4>验证过什么</h4>
+      <p><strong>小实验：别的进程改写设置文件时，哪种监听收得到</strong> —— 做法：一个进程同时挂三种监听：①文件描述符上的 <code>DispatchSource</code>（<code>.write .delete .rename .extend .attrib .link</code>，收到删除或改名就重新打开）；②父目录上的 <code>DispatchSource</code>（<code>.write</code>）；③<code>NSFilePresenter</code>。另一个进程依次做原子写、原子写、普通写、经 <code>NSFileCoordinator</code> 的原子写、原子写、删除、原子重建，最后监听进程自己再原子写一次。结论：</p>
+      <ul>
+        <li>目录监听：原子写、删除、重建都立刻报，原地普通写不报。</li>
+        <li>文件描述符监听：原子写报 <code>delete</code>，需要重新打开；普通写报 <code>write,extend</code>；文件被删后要等到重建才能重新挂上。</li>
+        <li><code>NSFilePresenter</code>：未经协调的原子写和普通写都晚大约 1 秒才报；未经协调的删除不报；文件删除重建之后就再也不报了。</li>
+        <li>本进程自己的写入，前两种监听同样会报。</li>
+      </ul>
+      <p>所以采用「目录 + 文件描述符」组合，在目录事件里重新挂文件描述符；本进程自己的写入按内容比较滤掉；不用 <code>NSFilePresenter</code>。证据：<code>FileWatchProbe watch …</code> 与 <code>FileWatchProbe write … atomic|plain|coordinated|delete</code> 两个进程，日志节选：<code>B directory: write fileExists=true</code> / <code>A file-fd: delete</code>（原子写），<code>A file-fd: write,extend</code>（普通写，目录无事件），<code>A file-fd: delete,link</code> / <code>B directory: write fileExists=false</code>（删除，presenter 无事件），<code>--- SELF atomic write</code> 后 <code>A file-fd: delete</code>。代码在 <code>/tmp/spikes/settings-file-watch/</code>（本地，未建分支，未推送），macOS 27.2。</p>
+      <h4>前人怎么做的</h4>
+      <p>swift-sharing 的 <code>fileStorage</code> 在外部写入后重新读取（README）。它内部用什么机制监听、怎么处理自己的写入，没有查证，本提案不依赖它，只作为同类先例。</p>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <h3>源码兼容性（source compatibility）</h3>
+  <p>纯新增。<code>SettingsStorage</code> 的新要求带默认实现，下游自己实现的存储和测试替身不用改。行为变化：用 <code>FileSystemSettingsStorage</code> 的 App，设置文件被外部改写后会被读回合并，而不是在下次保存时被覆盖。这是本提案的目的，也会写进发版说明。</p>
+  <h3>下游影响</h3>
+  <ul>
+    <li>本仓库：<code>UIFoundationSettings</code>；<code>UIFoundationSettingsUI</code> 无需改动。</li>
+    <li>下游仓库：LyricsX、XCOrganizer、HerdrSidecar、ReverseEngineeringToolbox 都用 <code>FileSystemSettingsStorage</code>，升级后自动获得回读。它们的模型目前没有属性表，所以在迁移到 <code>@SettingsModel</code> 之前，外部改动会被整体采纳。它们都没有第二个写同一文件的进程，实际触发的只有手工编辑。</li>
+  </ul>
+  <h3>文档与示例（条件项）</h3>
+  <p>发版说明加一句：「设置文件被别的进程改写后，<code>SettingsStore</code> 会读回并按分支合并」。</p>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <details open>
+    <summary>6 步 + 2 个检查点</summary>
+    <div class="details-body">
+      <h4>1. 协议新要求与默认实现 —— 改动地图第 1 行</h4>
+      <ul>
+        <li>依赖：无</li>
+        <li>行为：<code>defaultExternalChangeStreamFinishesImmediately</code>；<code>existingStoragesStillConform</code></li>
+        <li>验收：<code>swift build --traits Settings</code> 退出码 0；<code>swift test --traits Settings --filter SettingsStoreTests</code> 退出码 0（只有单元测试）</li>
+        <li>证据：</li>
+      </ul>
+      <h4>2. 文件监听器 —— 第 2、3、5、7 行</h4>
+      <ul>
+        <li>依赖：步骤 1</li>
+        <li>行为：<code>atomicReplacementIsReported</code>；<code>inPlaceWriteIsReported</code>；<code>deletionThenRecreationIsReported</code>；<code>burstOfWritesYieldsOnce</code>；<code>writeFromAnotherProcessIsReported</code>；<code>cancellingStopsReportingAndClosesDescriptors</code></li>
+        <li>验收：<code>swift test --traits Settings --filter FileSystemChangeMonitorTests</code> 退出码 0。其中「另一个进程」用 <code>Process</code> 跑 <code>/bin/sh -c 'printf … &gt; tmp &amp;&amp; mv tmp Settings.json'</code>，是真正的跨进程写入</li>
+        <li>证据：</li>
+      </ul>
+      <h4>3. store 回读：基准、自写过滤、整体采纳 —— 第 4、6 行</h4>
+      <ul>
+        <li>依赖：步骤 1</li>
+        <li>行为：<code>listeningStartsAfterTheFirstLoad</code>；<code>ownWriteIsIgnored</code>；<code>unchangedContentIsIgnored</code>；<code>missingFileIsIgnored</code>；<code>undecodableChangeSuspendsSaving</code>；<code>laterGoodChangeResumesSaving</code>；<code>modelWithoutTableAdoptsTheWholeValue</code>；<code>adoptingDoesNotWriteBack</code></li>
+        <li>验收：<code>swift test --traits Settings --filter SettingsStoreExternalChangeTests</code> 退出码 0（只有单元测试）</li>
+        <li>证据：</li>
+      </ul>
+      <h4>4. 逐分支合并 —— 第 4、6 行</h4>
+      <ul>
+        <li>依赖：步骤 3；宏提案的步骤 2（属性表）</li>
+        <li>行为：<code>cleanBranchTakesTheIncomingValue</code>；<code>dirtyBranchKeepsTheLocalValue</code>；<code>keptLocalBranchSchedulesASave</code>；<code>mergeKeepsTheSameModelInstance</code>；<code>mergeNotifiesOnlyChangedBranches</code>；<code>branchThatFailsToEncodeCountsAsDirty</code></li>
+        <li>验收：同上过滤器，退出码 0（只有单元测试）</li>
+        <li>证据：</li>
+      </ul>
+      <h4>5. 写前读取 —— 第 4、6 行</h4>
+      <ul>
+        <li>依赖：步骤 4</li>
+        <li>行为：<code>saveMergesAnExternalWriteItHasNotSeenYet</code>；<code>synchronousSaveAlsoReadsFirst</code>；<code>storageWithoutChangeReportingSkipsTheRead</code></li>
+        <li>验收：同上过滤器，退出码 0（只有单元测试）</li>
+        <li>证据：</li>
+      </ul>
+      <h4>C1. 检查点：两个进程改同一份设置文件 —— 依赖：步骤 2–5</h4>
+      <ul>
+        <li>验收：一个测试里用真文件建 store，<code>load()</code> 后在本进程改分支 A（不等自动保存），同时用 <code>Process</code> 从另一个进程原子写入「分支 B 改了」的文件，等待回读 → 内存里 A 是本机值、B 是外部值；之后磁盘文件同时含 A 和 B 的新值</li>
+        <li>证据：</li>
+      </ul>
+      <h4>6. 使用指南与插件 skill —— 第 8–10 行</h4>
+      <ul>
+        <li>依赖：C1</li>
+        <li>行为：<code>guideDocumentsExternalChanges</code></li>
+        <li>验收：<code>rg -n "External changes" Documentations/SettingsWindow.md</code> 有结果；两个 <code>plugin.json</code> 版本号一致且已增加</li>
+        <li>证据：</li>
+      </ul>
+      <h4>C2. 检查点：全 trait 构建与整套设置测试 —— 依赖：步骤 1–6</h4>
+      <ul>
+        <li>验收：全 trait <code>swift build</code> 退出码 0；<code>swift test --traits Settings --filter Settings</code> 退出码 0 并有汇总行（测试按项目约定放到 MacBook 上跑）</li>
+        <li>证据：</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>关闭回读的选项</strong>：等真有宿主需要再给 <code>FileSystemSettingsStorage</code> 加。</li>
+    <li><strong>回到前台时补读一次（iOS）</strong>：挂起期间的文件事件在恢复后照样会送达，暂时没有必要；有反例再加。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>8 条，最近一条：可选工序：用了带验收、做小实验，没用独立方案对比</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-16</td><td>Created as Draft</td><td>对比同类框架后发现：设置文件被外部改写会被下次保存悄悄覆盖，而 <code>init(fileURL:)</code> 的文档正鼓励把文件放进 App Group 共享</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>冲突按分支合并</td><td>用户决定：本机改过、还没写盘的分支保留本机值，其余采纳外部值</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>监听用目录 + 文件描述符，不用 <code>NSFilePresenter</code></td><td>小实验：目录监听收不到原地写入，文件描述符在原子替换后要重新挂；presenter 晚 1 秒，且删除重建后失灵</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>自写按内容比较过滤</td><td>两种事件源都会报本进程自己的写入；比较字节不依赖时序</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>回读读到坏数据就暂停保存</td><td>与 <code>load()</code> 失败时保护存储数据的规则一致</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>没有属性表时整体采纳外部值</td><td>分不出分支；最近一次写盘之后的改动会丢，指南写明并建议用宏</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>保存前先读一次，只对能报告改动的存储做</td><td>堵住「外部写入早于事件处理」的覆盖；别的存储不付这个成本</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>可选工序：用了带验收、做小实验，没用独立方案对比</td><td>用户选择</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>

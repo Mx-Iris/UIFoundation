@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 设置分支经 iCloud 键值存储在设备间同步</title>
+<style>
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   Copy this whole <style> block verbatim. Page-specific rules, if any, go only
+   in the marked block at the end. Must render in WebKit (Safari, Xcode preview,
+   Quick Look): no JavaScript, no external resources. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+
+/* ===== Page-specific styles (only for elements the shared style lacks, e.g. UI mockups) ===== */
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 设置分支经 iCloud 键值存储在设备间同步</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-16</dd></div>
+    <div><dt>创建日期</dt><dd>2026-12-16</dd></div>
+    <div><dt>作者</dt><dd>JH</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>所属愿景</dt><dd>无</dd></div>
+    <div><dt>实现分支 / PR</dt><dd>待定</dd></div>
+    <div><dt>原文</dt><dd><code>draft-settings-icloud-sync.md</code></dd></div>
+  </dl>
+  <p><strong>关联提案</strong>：<a href="draft-settings-model-macro.md">draft 用宏生成设置模型的持久化观察</a>（属性表与宏，本提案在其上加同步标记）、<a href="draft-settings-external-change-reload.md">draft 设置文件被外部改动时自动回读</a>（基准与逐分支合并，本提案复用）、<a href="0042-settings-store-on-all-platforms.md">0042 设置存储覆盖全部平台</a></p>
+  <p><strong>配套文档</strong>：待定 —— 落地时登记实现说明 / 使用指南的链接</p>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">前期调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>宿主给想跨设备同步的设置分支标上 <code>@CloudSynchronized</code>，创建 <code>SettingsStore</code> 时打开 iCloud 同步。这些分支各占 iCloud 键值存储（<code>NSUbiquitousKeyValueStore</code>）里的一个键：本机改动保存后自动上传，别的设备的改动自动合并进来并写进本机文件。没标的分支（窗口状态这类只属于本机的设置）不动。本机文件仍是启动时读取的那份，离线照常工作。</p>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <p><strong>设置现在只存在本机。</strong> <code>SettingsStore</code> 只读写一个 <code>SettingsStorage</code>，默认是 Application Support 下的 JSON 文件（<code>Sources/UIFoundationSettings/SettingsStorage.swift</code>），没有任何跨设备的通道。同一个用户在两台 Mac 上用同一个 App，或者同一个 App 有 Mac 版和 iOS 版（模型层在 0042 之后覆盖了全部平台），每台设备上的设置都得各调一遍。</p>
+  <p><strong>不是所有设置都该同步。</strong> XCOrganizer 的设置模型里有 <code>windowState</code> 分支（<code>XCOrganizerPackage/Sources/XCOrganizerAppCore/Settings/Settings.swift</code>），窗口位置、侧边栏宽度这些只对本机有意义，同步到另一台屏幕不同的设备上反而有害。所以同步必须能按分支挑选；用户定的是「只同步标注过的分支」。</p>
+  <p><strong>同类框架都提供了。</strong> sindresorhus/Defaults 的 README 列着「iCloud support: Automatically synchronize data between devices」；fatbobman/ObservableDefaults 用 <code>@ObservableCloud</code> 把 <code>@Observable</code> 模型的属性接到 <code>NSUbiquitousKeyValueStore</code>。</p>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <h3>改了什么</h3>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 520" role="img" aria-label="What changes">
+    <rect class="box-changed" x="20" y="16" width="470" height="124" rx="8"/><text class="group-label" x="32" y="38">@SettingsModel macro</text>
+    <rect class="box-kept" x="34" y="50" width="442" height="30" rx="5"/><text x="44" y="70">reads  @PersistenceIgnored</text>
+    <rect class="box-added" x="34" y="86" width="442" height="42" rx="5"/><text x="44" y="103">reads  @CloudSynchronized</text><text class="caption" x="44" y="119">→ PersistedProperty(…, isCloudSynchronized: true)</text>
+
+    <rect class="box-changed" x="20" y="170" width="470" height="104" rx="8"/><text class="group-label" x="32" y="192">PersistedProperty&lt;Model&gt;</text>
+    <rect class="box-kept" x="34" y="204" width="442" height="28" rx="5"/><text x="44" y="223">name</text>
+    <rect class="box-added" x="34" y="238" width="442" height="28" rx="5"/><text x="44" y="257">isCloudSynchronized</text>
+    <path class="arrow" d="M 255 128 L 255 170"/>
+
+    <rect class="box-changed" x="20" y="300" width="470" height="134" rx="8"/><text class="group-label" x="32" y="322">SettingsStore&lt;Value&gt;</text>
+    <rect class="box-changed" x="34" y="334" width="442" height="44" rx="5"/><text x="44" y="352">init(defaultValue:storage:autoSaveDelay:</text><text class="caption" x="44" y="369">+ cloudSynchronization: SettingsCloudSynchronization = .disabled)</text>
+    <rect class="box-added" x="34" y="384" width="442" height="40" rx="5"/><text x="44" y="408">cloudSynchronizer: SettingsCloudSynchronizer&lt;Value&gt;?</text>
+
+    <rect class="box-added" x="540" y="16" width="440" height="246" rx="8"/><text class="group-label" x="552" y="38">SettingsCloudSynchronizer&lt;Value&gt;</text><text class="caption" x="900" y="38">@MainActor</text>
+    <rect class="box-added" x="554" y="52" width="412" height="44" rx="5"/><text x="564" y="70">keys</text><text class="caption" x="564" y="87">[propertyName: "&lt;prefix&gt;&lt;propertyName&gt;"]</text>
+    <rect class="box-added" x="554" y="102" width="412" height="44" rx="5"/><text x="564" y="120">lastExchanged: [propertyName: Data]</text><text class="caption" x="564" y="137">last uploaded or downloaded</text>
+    <rect class="box-added" x="554" y="152" width="412" height="44" rx="5"/><text x="564" y="170">unreadableKeys: Set&lt;String&gt;</text><text class="caption" x="564" y="187">never uploaded this run</text>
+    <rect class="box-added" x="554" y="202" width="412" height="44" rx="5"/><text x="564" y="228">keyValueStore: any CloudKeyValueStore</text>
+
+    <rect class="box-added" x="540" y="292" width="440" height="128" rx="8"/><text class="group-label" x="552" y="314">CloudKeyValueStore</text><text class="caption" x="700" y="314">internal protocol</text>
+    <rect class="box-added" x="554" y="326" width="412" height="40" rx="5"/><text x="564" y="343">NSUbiquitousKeyValueStore</text><text class="caption" x="564" y="358">production</text>
+    <rect class="box-added" x="554" y="372" width="412" height="40" rx="5"/><text x="564" y="389">InMemoryCloudKeyValueStore</text><text class="caption" x="564" y="404">tests</text>
+    <path class="arrow" d="M 760 246 L 760 292"/>
+
+    <rect class="box-added" x="540" y="448" width="440" height="52" rx="8"/><text x="552" y="470">SettingsCloudSynchronization</text><text class="caption" x="552" y="488">.disabled | .keyValueStore(_:keyPrefix:)</text>
+
+    <path class="arrow" d="M 490 316 L 515 316 L 515 140 L 540 140"/>
+    <path class="arrow" d="M 490 420 L 515 420 L 515 474 L 540 474"/>
+  </svg>
+  </div>
+  <p class="figure-caption">宏多读一个标记并写进属性表；<code>SettingsStore</code> 构造器多一个参数、持有同步器；同步器经 internal 协议 <code>CloudKeyValueStore</code> 访问键值存储，生产用 <code>NSUbiquitousKeyValueStore</code>，测试用内存替身。</p>
+
+  <h3>数据流</h3>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 690" role="img" aria-label="Synchronization data flow">
+    <rect class="group" x="10" y="10" width="980" height="250" rx="10"/><text class="group-label" x="22" y="30">launch</text>
+    <rect class="box-kept" x="30" y="46" width="300" height="50" rx="6"/><text x="42" y="67">SettingsStore.load()</text><text class="caption" x="42" y="84">─▶ .loaded / .noStoredData</text>
+    <rect class="box-added" x="30" y="130" width="300" height="44" rx="6"/><text x="42" y="157">synchronizer.start()</text>
+    <path class="arrow" d="M 180 96 L 180 130"/>
+    <rect class="box-added" x="390" y="46" width="590" height="34" rx="6"/><text x="402" y="68">observe didChangeExternallyNotification</text>
+    <rect class="box-added" x="390" y="88" width="590" height="34" rx="6"/><text x="402" y="110">keyValueStore.synchronize()</text>
+    <rect class="box-added" x="390" y="130" width="590" height="116" rx="6"/><text x="402" y="150">reconcileAll()</text>
+    <text class="caption" x="414" y="170">for each synchronized branch:</text>
+    <text class="caption" x="428" y="190">cloud missing        → upload local</text>
+    <text class="caption" x="428" y="208">cloud == local       → nothing</text>
+    <text class="caption" x="428" y="226">cloud != local       → adopt cloud (unless locally dirty) → auto-save to file</text>
+    <path class="arrow" d="M 330 152 L 360 152 L 360 63 L 390 63"/>
+    <path class="arrow" d="M 360 105 L 390 105"/>
+    <path class="arrow" d="M 360 152 L 390 152"/>
+
+    <rect class="group" x="10" y="276" width="980" height="130" rx="10"/><text class="group-label" x="22" y="296">local edit</text>
+    <rect class="box-kept" x="30" y="316" width="250" height="44" rx="6"/><text x="42" y="342">appearance.usesLargeText = true</text>
+    <rect class="box-kept" x="305" y="316" width="245" height="44" rx="6"/><text x="317" y="342">auto-save writes Settings.json</text>
+    <rect class="box-added" x="575" y="310" width="405" height="80" rx="6"/><text x="587" y="330">synchronizer.branchesDidSettle()</text><text class="caption" x="587" y="352">encoded != lastExchanged ?</text><text class="caption" x="587" y="370">→ keyValueStore.set(data, forKey: "Settings.appearance")</text>
+    <path class="arrow" d="M 280 338 L 305 338"/>
+    <path class="arrow" d="M 550 338 L 575 338"/>
+
+    <rect class="group" x="10" y="422" width="980" height="256" rx="10"/><text class="group-label" x="22" y="442">other device</text>
+    <rect class="box-kept" x="30" y="460" width="330" height="50" rx="6"/><text x="42" y="481">didChangeExternallyNotification</text><text class="caption" x="42" y="498">ServerChange, changed keys</text>
+    <rect class="box-added" x="30" y="560" width="330" height="50" rx="6"/><text x="42" y="581">synchronizer.handle(changedKeys:)</text><text class="caption" x="42" y="598">main actor</text>
+    <path class="arrow" d="M 195 510 L 195 560"/>
+    <rect class="box-added" x="420" y="460" width="560" height="50" rx="6"/><text x="432" y="481">decode fails</text><text class="caption" x="432" y="498">→ skip, mark unreadable, log</text>
+    <rect class="box-added" x="420" y="524" width="560" height="50" rx="6"/><text x="432" y="545">locally dirty</text><text class="caption" x="432" y="562">→ keep local (uploads after its save)</text>
+    <rect class="box-added" x="420" y="588" width="560" height="66" rx="6"/><text x="432" y="609">else</text><text class="caption" x="432" y="626">→ copy into value → auto-save to file;</text><text class="caption" x="432" y="642">lastExchanged = cloud data</text>
+    <path class="arrow" d="M 360 585 L 390 585 L 390 485 L 420 485"/>
+    <path class="arrow" d="M 390 549 L 420 549"/>
+    <path class="arrow" d="M 390 585 L 390 621 L 420 621"/>
+  </svg>
+  </div>
+  <p class="figure-caption">三条路径：启动时在本机载入之后开始同步并全量对账；本机改动写盘后上传有变化的同步分支；别的设备的改动在主线程上逐键处理。</p>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <p>无：本提案只改模型层。设置页面不需要知道哪些分支在同步，被采纳的值经由观察自然刷新。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Sources/UIFoundationSettings/SettingsModelMacros.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>@CloudSynchronized</code> 宏声明</td><td>同步标记</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsMacros/CloudSynchronizedMacro.swift</code> · <code>CloudSynchronizedMacro</code></td><td><span class="tag tag-added">新增</span></td><td>展开为空的 peer 宏</td><td>标记</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsMacros/SettingsModelMacro.swift</code> · <code>SettingsModelMacro</code></td><td><span class="tag tag-changed">修改</span></td><td>读到 <code>@CloudSynchronized</code> 时给表项加 <code>isCloudSynchronized: true</code>；与 <code>@PersistenceIgnored</code> 同时出现时报错</td><td>把标记传到属性表</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsMacros/SettingsModelDiagnostic.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增「同时标了 ignored 与 synchronized」的错误</td><td>诊断</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/UIFoundationSettings/PersistedProperty.swift</code> · <code>PersistedProperty</code></td><td><span class="tag tag-changed">修改</span></td><td>构造器新增 <code>isCloudSynchronized: Bool = false</code>，公开只读属性 <code>isCloudSynchronized</code></td><td>表项带同步标记</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/UIFoundationSettingsMacrosTests/SettingsModelMacroTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>同步标记的展开与诊断</td><td>宏的契约</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/UIFoundationSettings/SettingsCloudSynchronization.swift</code> · <code>SettingsCloudSynchronization</code></td><td><span class="tag tag-added">新增</span></td><td>公开配置：<code>.disabled</code>、<code>.keyValueStore(_:keyPrefix:)</code></td><td>打开同步的入口</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/UIFoundationSettings/CloudKeyValueStore.swift</code> · <code>CloudKeyValueStore</code></td><td><span class="tag tag-added">新增</span></td><td>internal 协议：<code>data(forKey:)</code>、<code>set(_:forKey:)</code>、<code>synchronize()</code>、变更通知的异步序列；<code>NSUbiquitousKeyValueStore</code> 遵循它</td><td>测试注入</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/UIFoundationSettings/SettingsCloudSynchronizer.swift</code> · <code>SettingsCloudSynchronizer</code></td><td><span class="tag tag-added">新增</span></td><td>internal、<code>@MainActor</code>：键的计算与校验、全量对账、上传、处理通知、记住上次上传或下载的值、读不懂的键</td><td>同步逻辑本体</td><td class="numeric">3、4、5</td></tr>
+      <tr><td><code>Sources/UIFoundationSettings/SettingsStore.swift</code> · <code>SettingsStore</code></td><td><span class="tag tag-changed">修改</span></td><td>构造器新增 <code>cloudSynchronization</code> 参数；持有同步器；<code>load()</code> 之后、恢复保存后启动它；写盘成功、回读合并后通知它</td><td>接入点</td><td class="numeric">3、4</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsCloudSynchronizerTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>内存替身驱动的上传、下载、对账、账号切换、坏数据、配额、键长度</td><td>同步的契约</td><td class="numeric">3、4、5</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/InMemoryCloudKeyValueStore.swift</code></td><td><span class="tag tag-added">新增</span></td><td>测试替身：内存字典 + 可以手动发的变更事件</td><td>测试支持</td><td class="numeric">3</td></tr>
+      <tr><td><code>Documentations/SettingsWindow.md</code></td><td><span class="tag tag-changed">修改</span></td><td>新增一节「iCloud synchronization」：标记、打开方式、权限与 provisioning profile、键名与改类型名的后果、首次打开时云端优先、限制</td><td>使用指南与行为同批改</td><td class="numeric">6</td></tr>
+      <tr><td><code>AgentPlugins/uifoundation/skills/uifoundation-settings-layer/SKILL.md</code></td><td><span class="tag tag-changed">修改</span></td><td>增加「跨设备同步」一段：何时标 <code>@CloudSynchronized</code>、哪些分支不该标、要哪项权限</td><td>skill 描述的公开 API 变了</td><td class="numeric">6</td></tr>
+      <tr><td><code>AgentPlugins/uifoundation/.claude-plugin/plugin.json</code>、<code>.codex-plugin/plugin.json</code></td><td><span class="tag tag-changed">修改</span></td><td><code>version</code> 加一个小版本</td><td>插件只在版本号变化时更新</td><td class="numeric">6</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <ol>
+    <li><strong>同步标记 <code>@CloudSynchronized</code></strong>：标在设置模型的分支属性上，是一个展开为空的标记，由 <code>@SettingsModel</code> 读取，在属性表对应的项里记下「要同步」。同一个属性同时标了 <code>@PersistenceIgnored</code> 时，宏报错：不持久化的东西没法同步。手写属性表的模型，在 <code>PersistedProperty</code> 的构造器里传 <code>isCloudSynchronized: true</code>。</li>
+    <li><strong>打开同步</strong>：<code>SettingsStore</code> 的构造器新增参数 <code>cloudSynchronization</code>，默认 <code>.disabled</code>。打开时写 <code>.keyValueStore()</code>，可以传入具体的 <code>NSUbiquitousKeyValueStore</code> 和键前缀，默认分别是 <code>.default</code> 和「模型类型名 + <code>.</code>」（例如 <code>Settings.appearance</code>）。前缀带上类型名，一个 App 有几个设置模型时键不会撞；代价是改了模型类型名，旧的云端键就作废了，和窗口位置的自动保存名一样，使用指南写明。</li>
+    <li><strong>键的校验</strong>：store 构造时逐个检查同步分支的键。超过 128 个 UTF-16 字符就 <code>preconditionFailure</code>：系统遇到这种键会直接抛异常，这是程序员的错误，越早暴露越好。打开了同步但属性表里一个同步分支都没有时，<code>#log(.fault)</code> 报一次，比如忘了贴宏，或者忘了标记。</li>
+    <li><strong>本机文件仍是启动时的依据。</strong> 同步在第一次 <code>load()</code> 成功或得到 <code>.noStoredData</code> 之后启动；<code>load()</code> 失败、保存被暂停期间不启动，等保存恢复后再启动，否则采纳下来的云端值也存不进本机。启动时：注册 <code>didChangeExternallyNotification</code>，调用 <code>synchronize()</code>，然后做一次全量对账（第 7 条）。</li>
+    <li><strong>上传</strong>：某个同步分支的本机值「落定」之后，它的编码和上次上传或下载的值不同，就 <code>set(_:forKey:)</code> 写进键值存储，系统负责之后的上传。落定指自动保存或 <code>save()</code> 成功写盘，或者外部改动回读合并之后。同步版本的 <code>save()</code>（退出时刷写）上传之后再调用一次 <code>synchronize()</code>，尽量在进程结束前让改动落盘。编码超过 1 MB 的分支不上传，记一条 fault 日志；系统自己报配额超限时也记 fault 日志。</li>
+    <li><strong>下载与合并</strong>：收到 <code>didChangeExternallyNotification</code> 后，先切到主线程处理：
+      <ul>
+        <li><code>ServerChange</code> / <code>InitialSyncChange</code>：对 <code>ChangedKeys</code> 里属于同步分支的键逐个处理。解码云端数据；本机这个分支改过、还没写盘（编码和基准不同），就保留本机值，它写盘后会上传，服务器上后写的一方赢；否则写进当前对象。采纳的值要写进本机文件，所以这里<strong>不</strong>抑制观察，让它照常触发自动保存。采纳后把「上次上传或下载的值」设成云端数据，避免把刚下载的值又传回去。</li>
+        <li><code>AccountChange</code>：换了账号，云端内容整个换了，对所有同步分支做全量对账：云端有这个键就按上一条处理，没有就上传本机值。</li>
+        <li><code>QuotaViolationChange</code>：记 fault 日志，不做别的。</li>
+        <li>云端数据解码失败（多半是新版本 App 写的、这一版读不懂的格式）：跳过这个键，记日志，并且这次运行期间不再上传这个分支，免得把新格式的数据换回旧格式。这与本机读不懂设置文件时暂停保存是同一个原则。</li>
+      </ul>
+    </li>
+    <li><strong>全量对账</strong>（启动、换账号时）：对每个同步分支，云端没有这个键就上传本机值；有且和本机编码不同，就按第 6 条采纳云端值；相同就什么都不做。也就是说，第一次在一台已有自定义设置的设备上打开同步时，云端已有的值优先。使用指南写明这一点。</li>
+    <li><strong>测试注入</strong>：内部定义一个最小的键值存储协议（读、写、<code>synchronize()</code>、变更通知），<code>NSUbiquitousKeyValueStore</code> 遵循它，测试里用内存替身。对外的 <code>keyValueStore(_:keyPrefix:)</code> 只接受 <code>NSUbiquitousKeyValueStore</code>，不公开这个协议，公开接口保持最小。</li>
+  </ol>
+  <h3>非目标</h3>
+  <ul>
+    <li><strong>同步整个模型或未标注的分支</strong>：用户定为只同步标注过的分支，本机状态默认不动。</li>
+    <li><strong>CloudKit 或 iCloud Drive 文件同步</strong>：设置体量小、结构简单，键值存储正合适，而且不需要额外的容器配置。</li>
+    <li><strong>分支内部的字段级合并</strong>：粒度是顶层分支，同一分支两台设备同时改，服务器上后写的赢。</li>
+    <li><strong>冲突提示界面</strong>：理由同外部回读提案。</li>
+    <li><strong>在示例 App 里打开同步</strong>：示例 App 以 <code>CODE_SIGNING_ALLOWED=NO</code> 构建，带不了权限；改用测试替身验证逻辑，真实同步交给带签名的下游 App 验证。</li>
+    <li><strong>把 <code>UIFoundationSettingsUI</code> 的界面状态（选中页、窗口位置）纳入同步</strong>：它们不在设置模型里。</li>
+  </ul>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details open>
+    <summary>公开 API</summary>
+    <div class="details-body">
+<pre><code><span class="token-comment">/// Marks a branch of a settings model for synchronization through iCloud
+/// key-value storage. Read by ``SettingsModel()``; expands to nothing.</span>
+<span class="token-macro">@attached</span>(peer)
+<span class="token-keyword">public macro</span> CloudSynchronized() = <span class="token-macro">#externalMacro</span>(module: <span class="token-string">"UIFoundationSettingsMacros"</span>, type: <span class="token-string">"CloudSynchronizedMacro"</span>)
+
+<span class="token-comment">// PersistedProperty, as the macro proposal declares it, gains one stored
+// property and one defaulted initializer parameter:</span>
+<span class="token-keyword">public struct</span> <span class="token-type">PersistedProperty</span>&lt;Model: <span class="token-type">SettingsModel</span>&gt; {
+    <span class="token-keyword">public let</span> name: <span class="token-type">String</span>
+
+    <span class="token-comment">/// Whether the store synchronizes this branch through iCloud when the
+    /// store's ``SettingsCloudSynchronization`` is enabled.</span>
+    <span class="token-keyword">public let</span> isCloudSynchronized: <span class="token-type">Bool</span>
+
+    <span class="token-keyword">public init</span>&lt;Value: <span class="token-type">Codable</span>&gt;(
+        _ keyPath: <span class="token-type">ReferenceWritableKeyPath</span>&lt;Model, Value&gt;,
+        name: <span class="token-type">String</span>,
+        isCloudSynchronized: <span class="token-type">Bool</span> = <span class="token-keyword">false</span>
+    )
+}
+
+<span class="token-comment">/// Whether, and through what, a ``SettingsStore`` synchronizes the branches
+/// marked ``CloudSynchronized()`` between a person's devices.</span>
+<span class="token-macro">@available</span>(macOS 14.0, iOS 17.0, macCatalyst 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *)
+<span class="token-keyword">public struct</span> <span class="token-type">SettingsCloudSynchronization</span> {
+    <span class="token-comment">/// Nothing leaves this device. The default.
+    ///
+    /// Computed rather than stored: the value can hold an
+    /// `NSUbiquitousKeyValueStore`, so a stored static would be shared
+    /// non-`Sendable` state.</span>
+    <span class="token-keyword">public static var</span> disabled: <span class="token-type">SettingsCloudSynchronization</span> { <span class="token-keyword">get</span> }
+
+    <span class="token-comment">/// One key per synchronized branch in iCloud key-value storage.
+    ///
+    /// Needs the `com.apple.developer.ubiquity-kvstore-identifier` entitlement;
+    /// a Developer ID app needs a provisioning profile that carries it.
+    ///
+    /// - Parameters:
+    ///   - keyValueStore: Defaults to the app's only store.
+    ///   - keyPrefix: Put before each branch's name to form its key. `nil`
+    ///     uses the model's type name and a period, as in `Settings.appearance`.</span>
+    <span class="token-macro">@MainActor</span>
+    <span class="token-keyword">public static func</span> keyValueStore(
+        _ keyValueStore: <span class="token-type">NSUbiquitousKeyValueStore</span> = .default,
+        keyPrefix: <span class="token-type">String</span>? = <span class="token-keyword">nil</span>
+    ) -&gt; <span class="token-type">SettingsCloudSynchronization</span>
+}
+
+<span class="token-comment">// SettingsStore's designated initializer, in the class body, gains a
+// defaulted parameter:</span>
+<span class="token-keyword">public init</span>(
+    defaultValue: <span class="token-type">Value</span>,
+    storage: <span class="token-keyword">any</span> <span class="token-type">SettingsStorage</span>,
+    autoSaveDelay: <span class="token-type">Duration</span> = .seconds(<span class="token-number">1</span>),
+    cloudSynchronization: <span class="token-type">SettingsCloudSynchronization</span> = .disabled
+)</code></pre>
+      <p>现有的三参数构造器就地加上这个带默认值的参数，调用点不用改。</p>
+    </div>
+  </details>
+  <details open>
+    <summary>宿主写法</summary>
+    <div class="details-body">
+<pre><code><span class="token-macro">@Observable</span>
+<span class="token-macro">@Codable</span>
+<span class="token-macro">@SettingsModel</span>
+<span class="token-keyword">final class</span> <span class="token-type">Settings</span>: <span class="token-type">PersistentSettings</span> {
+    <span class="token-macro">@CloudSynchronized</span> <span class="token-macro">@Default</span>(<span class="token-type">Appearance</span>.default) <span class="token-keyword">var</span> appearance: <span class="token-type">Appearance</span> = .default
+    <span class="token-macro">@CloudSynchronized</span> <span class="token-macro">@Default</span>(<span class="token-type">General</span>.default) <span class="token-keyword">var</span> general: <span class="token-type">General</span> = .default
+    <span class="token-macro">@Default</span>(<span class="token-type">WindowState</span>.default) <span class="token-keyword">var</span> windowState: <span class="token-type">WindowState</span> = .default      <span class="token-comment">// this Mac only</span>
+
+    <span class="token-macro">@MainActor</span>
+    <span class="token-keyword">static let</span> store = <span class="token-type">SettingsStore</span>(
+        defaultValue: <span class="token-type">Settings</span>(),
+        storage: <span class="token-type">FileSystemSettingsStorage</span>(applicationDirectoryName: <span class="token-string">"MyApp"</span>),
+        cloudSynchronization: .keyValueStore()
+    )
+}</code></pre>
+    </div>
+  </details>
+  <details open>
+    <summary>内部协议与同步器</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">protocol</span> <span class="token-type">CloudKeyValueStore</span>: <span class="token-type">AnyObject</span> {
+    <span class="token-keyword">func</span> data(forKey key: <span class="token-type">String</span>) -&gt; <span class="token-type">Data</span>?
+    <span class="token-keyword">func</span> set(_ data: <span class="token-type">Data</span>?, forKey key: <span class="token-type">String</span>)
+    <span class="token-macro">@discardableResult</span> <span class="token-keyword">func</span> synchronize() -&gt; <span class="token-type">Bool</span>
+    <span class="token-comment">/// Each element: why it changed, and which keys.</span>
+    <span class="token-keyword">func</span> makeExternalChangeStream() -&gt; <span class="token-type">AsyncStream</span>&lt;<span class="token-type">CloudKeyValueStoreChange</span>&gt;
+}
+
+<span class="token-keyword">struct</span> <span class="token-type">CloudKeyValueStoreChange</span>: <span class="token-type">Sendable</span> {
+    <span class="token-keyword">enum</span> <span class="token-type">Reason</span>: <span class="token-type">Sendable</span> { <span class="token-keyword">case</span> serverChange, initialSyncChange, quotaViolation, accountChange }
+    <span class="token-keyword">var</span> reason: <span class="token-type">Reason</span>
+    <span class="token-keyword">var</span> changedKeys: [<span class="token-type">String</span>]
+}
+
+<span class="token-macro">@MainActor</span>
+<span class="token-keyword">final class</span> <span class="token-type">SettingsCloudSynchronizer</span>&lt;Value: <span class="token-type">SettingsModel</span>&gt; {
+    <span class="token-keyword">init</span>(keyValueStore: <span class="token-keyword">any</span> <span class="token-type">CloudKeyValueStore</span>, keyPrefix: <span class="token-type">String</span>, properties: [<span class="token-type">PersistedProperty</span>&lt;<span class="token-type">Value</span>&gt;])
+    <span class="token-keyword">func</span> start(store: <span class="token-type">SettingsStore</span>&lt;<span class="token-type">Value</span>&gt;)
+    <span class="token-keyword">func</span> branchesDidSettle(in value: <span class="token-type">Value</span>)          <span class="token-comment">// after a write to disk or a reload merge</span>
+}</code></pre>
+      <ul>
+        <li><code>NSUbiquitousKeyValueStore</code> 遵循 <code>CloudKeyValueStore</code> 时，用 <code>NotificationCenter.default.notifications(named: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: store)</code> 转出变更流，原因和键从 <code>userInfo</code> 的两个键读出。</li>
+        <li>判断「本机改过」用外部回读提案里的 <code>persistedBaseline</code>（同一个 store 持有），规则相同。</li>
+        <li><code>keyPrefix</code> 为 <code>nil</code> 时用 <code>String(describing: Value.self) + "."</code>。</li>
+        <li>编码用属性表的 <code>encodedValue</code>（带 <code>.sortedKeys</code>），解码写回用 <code>decodeValue</code>，两者都来自宏提案。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>前期调研</h2>
+  <details>
+    <summary><code>NSUbiquitousKeyValueStore</code> 的规则、Developer ID 分发、现状代码、测试环境</summary>
+    <div class="details-body">
+      <h4><code>NSUbiquitousKeyValueStore</code> 的规则</h4>
+      <p>Apple 文档 <a href="https://developer.apple.com/documentation/foundation/nsubiquitouskeyvaluestore">https://developer.apple.com/documentation/foundation/nsubiquitouskeyvaluestore</a>，2026-12-16 查：</p>
+      <ul>
+        <li>平台：macOS 10.7、iOS 5、Mac Catalyst 13.1、tvOS 9、watchOS 9、visionOS 1 起可用，都低于本模块的系统要求（macOS 14 / iOS 17 / tvOS 17 / watchOS 10 / visionOS 1）。</li>
+        <li>每个 App 只有一个实例，从 <code>NSUbiquitousKeyValueStore.default</code> 取，不要子类化。</li>
+        <li>值必须是 property list 类型，其他类型先归档成 <code>Data</code>。</li>
+        <li>限制：最多 1024 个键；所有值合计 1 MB；单个值最大 1 MB；键最长 128 个 UTF-16 字符，<strong>超长会直接抛出异常</strong>；写入超出配额时，系统以 <code>NSUbiquitousKeyValueStoreQuotaViolationChange</code> 为原因发 <code>didChangeExternallyNotification</code>，这次写入不生效。</li>
+        <li>写入先进内存，之后异步落盘、上传；设备没登录 Apple 账号时改动只留在本机，登录后再和服务器对账。</li>
+        <li>别的设备改了值，系统发 <code>didChangeExternallyNotification</code>，<code>userInfo</code> 里有 <code>NSUbiquitousKeyValueStoreChangeReasonKey</code>（<code>ServerChange</code> / <code>InitialSyncChange</code> / <code>QuotaViolationChange</code> / <code>AccountChange</code>）和 <code>NSUbiquitousKeyValueStoreChangedKeysKey</code>。</li>
+        <li><code>synchronize()</code> 把内存中的键值和 iCloud 中的同步，启动时调用一次。</li>
+        <li>文档注明要申请 <code>com.apple.developer.ubiquity-kvstore-identifier</code> 权限，并说要经 App Store 或 Mac App Store 分发。</li>
+      </ul>
+      <h4>Developer ID 分发也能用</h4>
+      <p>Apple 的 macOS 能力支持表（<a href="https://developer.apple.com/help/account/reference/supported-capabilities-macos">https://developer.apple.com/help/account/reference/supported-capabilities-macos</a>，2026-12-16 查）里「iCloud: iCloud key-value storage」一行，ADP 和 Developer ID 两列都支持，免费的 Apple Developer 账号不支持。所以 Developer ID 分发的 Mac App 带上含这项权限的 provisioning profile 就能用。类文档里那句只提 App Store 的说明比这张表旧，以表为准。</p>
+      <h4>现状代码</h4>
+      <ul>
+        <li>属性表、宏、基准（<code>persistedBaseline</code>）与逐分支合并分别来自两份关联提案；本提案不重复设计，只在它们之上加同步。</li>
+        <li><code>SettingsStore</code> 的保存在自动保存任务里（<code>SettingsStore.swift:246</code>），以及两个 <code>save()</code> 重载里。</li>
+      </ul>
+      <h4>测试环境</h4>
+      <p><code>swift test</code> 的测试进程没有任何权限，不能用真的 <code>NSUbiquitousKeyValueStore</code> 验证同步，只能用替身。真实的跨设备同步只能用带权限的签名构建，在两台登录了同一个 Apple 账号的设备上验证。</p>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <h3>源码兼容性（source compatibility）</h3>
+  <p>纯新增。<code>SettingsStore</code> 的构造器多了一个带默认值的参数；<code>PersistedProperty</code> 的构造器多了一个带默认值的参数。新增的顶层名字：<code>CloudSynchronized</code>、<code>SettingsCloudSynchronization</code>。</p>
+  <h3>下游影响</h3>
+  <ul>
+    <li>本仓库：<code>UIFoundationSettings</code>、<code>UIFoundationSettingsMacros</code>；<code>UIFoundationSettingsUI</code> 无需改动。</li>
+    <li>下游仓库：LyricsX、XCOrganizer、HerdrSidecar、ReverseEngineeringToolbox 不打开同步就没有任何变化。想打开的需要三件事：迁移到 <code>@SettingsModel</code>、给要同步的分支加标记、给 App 加 iCloud 键值存储权限（Developer ID 分发的还要带上含这项权限的 provisioning profile）。</li>
+  </ul>
+  <h3>文档与示例（条件项）</h3>
+  <p>发版说明加一句：「标了 <code>@CloudSynchronized</code> 的设置分支可以经 iCloud 在设备间同步」。</p>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <details open>
+    <summary>6 步 + 2 个检查点</summary>
+    <div class="details-body">
+      <h4>1. 同步标记进属性表 —— 改动地图第 1–6 行</h4>
+      <ul>
+        <li>依赖：宏提案全部落地</li>
+        <li>行为：<code>cloudSynchronizedMarksTheTableEntry</code>；<code>unmarkedBranchIsNotSynchronized</code>；<code>ignoredAndSynchronizedTogetherIsAnError</code>；<code>handBuiltEntryCanBeSynchronized</code></li>
+        <li>验收：<code>swift test --traits Settings --filter SettingsModelMacroTests</code> 与 <code>--filter PersistedPropertyTests</code> 退出码 0（只有单元测试）</li>
+        <li>证据：</li>
+      </ul>
+      <h4>2. 配置类型与内部协议 —— 第 7、8 行</h4>
+      <ul>
+        <li>依赖：步骤 1</li>
+        <li>行为：<code>disabledIsTheDefault</code>；<code>defaultKeyPrefixIsTheModelTypeName</code>；<code>ubiquitousStoreConformsToCloudKeyValueStore</code></li>
+        <li>验收：<code>swift build --traits Settings</code> 退出码 0；上述测试通过（只有单元测试）</li>
+        <li>证据：</li>
+      </ul>
+      <h4>3. 启动与上传 —— 第 9–12 行</h4>
+      <ul>
+        <li>依赖：步骤 2；外部回读提案的步骤 3（基准）</li>
+        <li>行为：<code>synchronizationStartsAfterASuccessfulLoad</code>；<code>synchronizationWaitsWhileSavingIsSuspended</code>；<code>missingCloudKeyUploadsTheLocalValue</code>；<code>savedChangeUploadsOnlyChangedBranches</code>；<code>unmarkedBranchIsNeverUploaded</code>；<code>terminationFlushSynchronizesAfterUploading</code>；<code>tooLongKeyStopsAtConstruction</code>；<code>enabledWithoutSynchronizedBranchesLogsOnce</code></li>
+        <li>验收：<code>swift test --traits Settings --filter SettingsCloudSynchronizerTests</code> 退出码 0（只有单元测试，用内存替身）</li>
+        <li>证据：</li>
+      </ul>
+      <h4>4. 下载与合并 —— 第 9–12 行</h4>
+      <ul>
+        <li>依赖：步骤 3；外部回读提案的步骤 4（逐分支合并）</li>
+        <li>行为：<code>serverChangeAdoptsACleanBranchAndSavesItLocally</code>；<code>serverChangeKeepsADirtyBranch</code>；<code>adoptedValueIsNotUploadedBack</code>；<code>initialSyncReconcilesEveryBranch</code>；<code>accountChangeReconcilesAndUploadsMissingKeys</code>；<code>branchAdoptedFromAnExternalFileChangeIsUploaded</code></li>
+        <li>验收：同上过滤器，退出码 0（只有单元测试）</li>
+        <li>证据：</li>
+      </ul>
+      <h4>5. 出错与限制 —— 第 9、11 行</h4>
+      <ul>
+        <li>依赖：步骤 4</li>
+        <li>行为：<code>undecodableCloudValueIsSkippedAndNeverOverwritten</code>；<code>quotaViolationIsLogged</code>；<code>branchOverOneMegabyteIsNotUploaded</code></li>
+        <li>验收：同上过滤器，退出码 0（只有单元测试）</li>
+        <li>证据：</li>
+      </ul>
+      <h4>C1. 检查点：两台设备经同一个键值存储收敛 —— 依赖：步骤 3–5</h4>
+      <ul>
+        <li>验收：一个测试里建两个 store（各自的临时文件），共用一个内存替身，替身把一方写入的键以 <code>ServerChange</code> 通知另一方：A 改 <code>appearance</code>、B 改 <code>general</code>，都保存后 → 两个 store 内存和文件里的两个分支都一致；没标记的 <code>windowState</code> 各自保留</li>
+        <li>证据：</li>
+      </ul>
+      <h4>6. 使用指南与插件 skill —— 第 13–15 行</h4>
+      <ul>
+        <li>依赖：C1</li>
+        <li>行为：<code>guideDocumentsICloudSynchronization</code></li>
+        <li>验收：<code>rg -n "iCloud synchronization" Documentations/SettingsWindow.md</code> 有结果；两个 <code>plugin.json</code> 版本号一致且已增加</li>
+        <li>证据：</li>
+      </ul>
+      <h4>C2. 检查点：全 trait 构建、整套设置测试、真实同步 —— 依赖：步骤 1–6</h4>
+      <ul>
+        <li>验收：全 trait <code>swift build</code> 退出码 0；<code>swift test --traits Settings --filter Settings</code> 退出码 0 并有汇总行（测试按项目约定放到 MacBook 上跑）。</li>
+      </ul>
+      <div class="callout callout-warning">
+        <p class="callout-title">真实跨设备同步：要你看</p>
+        <p>在一个下游 App 里打开同步、带权限签名，两台登录同一 Apple 账号的 Mac 上各开一份，在一台改一个标了标记的设置，几十秒内另一台的设置窗口里跟着变，没标记的设置不变。</p>
+      </div>
+      <ul>
+        <li>证据：</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>示例 App 演示同步</strong>：需要带权限的签名构建，示例 App 目前不签名；等有固定的开发者账号配置再加。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>10 条，最近一条：可选工序：用了带验收、做小实验，没用独立方案对比</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-16</td><td>Created as Draft</td><td>对比同类框架（Defaults、ObservableDefaults）后，用户新增需求：用 <code>NSUbiquitousKeyValueStore</code> 把设置同步到 iCloud</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>只同步标注过的分支，每个分支一个键</td><td>用户决定；窗口状态这类本机设置默认不动，分键让两台设备同时改不同分支时互不覆盖</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>冲突规则与外部回读一致</td><td>本机改过、还没写盘的分支保留本机值，其余采纳云端值；两份提案共用一套基准</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>本机文件仍是启动依据，同步在载入后启动</td><td>离线照常工作；读不懂本机文件、保存暂停时不同步，否则采纳的值存不下来</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>首次对账时云端优先</td><td>云端已有的值代表别的设备最近的选择；本机后来的改动会在写盘后上传</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>读不懂的云端值本次运行不再上传该分支</td><td>与本机读不懂文件时暂停保存是同一原则，避免旧版本把新格式换回旧格式</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>键前缀默认用模型类型名</td><td>一个 App 多个设置模型时键不撞；改类型名的后果写进指南</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>公开接口只接受 <code>NSUbiquitousKeyValueStore</code>，替身协议 internal</td><td>公开面最小；测试经 <code>@testable</code> 注入</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>Developer ID 分发可用</td><td>Apple 能力支持表显示 Developer ID 支持 iCloud key-value storage，以它为准</td></tr>
+          <tr><td class="numeric">2026-12-16</td><td>可选工序：用了带验收、做小实验，没用独立方案对比</td><td>用户选择；本提案的技术事实都能从文档查清，没有单独做实验</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
