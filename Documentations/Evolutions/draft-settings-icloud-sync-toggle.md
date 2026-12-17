@@ -315,7 +315,7 @@ extension SettingsSearchItem {
    - 验收：`remote-build --host macbook -- queued-build swift test --traits Settings --filter 'SettingsCloud' --scratch-path …` → 退出码 0，输出以 `Test run with … tests` 汇总行结束、0 失败
    - 证据：`remote-build --host macbook -- swift test --traits Settings --filter 'SettingsCloud' …` → MacBook 上 exit 0；`✔ Test run with 60 tests in 4 suites passed`，含新套件「SettingsStore cloud synchronization choice」与键长 exit test
 
-2. **运行中打开与关闭** —— 改动地图第 3、4、8 行
+2. **运行中打开与关闭**（已完成） —— 改动地图第 3、4、8 行
    - 依赖：步骤 1
    - 行为：`enablingAtRuntimeAdoptsCloudValues`（iCloud 已有不同的值，打开后本机采纳并写盘）
    - 行为：`enablingAtRuntimeUploadsBranchesTheCloudLacks`（本机基准来自文件、iCloud 缺键时上传）
@@ -328,7 +328,7 @@ extension SettingsSearchItem {
    - 行为：`reenablingReplacesEditsMadeWhileOffWithCloudValues`
    - 行为：`togglingRepeatedlyLeavesOneListener`（反复开关后只有一个同步器在监听）
    - 验收：同步骤 1 的命令 → 退出码 0，汇总行 0 失败
-   - 证据：
+   - 证据：同步骤 1 的命令 → MacBook 上 exit 0；`✔ Test run with 71 tests in 4 suites passed`（比步骤 1 多出的 11 个即本步的启停测试）
 
 3. **开关视图、文字与搜索条目** —— 改动地图第 5、6、7、9 行
    - 依赖：步骤 2
