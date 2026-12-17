@@ -188,8 +188,8 @@ Section("iCloud") {
 - The local file stays the source at launch; once turned on, synchronization starts after
   the first `load()` that reads it or finds none. Each start, iCloud's existing value wins
   over this device's for every marked branch. Keys are `<ModelTypeName>.<branchName>`, so
-  renaming the root type or a marked branch abandons the old key (`keyPrefix:` can keep the
-  prefix across a type rename).
+  renaming the root type or a marked branch abandons the old key, and renaming the root type
+  also turns the toggle off on every device (`keyPrefix:` keeps both across a type rename).
 - `cloudSynchronization:` only says *through what*: its default `.keyValueStore()` offers iCloud
   key-value storage and touches it only once the person turns the toggle on. Pass `.disabled`
   in tests and previews (a test process has no entitlement); with the default, a store whose

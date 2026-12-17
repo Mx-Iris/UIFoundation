@@ -1162,7 +1162,10 @@ enclosing type — so two models called `Settings` in different modules, or two 
 same name, do share keys; pass a `keyPrefix:` to one of them to keep them apart. **Renaming the model type, or a marked branch, abandons
 the old key**: the first reconcile finds the new key empty and uploads the local value under it, and
 the old key's value is never read again — the same as the window's autosave name
-([§8](#8-contracts-and-limits)). Pass `keyPrefix:` to keep the keys stable across a rename of the model type. A key may
+([§8](#8-contracts-and-limits)). Renaming the model type also forgets the person's on/off choice on every
+device, which is kept under a key derived from the same prefix (*Where the choice lives* above):
+synchronization quietly turns off after the update. Pass `keyPrefix:` to keep both the keys and the
+choice stable across a rename of the model type. A key may
 be at most 128 UTF-16 code units, prefix included; the store checks every key in its initializer and
 stops the process on a longer one (`preconditionFailure`), because the system throws an exception
 on such a key at the first read or write.
@@ -1355,8 +1358,8 @@ lacking `com.apple.developer.ubiquity-kvstore-identifier`, nothing raises an err
 reports nothing; nothing ever leaves the device. The system may log a line in
 Console containing `'com.apple.developer.ubiquity-kvstore-identifier' entitlement needed to use cloud
 preferences` — search for it when synchronization never happens. Keys are names too: renaming the model type moves every
-branch to a new key unless `keyPrefix:` holds the old prefix, and renaming a marked branch always
-abandons its old key.
+branch to a new key, and turns synchronization off on every device that had it on, unless
+`keyPrefix:` holds the old prefix; renaming a marked branch always abandons its old key.
 
 **A `@PersistenceIgnored` property that is still encoded is never merged.** It is not in the
 property table, so an external change to it is not adopted, and the next save writes the local value

@@ -205,7 +205,9 @@ public final class SettingsStore<Value: SettingsModel> {
 
     /// How many times this store reported that synchronization is offered but
     /// the model has no synchronized branch; tests read it instead of the log.
-    /// Counted rather than flagged, so a second report shows up.
+    /// A count rather than a flag, so a test sees a second report should the
+    /// once-per-store guard in ``reportUnavailableCloudSynchronizationIfNeeded()``
+    /// ever stop holding.
     @ObservationIgnored
     private(set) var reportedMissingSynchronizedBranchCount = 0
 
