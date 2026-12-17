@@ -1,5 +1,7 @@
 #if Settings && (os(macOS) || os(iOS) || os(visionOS))
 
+import Foundation
+
 /// One setting on a settings page that search can find.
 ///
 /// Declared beside the page, because a page that is not on screen is never rendered:
@@ -27,6 +29,29 @@ public struct SettingsSearchItem: Identifiable, Hashable, Sendable {
         self.id = id
         self.title = title
         self.keywords = keywords
+    }
+}
+
+@available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
+extension SettingsSearchItem {
+    /// The item for ``SettingsCloudSynchronizationToggle``, which marks itself as its target.
+    /// Add it to the page that shows the toggle:
+    ///
+    /// ```swift
+    /// SettingsPage("General", id: "general", symbol: "gearshape") { GeneralPage() }
+    ///     .searchItems {
+    ///         SettingsSearchItem.cloudSynchronization
+    ///     }
+    /// ```
+    public static var cloudSynchronization: SettingsSearchItem {
+        SettingsSearchItem(
+            String(localized: "Sync with iCloud", bundle: #bundle, comment: "Title of the settings toggle that turns iCloud synchronization on."),
+            id: "UIFoundationSettings.cloudSynchronization",
+            keywords: [
+                String(localized: "synchronization", bundle: #bundle, comment: "Search keyword that finds the iCloud synchronization toggle in settings."),
+                String(localized: "devices", bundle: #bundle, comment: "Search keyword that finds the iCloud synchronization toggle in settings."),
+            ]
+        )
     }
 }
 

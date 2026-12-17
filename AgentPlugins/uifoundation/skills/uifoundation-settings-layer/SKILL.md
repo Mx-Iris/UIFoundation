@@ -1,6 +1,6 @@
 ---
 name: uifoundation-settings-layer
-description: Wiring an app's settings layer on UIFoundation's PersistentSettings — the Settings root and its @SettingsModel macro, value-type branches, a SettingsAccess wrapper reached through swift-dependencies, @AppSettings in SwiftUI pages, the launch load and the termination flush, the first-run gate, and @CloudSynchronized branches synchronized through iCloud. Use when adding settings to a new app, when a stored setting silently fails to stick, and before touching an existing SettingsStore.
+description: Wiring an app's settings layer on UIFoundation's PersistentSettings — the Settings root and its @SettingsModel macro, value-type branches, a SettingsAccess wrapper reached through swift-dependencies, @AppSettings in SwiftUI pages, the launch load and the termination flush, the first-run gate, and @CloudSynchronized branches the person syncs through iCloud with SettingsCloudSynchronizationToggle. Use when adding settings to a new app, when a stored setting silently fails to stick, and before touching an existing SettingsStore.
 ---
 
 # The settings layer
@@ -130,8 +130,11 @@ final class InMemorySettingsStorage: SettingsStorage {
 ## Synchronizing across devices
 
 A branch can follow the person between devices — two Macs, or an app's Mac and iOS
-builds — through iCloud key-value storage. Mark it `@CloudSynchronized` and give the store
-`cloudSynchronization: .keyValueStore()`:
+builds — through iCloud key-value storage. **Whether it does is the person's decision, not
+the app's**: mark the branch `@CloudSynchronized`, and put `SettingsCloudSynchronizationToggle`
+on a settings page. Synchronization stays off until the person turns the toggle on, per device;
+no app code can turn it on or off (`store.isCloudSynchronizationEnabled` is readable, not
+settable, outside the package).
 
 ```swift
 @Observable
@@ -144,11 +147,26 @@ public final class Settings: PersistentSettings {
     @MainActor
     public static let store = SettingsStore(
         defaultValue: Settings(),
-        storage: FileSystemSettingsStorage(applicationDirectoryName: "MyApp"),
-        cloudSynchronization: .keyValueStore()
+        storage: FileSystemSettingsStorage(applicationDirectoryName: "MyApp")
     )
 }
+
+// On a settings page:
+Section("iCloud") {
+    SettingsCloudSynchronizationToggle(for: Settings.self)
+}
+// And, to make it searchable, on that page's SettingsPage:
+//     .searchItems { SettingsSearchItem.cloudSynchronization }
 ```
+
+- **Don't build your own iCloud switch** or a `Bool` setting for it: the toggle is the only
+  way in, it remembers the choice per device in `UserDefaults.standard`, starts and stops
+  synchronization while the app runs, and its text and look take no options. It is dimmed
+  only when the store cannot synchronize (`cloudSynchronization: .disabled`, or no branch
+  marked), never for a signed-out device — turning it on there is harmless.
+- **Turning it on replaces this device's marked branches with what iCloud already holds**,
+  including after it was off for a while: edits made while off are replaced. The toggle's
+  description says so; don't promise users otherwise.
 
 - **Mark** preferences the person expects to carry over: appearance, behaviour, defaults.
   **Never mark** what describes this device — window frames, split-view positions, sidebar
@@ -158,8 +176,8 @@ public final class Settings: PersistentSettings {
 - `@CloudSynchronized` on a property that `@PersistenceIgnored`, `@ObservationIgnored` or
   MetaCodable's `@IgnoreCoding` / `@IgnoreEncoding` leaves out is a compile error. A root
   without `@SettingsModel` passes `isCloudSynchronized: true` to `PersistedProperty` in a
-  hand-written `persistedProperties`; with no table at all nothing synchronizes, and the store
-  logs one fault saying so.
+  hand-written `persistedProperties`; with no table at all nothing synchronizes, and the toggle
+  logs one fault saying so when it appears.
 - **Entitlement:** `com.apple.developer.ubiquity-kvstore-identifier` (iCloud capability,
   key-value storage). Developer ID apps need a provisioning profile that carries it; a free
   developer account cannot have it. **Without it nothing fails visibly** — no error, and the
@@ -167,13 +185,15 @@ public final class Settings: PersistentSettings {
   Console: search for `'com.apple.developer.ubiquity-kvstore-identifier' entitlement needed
   to use cloud preferences`. When synchronization "does nothing", look for that line and
   check the signed app's entitlements (`codesign -d --entitlements - <App>.app`) first.
-- The local file stays the source at launch; synchronization starts after the first
-  `load()` that reads it or finds none. On first start, iCloud's existing value wins over
-  this device's for every marked branch. Keys are `<ModelTypeName>.<branchName>`, so
-  renaming the root type or a marked branch abandons the old key (`keyPrefix:` can keep the
-  prefix across a type rename).
-- Keep `cloudSynchronization` at its `.disabled` default in tests and previews —
-  `SettingsAccess.preview` already does: a test process has no entitlement.
+- The local file stays the source at launch; once turned on, synchronization starts after
+  the first `load()` that reads it or finds none. Each start, iCloud's existing value wins
+  over this device's for every marked branch. Keys are `<ModelTypeName>.<branchName>`, so
+  renaming the root type or a marked branch abandons the old key, and renaming the root type
+  also turns the toggle off on every device (`keyPrefix:` keeps both across a type rename).
+- `cloudSynchronization:` only says *through what*: its default `.keyValueStore()` offers iCloud
+  key-value storage and touches it only once the person turns the toggle on. Pass `.disabled`
+  in tests and previews (a test process has no entitlement); with the default, a store whose
+  model marks branches is still off unless the device's choice says on.
 
 Contracts, conflict rules and limits (per-key 1 MB, quota, values a newer build wrote):
 the *iCloud synchronization* section of `Documentations/SettingsWindow.md`.
@@ -300,7 +320,7 @@ public final class SettingsAccess {
 
     /// An instance that persists nowhere. Backs the preview value, and tests use it.
     static var preview: SettingsAccess {
-        SettingsAccess(store: SettingsStore(defaultValue: Settings(), storage: InMemorySettingsStorage()))
+        SettingsAccess(store: SettingsStore(defaultValue: Settings(), storage: InMemorySettingsStorage(), cloudSynchronization: .disabled))
     }
 }
 

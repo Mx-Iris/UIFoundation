@@ -51,24 +51,37 @@ struct SettingsCloudSynchronizationTests {
     // MARK: - Configuration
 
     @Test
-    func disabledIsTheDefault() {
+    func disabledOffersNothing() {
         let synchronization = SettingsCloudSynchronization.disabled
 
-        #expect(synchronization.cloudKeyValueStore == nil)
+        #expect(synchronization.makeCloudKeyValueStore == nil)
         #expect(synchronization.keyPrefix == nil)
+        #expect(synchronization.choice == nil)
     }
 
     @Test
-    func enabledConfigurationCarriesItsStoreAndPrefix() {
+    func keyValueStoreOffersAStoreAndLeavesTheChoiceToTheStore() {
+        // The factory is not called: it would reach the real store.
+        let synchronization = SettingsCloudSynchronization.keyValueStore(keyPrefix: "Custom.")
+
+        #expect(synchronization.makeCloudKeyValueStore != nil)
+        #expect(synchronization.keyPrefix == "Custom.")
+        #expect(synchronization.choice == nil)
+    }
+
+    @Test
+    func testConfigurationCarriesItsStorePrefixAndChoice() {
         let keyValueStore = RecordingCloudKeyValueStore()
 
         let withDefaultPrefix = SettingsCloudSynchronization(cloudKeyValueStore: keyValueStore, keyPrefix: nil)
-        let withCustomPrefix = SettingsCloudSynchronization(cloudKeyValueStore: keyValueStore, keyPrefix: "Custom.")
+        let withCustomPrefix = SettingsCloudSynchronization(cloudKeyValueStore: keyValueStore, keyPrefix: "Custom.", isEnabled: false)
 
-        #expect(withDefaultPrefix.cloudKeyValueStore === keyValueStore)
+        #expect(withDefaultPrefix.makeCloudKeyValueStore?() === keyValueStore)
         #expect(withDefaultPrefix.keyPrefix == nil)
-        #expect(withCustomPrefix.cloudKeyValueStore === keyValueStore)
+        #expect(withDefaultPrefix.choice?.isEnabled() == true)
+        #expect(withCustomPrefix.makeCloudKeyValueStore?() === keyValueStore)
         #expect(withCustomPrefix.keyPrefix == "Custom.")
+        #expect(withCustomPrefix.choice?.isEnabled() == false)
     }
 
     @Test

@@ -205,7 +205,9 @@ Opt-in traits (wiring in the trait block below):
   never schedules an auto-save: `@SettingsModel` writes the method, but not for a stored `var` inside
   `#if` (it warns), and a hand-written one must list every encoded property. Without the macro's
   property table, a change another process makes to the file replaces the whole value and drops
-  unsaved local edits. `.keyValueStore()` synchronization fails silently without the
+  unsaved local edits. iCloud synchronization is off until the person turns on
+  `SettingsCloudSynchronizationToggle` — no app code can — and turning it back on replaces marked
+  branches edited meanwhile with iCloud's values. It fails silently without the
   `com.apple.developer.ubiquity-kvstore-identifier` entitlement: nothing throws and the store reports
   nothing, values just never leave the device. The system may log `… entitlement needed to use cloud
   preferences` in Console — the clue to search for.

@@ -36,6 +36,54 @@
           }
         }
       }
+    },
+    "Keeps these settings the same on your devices signed in to iCloud. Turning it on replaces them with the ones there." : {
+      "comment" : "Description under the settings toggle that turns iCloud synchronization on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps these settings the same on your devices signed in to iCloud. Turning it on replaces them with the ones there."
+          }
+        }
+      }
+    },
+    "Sync with iCloud" : {
+      "comment" : "Title of the settings toggle that turns iCloud synchronization on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync with iCloud"
+          }
+        }
+      }
+    },
+    "devices" : {
+      "comment" : "Search keyword that finds the iCloud synchronization toggle in settings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "devices"
+          }
+        }
+      }
+    },
+    "synchronization" : {
+      "comment" : "Search keyword that finds the iCloud synchronization toggle in settings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "synchronization"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

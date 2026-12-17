@@ -177,16 +177,67 @@ public final class SettingsStore<Value: SettingsModel> {
     @ObservationIgnored
     private var hasRecordedLoadOutcome = false
 
-    /// Synchronizes the branches marked ``CloudSynchronized()``; `nil` when
-    /// synchronization is off, or on for a model with no such branch.
+    /// What the store needs to make a synchronizer whenever the person turns
+    /// synchronization on.
+    private struct CloudSynchronizationOffer {
+        let makeCloudKeyValueStore: @MainActor () -> any CloudKeyValueStore
+        /// Resolved: the configuration's, or the model's type name.
+        let keyPrefix: String
+        let choice: SettingsCloudSynchronizationChoice
+    }
+
+    /// `nil` when synchronization is not offered: the configuration is
+    /// ``SettingsCloudSynchronization/disabled``, or the model marks no branch.
+    private let cloudSynchronizationOffer: CloudSynchronizationOffer?
+
+    /// Whether the configuration offers a store but the model marks no
+    /// branch — a mistake the toggle reports when it appears.
+    private let offersCloudSynchronizationWithoutSynchronizedBranch: Bool
+
+    /// Backs ``isCloudSynchronizationEnabled``; observed, so a view reading
+    /// that property updates when it changes.
+    private var isCloudSynchronizationOn: Bool
+
+    /// Synchronizes the branches marked ``CloudSynchronized()``; `nil` while
+    /// synchronization is off or not offered.
     @ObservationIgnored
     private(set) var cloudSynchronizer: SettingsCloudSynchronizer<Value>?
 
-    /// How many times this store reported that synchronization is on but the
-    /// model has no synchronized branch; tests read it instead of the log.
-    /// Counted rather than flagged, so a second report shows up.
+    /// How many times this store reported that synchronization is offered but
+    /// the model has no synchronized branch; tests read it instead of the log.
+    /// A count rather than a flag, so a test sees a second report should the
+    /// once-per-store guard in ``reportUnavailableCloudSynchronizationIfNeeded()``
+    /// ever stop holding.
     @ObservationIgnored
     private(set) var reportedMissingSynchronizedBranchCount = 0
+
+    /// Whether this store can synchronize at all: its configuration offers a
+    /// key-value store — anything but ``SettingsCloudSynchronization/disabled``
+    /// — and the model marks at least one branch ``CloudSynchronized()``.
+    public var isCloudSynchronizationAvailable: Bool {
+        cloudSynchronizationOffer != nil
+    }
+
+    /// Whether the person turned iCloud synchronization on for this device.
+    ///
+    /// Remembered per device across launches, and always `false` while
+    /// synchronization is unavailable (``isCloudSynchronizationAvailable``
+    /// is `false`). Only
+    /// `SettingsCloudSynchronizationToggle` changes it: whether settings
+    /// leave the device is the person's decision, not the app's.
+    ///
+    /// Turning it on makes a synchronizer and starts it — at once after a
+    /// load, or once the first load has run and saving is not suspended.
+    /// Starting reconciles every synchronized branch, so values already in
+    /// iCloud replace this device's, except a branch edited here and not yet
+    /// written. Turning it off asks the key-value store once to push what it
+    /// was handed, stops listening, and drops the synchronizer; the local file
+    /// and iCloud keep their values. Setting it while unavailable, or to the
+    /// value it has, does nothing.
+    public package(set) var isCloudSynchronizationEnabled: Bool {
+        get { isCloudSynchronizationOn }
+        set { setCloudSynchronizationEnabled(newValue) }
+    }
 
     /// - Parameters:
     ///   - defaultValue: Used until ``load()`` replaces it, and kept as-is if
@@ -194,39 +245,75 @@ public final class SettingsStore<Value: SettingsModel> {
     ///   - storage: Where to persist.
     ///   - autoSaveDelay: How long to wait after the last change before
     ///     writing. Changes inside one delay window collapse into one write.
-    ///   - cloudSynchronization: Whether the branches marked
-    ///     ``CloudSynchronized()`` are synchronized between devices. Starts
-    ///     after the first ``load()`` that reads the stored settings or finds
-    ///     none, and not while saving is suspended. A key longer than 128
-    ///     UTF-16 code units — prefix and branch name — stops the process
-    ///     here.
+    ///   - cloudSynchronization: Through what the branches marked
+    ///     ``CloudSynchronized()`` are synchronized between devices once the
+    ///     person turns it on with `SettingsCloudSynchronizationToggle`; off
+    ///     until then. While on, it starts after the first ``load()`` that
+    ///     reads the stored settings or finds none, and not while saving is
+    ///     suspended. A key longer than 128 UTF-16 code units — prefix and
+    ///     branch name — stops the process here, on or off.
     public init(
         defaultValue: Value,
         storage: any SettingsStorage,
         autoSaveDelay: Duration = .seconds(1),
-        cloudSynchronization: SettingsCloudSynchronization = .disabled
+        cloudSynchronization: SettingsCloudSynchronization = .keyValueStore()
     ) {
         value = defaultValue
         self.storage = storage
         self.autoSaveDelay = autoSaveDelay
-        var reportsMissingSynchronizedBranch = false
-        if let cloudKeyValueStore = cloudSynchronization.cloudKeyValueStore {
-            let properties = Value.persistedProperties
-            if properties.contains(where: \.isCloudSynchronized) {
-                cloudSynchronizer = SettingsCloudSynchronizer(
-                    keyValueStore: cloudKeyValueStore,
-                    keyPrefix: cloudSynchronization.keyPrefix ?? SettingsCloudSynchronization.defaultKeyPrefix(for: Value.self),
-                    properties: properties
-                )
-            } else {
-                reportsMissingSynchronizedBranch = true
-            }
+        let properties = Value.persistedProperties
+        let hasSynchronizedBranch = properties.contains(where: \.isCloudSynchronized)
+        if let makeCloudKeyValueStore = cloudSynchronization.makeCloudKeyValueStore, hasSynchronizedBranch {
+            let keyPrefix = cloudSynchronization.keyPrefix ?? SettingsCloudSynchronization.defaultKeyPrefix(for: Value.self)
+            SettingsCloudSynchronizer<Value>.checkKeyLengths(keyPrefix: keyPrefix, properties: properties)
+            let offer = CloudSynchronizationOffer(
+                makeCloudKeyValueStore: makeCloudKeyValueStore,
+                keyPrefix: keyPrefix,
+                choice: cloudSynchronization.choice ?? .userDefaults(.standard, keyPrefix: keyPrefix)
+            )
+            cloudSynchronizationOffer = offer
+            isCloudSynchronizationOn = offer.choice.isEnabled()
+        } else {
+            cloudSynchronizationOffer = nil
+            isCloudSynchronizationOn = false
+        }
+        offersCloudSynchronizationWithoutSynchronizedBranch = cloudSynchronization.makeCloudKeyValueStore != nil && !hasSynchronizedBranch
+        if isCloudSynchronizationOn, let cloudSynchronizationOffer {
+            cloudSynchronizer = makeCloudSynchronizer(from: cloudSynchronizationOffer)
         }
         armPersistenceObservation()
-        if reportsMissingSynchronizedBranch {
-            reportedMissingSynchronizedBranchCount += 1
-            #log(.fault, "iCloud synchronization is on for \(String(describing: Value.self), privacy: .public), but no branch is marked @CloudSynchronized — or the model has no property table — so nothing is synchronized.")
+    }
+
+    /// Logs, once per store, that synchronization is offered but the model
+    /// marks no branch — or has no property table — so the toggle can never
+    /// turn anything on. `SettingsCloudSynchronizationToggle` calls it when it
+    /// appears: an app that never shows the toggle does not want
+    /// synchronization, and the default configuration offers it to every store.
+    package func reportUnavailableCloudSynchronizationIfNeeded() {
+        guard offersCloudSynchronizationWithoutSynchronizedBranch, reportedMissingSynchronizedBranchCount == 0 else { return }
+        reportedMissingSynchronizedBranchCount += 1
+        #log(.fault, "The iCloud synchronization toggle is shown for \(String(describing: Value.self), privacy: .public), but no branch is marked @CloudSynchronized — or the model has no property table — so it can never turn anything on.")
+    }
+
+    private func setCloudSynchronizationEnabled(_ isEnabled: Bool) {
+        guard let cloudSynchronizationOffer, isEnabled != isCloudSynchronizationOn else { return }
+        isCloudSynchronizationOn = isEnabled
+        cloudSynchronizationOffer.choice.setEnabled(isEnabled)
+        if isEnabled {
+            cloudSynchronizer = makeCloudSynchronizer(from: cloudSynchronizationOffer)
+            startCloudSynchronizationIfReady()
+        } else {
+            cloudSynchronizer?.stop()
+            cloudSynchronizer = nil
         }
+    }
+
+    private func makeCloudSynchronizer(from offer: CloudSynchronizationOffer) -> SettingsCloudSynchronizer<Value> {
+        SettingsCloudSynchronizer(
+            keyValueStore: offer.makeCloudKeyValueStore(),
+            keyPrefix: offer.keyPrefix,
+            properties: Value.persistedProperties
+        )
     }
 
     deinit {

@@ -123,7 +123,7 @@ window. A module that only reads settings depends on `UIFoundationSettings` and 
 | Module | Contains |
 |---|---|
 | `UIFoundationSettings` | `SettingsStorage` / `FileSystemSettingsStorage`, `SettingsModel`, `SettingsStore`, `PersistentSettings`, the `@SettingsModel` / `@PersistenceIgnored` / `@CloudSynchronized` macros, `PersistedProperty`, and `SettingsCloudSynchronization`. Imports neither AppKit nor SwiftUI. |
-| `UIFoundationSettingsUI` | `SettingsWindowController` / `SettingsWindow`, `SettingsScene`, `SettingsRootView`, `SettingsConfiguration` (with its `Style`), `SettingsPage` + `@SettingsPageBuilder`, `SettingsForm`, `SettingsPageIcon`, `SettingsNavigator`, the `AppSettings` property wrapper, the `settingsStyle` environment value, and search: `SettingsSearchItem` + `@SettingsSearchItemBuilder` and the `settingsSearchTarget(_:)` modifier. |
+| `UIFoundationSettingsUI` | `SettingsWindowController` / `SettingsWindow`, `SettingsScene`, `SettingsRootView`, `SettingsConfiguration` (with its `Style`), `SettingsPage` + `@SettingsPageBuilder`, `SettingsForm`, `SettingsPageIcon`, `SettingsNavigator`, the `AppSettings` property wrapper, the `settingsStyle` environment value, `SettingsCloudSynchronizationToggle`, and search: `SettingsSearchItem` + `@SettingsSearchItemBuilder` and the `settingsSearchTarget(_:)` modifier. |
 
 Neither module joins the `UIFoundation` umbrella. That kept their macOS 14 floor off every consumer
 while the package deployed lower; the package floor is macOS 14 too now, and whether to fold them in
@@ -1038,11 +1038,14 @@ A store can keep chosen branches in step across a person's devices — two Macs,
 builds of one app — through iCloud key-value storage (`NSUbiquitousKeyValueStore`). Each marked
 branch occupies one key; an edit saved here is uploaded, and another device's edit is merged in and
 written to the local file. The local file stays what the app reads at launch, so the app works
-offline exactly as before. Off by default; the decision record is the
-[settings iCloud synchronization proposal](Evolutions/draft-settings-icloud-sync.md).
+offline exactly as before. The decision records are the
+[settings iCloud synchronization proposal](Evolutions/draft-settings-icloud-sync.md) and the
+[proposal that hands the switch to the person](Evolutions/draft-settings-icloud-sync-toggle.md).
 
-**Turning it on** takes two things: mark the branches with `@CloudSynchronized`, and pass
-`cloudSynchronization: .keyValueStore()` to the store.
+**Whether it is on is the person's decision, not the app's.** The app does two things: marks the
+branches with `@CloudSynchronized`, and puts `SettingsCloudSynchronizationToggle` on a settings page.
+Synchronization stays off until the person turns that toggle on, on each device; nothing else turns
+it on.
 
 ```swift
 @Observable
@@ -1056,21 +1059,76 @@ final class Settings: PersistentSettings {
     @MainActor
     static let store = SettingsStore(
         defaultValue: Settings(),
-        storage: FileSystemSettingsStorage(applicationDirectoryName: "MyApp"),
-        cloudSynchronization: .keyValueStore()
+        storage: FileSystemSettingsStorage(applicationDirectoryName: "MyApp")
     )
 }
+
+struct GeneralPage: View {
+    var body: some View {
+        SettingsForm {
+            // … the page's own sections …
+            Section("iCloud") {
+                SettingsCloudSynchronizationToggle(for: Settings.self)
+            }
+        }
+    }
+}
+
+// Optional: make the toggle searchable.
+SettingsPage("General", id: "general", symbol: "gearshape") { GeneralPage() }
+    .searchItems {
+        SettingsSearchItem.cloudSynchronization
+    }
 ```
 
 - `@CloudSynchronized` expands to nothing; `@SettingsModel` reads it and flags the branch's entry in
   the property table. A hand-written table passes the flag itself:
   `PersistedProperty(\.appearance, name: "appearance", isCloudSynchronized: true)`.
-- `.keyValueStore(_:keyPrefix:)` defaults to `NSUbiquitousKeyValueStore.default` and to the prefix
-  described under *Keys* below. `cloudSynchronization` defaults to `.disabled`, which is also what
-  tests and previews should use: a `swift test` process has no entitlement for the real store.
-- Turning synchronization on for a model with no marked branch — or with no property table at all —
-  synchronizes nothing and logs one fault (`iCloud synchronization is on for …, but no branch is
-  marked @CloudSynchronized`). Look for it in Console when nothing arrives on the other device.
+- `cloudSynchronization:` says only *through what* the store would synchronize. It defaults to
+  `.keyValueStore()`: iCloud key-value storage, `NSUbiquitousKeyValueStore.default`, read only once
+  the person turns synchronization on — an app where nobody does never touches it — and the prefix
+  described under *Keys* below. `.keyValueStore(_:keyPrefix:)` takes another store or prefix.
+  `.disabled` offers nothing; use it in tests and previews, which have no entitlement for the real
+  store.
+- `store.isCloudSynchronizationAvailable` is `true` when the configuration offers a store and the
+  model marks at least one branch; `store.isCloudSynchronizationEnabled` is the person's choice on
+  this device, always `false` while unavailable. Code outside the package can read both and set
+  neither (`public package(set)`).
+
+**The toggle.** One `Toggle` row: the title "Sync with iCloud", a line of description, the switch.
+Its text, look and behaviour take no options. The description says that turning it on replaces the
+settings with the ones in iCloud (*First reconcile* below).
+
+- It is dimmed and off while the store is unavailable: `.disabled`, or no branch marked. The latter
+  is a mistake — the app shows the toggle but it can never turn anything on — so when the toggle
+  appears it logs one fault per store (`The iCloud synchronization toggle is shown for …, but no
+  branch is marked @CloudSynchronized`). The store itself no longer reports it: the default
+  configuration offers synchronization to every store, wanted or not.
+- It is not dimmed on a device signed out of iCloud. Nothing public tells whether key-value storage
+  can sync: `FileManager.ubiquityIdentityToken` is `nil` whenever iCloud Drive is off, even though
+  key-value storage still syncs, and `CKContainer.accountStatus` needs a CloudKit container. Turning
+  it on while signed out is harmless — the system keeps the values on the device and forwards them
+  once someone signs in.
+- It marks itself as the target of `SettingsSearchItem.cloudSynchronization` (title "Sync with
+  iCloud", keywords "synchronization" and "devices"). Search finds it only on a page that declares
+  that item.
+- The strings are English only, like the rest of the module's catalog.
+
+**Where the choice lives.** In `UserDefaults.standard`, under
+`UIFoundationSettings.CloudSynchronization.<keyPrefix>isEnabled` — for the default prefix,
+`UIFoundationSettings.CloudSynchronization.Settings.isEnabled`. It is read once when the store is
+created and written whenever the toggle changes it. It is never synchronized: each device decides
+for itself.
+
+**Turning it on while the app runs** makes a synchronizer and starts it at once when the store has
+loaded and saving is not suspended, or later at the moment described under *When it starts*.
+Starting is a first reconcile: values already in iCloud replace this device's.
+
+**Turning it off** asks the key-value store once to push what it was already handed, stops
+listening for other devices' changes, and drops the synchronizer. The local file and iCloud keep
+their values; from then on nothing is uploaded and nothing is merged in. **Turning it back on is a
+first reconcile again**, so a marked branch edited and written while synchronization was off is
+replaced by the value in iCloud — what the toggle's description warns of.
 
 **Which branches to mark.** Preferences the person would expect to follow them: appearance,
 behaviour, defaults for new documents. Leave unmarked whatever describes *this* device — window
@@ -1104,12 +1162,15 @@ enclosing type — so two models called `Settings` in different modules, or two 
 same name, do share keys; pass a `keyPrefix:` to one of them to keep them apart. **Renaming the model type, or a marked branch, abandons
 the old key**: the first reconcile finds the new key empty and uploads the local value under it, and
 the old key's value is never read again — the same as the window's autosave name
-([§8](#8-contracts-and-limits)). Pass `keyPrefix:` to keep the keys stable across a rename of the model type. A key may
+([§8](#8-contracts-and-limits)). Renaming the model type also forgets the person's on/off choice on every
+device, which is kept under a key derived from the same prefix (*Where the choice lives* above):
+synchronization quietly turns off after the update. Pass `keyPrefix:` to keep both the keys and the
+choice stable across a rename of the model type. A key may
 be at most 128 UTF-16 code units, prefix included; the store checks every key in its initializer and
 stops the process on a longer one (`preconditionFailure`), because the system throws an exception
 on such a key at the first read or write.
 
-**When it starts.** After the first `load()` that returns `.loaded` or `.noStoredData` — not after
+**When it starts.** With synchronization turned on, after the first `load()` that returns `.loaded` or `.noStoredData` — not after
 `.failed`, and not while saving is suspended: a value adopted from iCloud has to be writable to the
 local file. A store that started suspended starts as soon as saving resumes, through a later
 `load()`, a read-back that finds a readable file or none, or `resumeSaving()`. Starting registers
@@ -1288,13 +1349,17 @@ Two devices editing the same synchronized branch end with the later write winnin
 server; an unmarked branch never leaves the device. Splitting device-local fields from shared ones
 therefore means separate branches ([iCloud synchronization](#icloud-synchronization)).
 
-**Synchronization fails silently without its entitlement.** A store configured with
-`.keyValueStore()` in an app lacking `com.apple.developer.ubiquity-kvstore-identifier` raises no
-error and the store reports nothing; nothing ever leaves the device. The system may log a line in
+**Synchronization is off until the person turns it on.** Only `SettingsCloudSynchronizationToggle`
+changes it; the choice is kept per device in `UserDefaults.standard`, and turning it back on after a
+while off replaces the marked branches edited in the meantime with the values in iCloud.
+
+**Synchronization fails silently without its entitlement.** With the toggle turned on in an app
+lacking `com.apple.developer.ubiquity-kvstore-identifier`, nothing raises an error and the store
+reports nothing; nothing ever leaves the device. The system may log a line in
 Console containing `'com.apple.developer.ubiquity-kvstore-identifier' entitlement needed to use cloud
 preferences` — search for it when synchronization never happens. Keys are names too: renaming the model type moves every
-branch to a new key unless `keyPrefix:` holds the old prefix, and renaming a marked branch always
-abandons its old key.
+branch to a new key, and turns synchronization off on every device that had it on, unless
+`keyPrefix:` holds the old prefix; renaming a marked branch always abandons its old key.
 
 **A `@PersistenceIgnored` property that is still encoded is never merged.** It is not in the
 property table, so an external change to it is not adopted, and the next save writes the local value

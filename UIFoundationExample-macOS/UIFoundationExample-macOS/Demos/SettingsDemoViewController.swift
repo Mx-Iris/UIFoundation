@@ -42,13 +42,18 @@ import UIFoundationSettingsUI
 /// persisted property for saving. `@SettingsModel` writes the list of those
 /// properties — `accessPersistedValues()` — from the stored `var`s below, so
 /// adding a branch cannot leave it out; the coding stays hand-written.
+///
+/// The three `@CloudSynchronized` branches follow the person to their other
+/// devices once they turn on "Sync with iCloud" on the General page. This
+/// build carries no iCloud entitlement, so here the switch moves and the choice
+/// is remembered, but nothing leaves the Mac.
 @available(macOS 14.0, *)
 @Observable
 @SettingsModel
 final class WorkbenchSettings: PersistentSettings {
-    var general = General()
-    var appearance = Appearance()
-    var editor = Editor()
+    @CloudSynchronized var general = General()
+    @CloudSynchronized var appearance = Appearance()
+    @CloudSynchronized var editor = Editor()
     var indexing = Indexing()
     var updates = Updates()
     var advanced = Advanced()
@@ -403,6 +408,12 @@ private struct GeneralSettingsPage: View {
                 Text("Documents")
             } footer: {
                 Text("Hold the stepper: the value changes on every tick, but the write counter below the panel goes up exactly once.")
+            }
+
+            Section {
+                SettingsCloudSynchronizationToggle(for: WorkbenchSettings.self)
+            } header: {
+                Text("iCloud")
             }
         }
     }
@@ -843,6 +854,7 @@ private func workbenchSettingsPages(
         SettingsSearchItem("Restore Windows on Launch", id: "general.restoresWindowsOnLaunch", keywords: ["startup", "reopen"])
         SettingsSearchItem("Confirm Before Quitting", id: "general.confirmsBeforeQuitting", keywords: ["quit", "exit"])
         SettingsSearchItem("Recent Documents", id: "general.recentDocumentCount", keywords: ["history", "recent files"])
+        SettingsSearchItem.cloudSynchronization
     }
 
     SettingsPage("Appearance", id: "appearance", symbol: "paintpalette", tint: .purple) {

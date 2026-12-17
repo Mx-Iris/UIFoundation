@@ -169,6 +169,12 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   h1 { font-size: 23px; }
 }
 </style>
+<style>
+/* Landing steps carry their own labels, C1 included, so the list adds no numbers. */
+.plain-steps { list-style: none; padding-left: 0; }
+.plain-steps > li { margin-bottom: 10px; }
+.step-label { font-weight: 700; }
+</style>
 </head>
 <body>
 <svg class="svg-definitions" aria-hidden="true" focusable="false">
@@ -180,7 +186,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 设置的 iCloud 同步改由用户在开关里决定</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-17</dd></div>
     <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
     <div><dt>原文</dt><dd><code>draft-settings-icloud-sync-toggle.md</code></dd></div>
@@ -216,9 +222,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="decide">
   <h2>要你定</h2>
   <div class="callout">
-    <p class="callout-title">轻量档提案：看过简报点头即可开工</p>
+    <p class="callout-title">实现完成，已在本地合进 main（未推送）</p>
     <ol>
-      <li>按本提案实现（建 <code>feature/settings-icloud-sync-toggle</code> 分支与 worktree，五步加一个检查点）？</li>
+      <li>在示例 App 里看过开关后，说「收尾」即落地：取号、改 Implemented、推送 main、清理分支与 worktree。</li>
     </ol>
   </div>
 </section>
@@ -391,8 +397,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Sources/UIFoundationSettingsUI/SettingsCloudSynchronizationToggle.swift</code> · <code>SettingsCloudSynchronizationToggle</code></td><td><span class="tag tag-added">新增</span></td><td>开关视图：标题、说明、置灰、搜索目标、出现时报 fault</td><td>对外唯一入口</td><td class="numeric">3</td></tr>
       <tr><td><code>Sources/UIFoundationSettingsUI/SettingsSearchItem.swift</code> · <code>SettingsSearchItem</code></td><td><span class="tag tag-changed">修改</span></td><td>新增静态成员 <code>cloudSynchronization</code></td><td>让开关能被搜到</td><td class="numeric">3</td></tr>
       <tr><td><code>Sources/UIFoundationSettingsUI/Resources/Localizable.xcstrings</code></td><td><span class="tag tag-changed">修改</span></td><td>新增开关的标题、说明与搜索条目文字</td><td>界面文字</td><td class="numeric">3</td></tr>
-      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsCloudSynchronizationChoiceTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>选择的默认值、持久化、不可用时的行为、键长检查</td><td>步骤 1 的测试</td><td class="numeric">1</td></tr>
-      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsCloudSynchronizationToggleTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>运行中打开、关闭、再打开的同步行为；开关的状态推导与搜索条目</td><td>步骤 2、3 的测试</td><td class="numeric">2、3</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsCloudSynchronizationChoiceTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>选择的默认值、持久化、可用性、键长检查；运行中打开、关闭、再打开的同步行为</td><td>步骤 1、2 的测试</td><td class="numeric">1、2</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsCloudSynchronizationToggleTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>开关的状态推导、经 binding 启停、fault 与搜索条目</td><td>步骤 3 的测试</td><td class="numeric">3</td></tr>
       <tr><td><code>SettingsCloudSynchronizationTests.swift</code>、<code>SettingsCloudSynchronizationTwoDeviceTests.swift</code>、<code>SettingsCloudSynchronizerTests.swift</code> 等现有同步测试</td><td><span class="tag tag-changed">修改</span></td><td>构造 store 时用内存选择存储并设为已打开</td><td>同步不再随配置自动开启</td><td class="numeric">1</td></tr>
       <tr><td><code>UIFoundationExample-macOS/…/Demos/SettingsDemoViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>三个分支标 <code>@CloudSynchronized</code>；General 页加「iCloud」一节与搜索条目</td><td>能看到开关</td><td class="numeric">4</td></tr>
       <tr><td><code>Documentations/SettingsWindow.md</code></td><td><span class="tag tag-changed">修改</span></td><td>「iCloud synchronization」一节改写打开方式，补开关、选择存储、关闭与再打开的行为；第 8 节契约同步改</td><td>指南与行为同批</td><td class="numeric">5</td></tr>
@@ -457,7 +463,6 @@ public struct SettingsCloudSynchronization {
     ///
     /// - Parameter keyValueStore: `nil` uses `NSUbiquitousKeyValueStore.default`,
     ///   read only once synchronization is turned on.
-    @MainActor
     public static func keyValueStore(
         _ keyValueStore: NSUbiquitousKeyValueStore? = nil,
         keyPrefix: String? = nil
@@ -524,7 +529,7 @@ public struct SettingsCloudSynchronizationToggle&lt;Model: PersistentSettings&gt
 @available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
 extension SettingsSearchItem {
     /// The toggle's search item: title "Sync with iCloud",
-    /// id "UIFoundationSettings.cloudSynchronization", keywords "iCloud", "sync".
+    /// id "UIFoundationSettings.cloudSynchronization", keywords "synchronization", "devices".
     public static var cloudSynchronization: SettingsSearchItem { get }
 }</code></pre>
     </div>
@@ -532,7 +537,7 @@ extension SettingsSearchItem {
   <ul>
     <li><strong><code>isCloudSynchronizationEnabled</code> 的读写</strong>：store 里一个受观察的私有存储属性保存当前值，初始化时从选择存储读出（不可用时恒为 <code>false</code>）；公开属性是它的计算包装，所以 SwiftUI 的开关能观察到变化。setter 在值不变或不可用时什么都不做。</li>
     <li><strong>新建同步器的时机</strong>：初始化时选择为打开就建；setter 打开时建。建好后一律走 <code>startCloudSynchronizationIfReady()</code>，它已经处理「还没 load」「保存暂停中」两种等待。</li>
-    <li><strong>开关的文字</strong>（英文，进字符串目录）：标题「Sync with iCloud」；说明「Keeps these settings the same on your devices signed in to iCloud. Turning it on replaces them with the ones there.」说明的最终措辞在步骤 3 定稿，只改字不改意思。</li>
+    <li><strong>开关的文字</strong>（英文，进字符串目录）：标题「Sync with iCloud」；说明「Keeps these settings the same on your devices signed in to iCloud. Turning it on replaces them with the ones there.」；搜索条目的关键词「synchronization」「devices」（标题里的「Sync」「iCloud」已经搜得到）。</li>
     <li><strong>开关的标签</strong>：<code>Toggle(isOn:) { Text(title); Text(description) }</code>，在分组 <code>Form</code> 里第二个 <code>Text</code> 会显示成副标题。</li>
   </ul>
 </section>
@@ -600,72 +605,92 @@ extension SettingsSearchItem {
 
 <section id="steps">
   <h2>落地步骤</h2>
-  <ol>
-    <li><strong>选择存储与可用性：同步只在用户打开后才启动</strong> —— 改动地图第 1、2、3、4、8、10、15、16 行
+  <ol class="plain-steps">
+    <li><span class="step-label">1.</span> <strong>选择存储与可用性：同步只在用户打开后才启动</strong>（已完成） —— 改动地图第 1、2、3、4、8、10、15、16 行
       <ul>
         <li>依赖：无</li>
-        <li>行为：<code>storeWithMarkedBranchesStaysOffUntilEnabled</code>（默认关闭，<code>load()</code> 后内存键值存储没有被读写）</li>
+        <li>行为：<code>storeWithMarkedBranchesStaysOffUntilEnabled</code>（选择关闭时，经过 <code>load()</code> 和保存，内存键值存储没有被读写）</li>
         <li>行为：<code>defaultConfigurationDoesNotResolveKeyValueStoreUntilEnabled</code>（关闭时不调用存储工厂）</li>
-        <li>行为：<code>enabledChoiceStartsSynchronizationAfterLoad</code></li>
-        <li>行为：<code>choicePersistsAcrossStores</code></li>
-        <li>行为：<code>disabledConfigurationIsUnavailableAndStaysOff</code>、<code>modelWithoutMarkedBranchIsUnavailable</code></li>
-        <li>行为：<code>settingEnabledWhileUnavailableDoesNothing</code></li>
+        <li>行为：<code>enabledChoiceStartsSynchronizationAfterLoad</code>（选择已打开，<code>load()</code> 之后才启动）</li>
+        <li>行为：<code>userDefaultsKeyIsDerivedFromThePrefix</code>、<code>userDefaultsChoiceIsOffUntilWritten</code>、<code>storeReadsStandardDefaultsUnderItsPrefix</code>（没注入选择时读 <code>UserDefaults.standard</code> 里由前缀派生的键）</li>
+        <li>行为：<code>defaultConfigurationIsAvailable</code>、<code>disabledConfigurationIsUnavailableAndStaysOff</code>、<code>modelWithoutMarkedBranchIsUnavailable</code></li>
+        <li>行为：<code>defaultConfigurationDoesNotReportAnUnmarkedModel</code>；<code>offeredWithoutSynchronizedBranchesIsReportedOnceWhenTheToggleAppears</code>（fault 改由开关调用时报，只报一次）</li>
         <li>行为：<code>overlongKeyStopsTheProcessEvenWhileOff</code>（exit test）</li>
         <li>行为：现有同步测试在「选择已打开」下全部照旧通过</li>
         <li>验收：<code>remote-build --host macbook -- queued-build swift test --traits Settings --filter 'SettingsCloud' --scratch-path …</code> → 退出码 0，输出以 <code>Test run with … tests</code> 汇总行结束、0 失败</li>
-        <li>证据：（实现时填）</li>
+        <li>证据：<code>remote-build --host macbook -- swift test --traits Settings --filter 'SettingsCloud' …</code> → MacBook 上 exit 0；<code>✔ Test run with 60 tests in 4 suites passed</code>，含新套件「SettingsStore cloud synchronization choice」与键长 exit test</li>
       </ul>
     </li>
-    <li><strong>运行中打开与关闭</strong> —— 改动地图第 3、4、9 行
+    <li><span class="step-label">2.</span> <strong>运行中打开与关闭</strong>（已完成） —— 改动地图第 3、4、8 行
       <ul>
         <li>依赖：步骤 1</li>
-        <li>行为：<code>enablingAtRuntimeAdoptsCloudValues</code>、<code>enablingAtRuntimeUploadsBranchesTheCloudLacks</code></li>
+        <li>行为：<code>enablingAtRuntimeAdoptsCloudValues</code>（iCloud 已有不同的值，打开后本机采纳并写盘）</li>
+        <li>行为：<code>enablingAtRuntimeUploadsBranchesTheCloudLacks</code>（本机基准来自文件、iCloud 缺键时上传）</li>
         <li>行为：<code>enablingBeforeLoadStartsAfterLoad</code>、<code>enablingWhileSavingSuspendedWaitsForResume</code></li>
-        <li>行为：<code>disablingStopsAdoptingRemoteChanges</code>、<code>disablingStopsUploadingLocalEdits</code>、<code>disablingSynchronizesOnce</code></li>
+        <li>行为：<code>settingEnabledWhileUnavailableDoesNothing</code></li>
+        <li>行为：<code>choiceWrittenByTheSetterIsReadByTheNextStore</code>（setter 写进选择存储，下一个 store 读到）</li>
+        <li>行为：<code>disablingStopsAdoptingRemoteChanges</code>（关闭后别的设备的改动不进本机）</li>
+        <li>行为：<code>disablingStopsUploadingLocalEdits</code>（关闭后本机写盘不上传）</li>
+        <li>行为：<code>disablingSynchronizesOnce</code></li>
         <li>行为：<code>reenablingReplacesEditsMadeWhileOffWithCloudValues</code></li>
-        <li>行为：<code>togglingRepeatedlyLeavesOneListener</code></li>
+        <li>行为：<code>togglingRepeatedlyLeavesOneListener</code>（反复开关后只有一个同步器在监听）</li>
+        <li>行为：<code>enabledFlagIsObservable</code>（开关状态可被 Observation 观察，开关视图才会跟着刷新）</li>
         <li>验收：同步骤 1 的命令 → 退出码 0，汇总行 0 失败</li>
-        <li>证据：（实现时填）</li>
+        <li>证据：同步骤 1 的命令 → MacBook 上 exit 0；<code>✔ Test run with 71 tests in 4 suites passed</code>（比步骤 1 多出的 11 个即本步的启停测试）</li>
       </ul>
     </li>
-    <li><strong>开关视图、文字与搜索条目</strong> —— 改动地图第 5、6、7、9 行
+    <li><span class="step-label">3.</span> <strong>开关视图、文字与搜索条目</strong>（已完成） —— 改动地图第 5、6、7、9 行
       <ul>
         <li>依赖：步骤 2</li>
-        <li>行为：<code>toggleReflectsStoreChoice</code>、<code>toggleWritesChoiceThroughStore</code>、<code>toggleIsDisabledWhenUnavailable</code></li>
-        <li>行为：<code>toggleReportsMissingMarkedBranchOnce</code>、<code>cloudSynchronizationSearchItemMatchesToggleTarget</code></li>
-        <li>验收：同步骤 1 的命令换成 <code>--filter 'SettingsCloudSynchronizationToggle|SettingsSearch'</code> → 退出码 0；再在本机跑全 trait 构建 → 退出码 0</li>
-        <li>证据：（实现时填）</li>
+        <li>行为：<code>toggleReflectsStoreChoice</code>（store 打开或关闭，开关跟着变）</li>
+        <li>行为：<code>toggleWritesChoiceThroughStore</code>（经开关的 binding 写入，store 启停）</li>
+        <li>行为：<code>toggleIsDisabledWhenUnavailable</code></li>
+        <li>行为：<code>toggleReportsMissingMarkedBranchOnce</code>（真实渲染，经 <code>onAppear</code> 报一次）</li>
+        <li>行为：<code>cloudSynchronizationSearchItemIsFound</code>（标题里的词与关键词都搜得到；开关自己标为它的搜索目标，滚动与高亮在步骤 4 的示例 App 里看）</li>
+        <li>验收：同步骤 1 的命令换成 <code>--filter 'SettingsCloudSynchronizationToggle|SettingsSearch'</code> → 退出码 0；再在本机跑全 trait 构建 <code>queued-build swift build --traits AppKitPlus,AppleInternal,FilterUI,IDEIcons,Navigation,NSAttributedStringBuilder,QuickActionBar,Settings,SpotlightPanel,StatusItemController,SystemHUD,TabBar,WelcomePanel --scratch-path …</code> → 退出码 0</li>
+        <li>证据：<code>… --filter 'SettingsCloudSynchronizationToggle|SettingsSearch'</code> → MacBook 上 exit 0，<code>✔ Test run with 55 tests in 6 suites passed</code>，含套件「SettingsCloudSynchronizationToggle」；本机全 trait <code>swift build</code> → exit 0</li>
       </ul>
     </li>
-    <li><strong>示例 App 放上开关</strong> —— 改动地图第 11 行
+    <li><span class="step-label">4.</span> <strong>示例 App 放上开关</strong>（已完成） —— 改动地图第 11 行
       <ul>
         <li>依赖：步骤 3</li>
         <li>行为：示例设置模型的 <code>general</code>、<code>appearance</code>、<code>editor</code> 标了 <code>@CloudSynchronized</code></li>
-        <li>行为：General 页最后一节是「iCloud」，里面是开关，可拨动；搜「iCloud」能找到开关、选中后滚到那一行并高亮</li>
-        <li>验收：从名为 <code>UIFoundation</code> 的临时副本跑示例 App 构建 → 退出码 0；要你看：设置窗口 General 页的 iCloud 一节、拨动开关、搜「iCloud」</li>
-        <li>证据：（实现时填）</li>
+        <li>行为：General 页最后一节是「iCloud」，里面是开关，可拨动</li>
+        <li>行为：搜「iCloud」能找到开关、选中后滚到那一行并高亮</li>
+        <li>验收：从名为 <code>UIFoundation</code> 的临时副本跑 <code>swift-xcode-build build --project UIFoundationExample-macOS/UIFoundationExample-macOS.xcodeproj --scheme UIFoundationExample-macOS -- CODE_SIGNING_ALLOWED=NO</code> → 退出码 0；要你看：设置窗口 General 页的 iCloud 一节、拨动开关、搜「iCloud」</li>
+        <li>证据：<code>git archive</code> 到名为 <code>UIFoundation</code> 的临时目录，<code>swift-xcode-build build … -- CODE_SIGNING_ALLOWED=NO</code> → exit 0，<code><strong> BUILD SUCCEEDED </strong></code>（4 条警告都是原有的资源目录警告）；界面要你看：设置窗口 General 页最后的 iCloud 一节、拨动开关、搜「iCloud」</li>
       </ul>
     </li>
-    <li><strong>文档与下游技能</strong> —— 改动地图第 12、13、14 行
+    <li><span class="step-label">5.</span> <strong>文档与下游技能</strong>（已完成） —— 改动地图第 12、13、14 行
       <ul>
         <li>依赖：步骤 3</li>
         <li>行为：使用指南的「打开同步」改为「标记分支 + 放开关」，写明选择按设备存、关闭与再打开的行为、<code>.disabled</code> 的用途</li>
         <li>行为：插件技能同步改写，两个 <code>plugin.json</code> 的 <code>version</code> 为 1.10.0</li>
-        <li>验收：在指南、插件技能与 <code>AGENTS.md</code> 里搜 <code>keyValueStore()</code> → 剩下的每处都按新语义描述；两个 <code>plugin.json</code> 的版本一致</li>
-        <li>证据：（实现时填）</li>
+        <li>验收：<code>grep -n "keyValueStore()" Documentations/SettingsWindow.md AgentPlugins/uifoundation/skills/uifoundation-settings-layer/SKILL.md AGENTS.md</code> → 剩下的每处都按新语义描述；两个 <code>plugin.json</code> 的版本一致</li>
+        <li>证据：<code>grep -n "keyValueStore()" …</code> → 只剩指南第 1088 行与插件技能第 193 行，两处都写「只说经什么同步、用户打开才取用」；两个 <code>plugin.json</code> 都是 <code>1.10.0</code></li>
+      </ul>
+    </li>
+    <li><span class="step-label">C1.</span> <strong>检查点：整套测试与全 trait 构建</strong>（已完成） —— 依赖：步骤 1-5
+      <ul>
+        <li>验收：按分四段的办法在 MacBook 上跑全 trait 整套测试 → 每段都有汇总行；只有含 main 上已知两个失败的那两段退出码为 1，其余为 0；全 trait 构建退出码 0</li>
+        <li>证据：MacBook 上四段 <code>swift test --traits &lt;全部 13 个&gt;</code>：23 / 41 / 7 / 799 个测试，退出码 1 / 0 / 0 / 1，每段都有 <code>Test run with …</code> 汇总行；失败只有 <code>QuickActionBarPresentationTests.swift:35</code> 与 <code>MainMenuTests.swift:200</code> 两个 main 上已知的；全 trait <code>swift build</code> 见步骤 3</li>
       </ul>
     </li>
   </ol>
-  <p><strong>C1. 检查点：整套测试与全 trait 构建</strong> —— 依赖：步骤 1-5</p>
-  <ul>
-    <li>验收：按分四段的办法在 MacBook 上跑全 trait 整套测试 → 每段退出码 0、都有汇总行，失败只限 main 上已知的两个；全 trait 构建退出码 0</li>
-    <li>证据：（实现时填）</li>
-  </ul>
 </section>
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <ul>
+    <li><strong>最终验证</strong>：MacBook（macOS 27.2）上全 trait 整套测试分四段跑，870 个测试，只挂 main 上已知的两个（<code>QuickActionBarPresentationTests.swift:35</code>、<code>MainMenuTests.swift:200</code>）；最后一次改动之后，<code>--filter 'SettingsCloud'</code> 全部通过。本机全 trait <code>swift build</code> 与示例 App 构建（<code>CODE_SIGNING_ALLOWED=NO</code>）通过。</li>
+    <li><strong>新测试确实抓得住回退</strong>：临时给 <code>isCloudSynchronizationOn</code> 加上 <code>@ObservationIgnored</code>，<code>enabledFlagIsObservable</code> 在 MacBook 上失败（两条断言），撤掉后通过。</li>
+    <li><strong>没做的验证</strong>：
+    <ul>
+      <li>真实的跨设备同步没做：示例 App 不签名，没有键值存储权限；同步逻辑用内存替身验证。</li>
+      <li>开关的界面（位置、文字、拨动、搜「iCloud」后滚动并高亮）没截图，留给用户在示例 App 里看：设置窗口要点开才出现，启动后看不到。</li>
+      <li>iOS、visionOS 上的开关外观没看。</li>
+    </ul></li>
+  </ul>
 </section>
 
 <section id="follow-ups">
@@ -679,7 +704,7 @@ extension SettingsSearchItem {
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>6 条，最近一条：不按登录状态置灰</summary>
+    <summary>12 条，最近一条：实现完成</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -691,6 +716,12 @@ extension SettingsSearchItem {
           <tr><td class="numeric">2026-12-16</td><td>另起提案</td><td>iCloud 同步提案已实现完成，本次是新能力，按一次改动一份提案另写，两份互链。</td></tr>
           <tr><td class="numeric">2026-12-16</td><td>可选工序</td><td>用了带验收、做小实验，没用独立方案对比。</td></tr>
           <tr><td class="numeric">2026-12-17</td><td>不按登录状态置灰</td><td>小实验查明 <code>ubiquityIdentityToken</code> 反映的是 iCloud 云盘而非键值存储，会误伤关了云盘的用户，也没有别的公开信号；未登录时打开无害，改为在说明里写明需要登录 iCloud。</td></tr>
+          <tr><td class="numeric">2026-12-17</td><td>Accepted</td><td>用户批准，开始实现。</td></tr>
+          <tr><td class="numeric">2026-12-17</td><td>实现方式</td><td>在当前会话里做，照提案跑验收、写证据。</td></tr>
+          <tr><td class="numeric">2026-12-17</td><td>叠在本机 <code>main</code> 上</td><td>功能分支从本机 <code>main</code> 切出：它含四份设置提案的本地合并（未推送），本提案依赖其中的 iCloud 同步与设置搜索。</td></tr>
+          <tr><td class="numeric">2026-12-17</td><td><code>keyValueStore(_:keyPrefix:)</code> 不再标 <code>@MainActor</code></td><td>它不再当场取 <code>NSUbiquitousKeyValueStore.default</code>，取用挪进主线程隔离的闭包，工厂本身在哪里调都行，与 <code>.disabled</code> 一致。</td></tr>
+          <tr><td class="numeric">2026-12-17</td><td>自审三轮</td><td>三轮都判 clean，共 9 条建议级发现：7 条已改（测试断言、提案与索引措辞、改名会丢开关选择的文档、两处注释、补「状态可观察」的测试），1 条登记为不修（同一模型多个 store 时选择不互通），1 条随提案改正文（<code>keyValueStore</code> 不再标 <code>@MainActor</code>）。</td></tr>
+          <tr><td class="numeric">2026-12-17</td><td>实现完成</td><td>待用户看过后收尾。文档判断：使用指南、<code>AGENTS.md</code>、插件技能已同批更新；没有需要另写的实现说明，也没有新术语。</td></tr>
         </tbody>
       </table>
       </div>
