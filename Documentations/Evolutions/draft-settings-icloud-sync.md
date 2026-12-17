@@ -5,7 +5,7 @@
 - **创建日期**: 2026-12-16
 - **最后更新**: 2026-12-16
 - **所属愿景**: 无
-- **关联提案**: [draft 用宏生成设置模型的持久化观察](draft-settings-model-macro.md)（属性表与宏，本提案在其上加同步标记）、[draft 设置文件被外部改动时自动回读](draft-settings-external-change-reload.md)（基准与逐分支合并，本提案复用）、[0042 设置存储覆盖全部平台](0042-settings-store-on-all-platforms.md)
+- **关联提案**: [draft 用宏生成设置模型的持久化观察](draft-settings-model-macro.md)（属性表与宏，本提案在其上加同步标记）、[draft 设置文件被外部改动时自动回读](draft-settings-external-change-reload.md)（基准与逐分支合并，本提案复用）、[0042 设置存储覆盖全部平台](0042-settings-store-on-all-platforms.md)、[draft 设置的 iCloud 同步改由用户在开关里决定](draft-settings-icloud-sync-toggle.md)（之后的提案：同步改由终端用户打开）
 - **实现分支 / PR**: `feature/settings-icloud-sync`（叠在 `feature/settings-external-change-reload` 上）
 - **配套文档**: 使用指南 [`SettingsWindow.md`](../SettingsWindow.md) 的「iCloud synchronization」一节
 - **网页版**: 同目录同名的 `.html`
