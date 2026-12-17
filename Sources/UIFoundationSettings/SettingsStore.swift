@@ -196,7 +196,6 @@ public final class SettingsStore<Value: SettingsModel> {
 
     /// Backs ``isCloudSynchronizationEnabled``; observed, so a view reading
     /// that property updates when it changes.
-    @ObservationIgnored
     private var isCloudSynchronizationOn: Bool
 
     /// Synchronizes the branches marked ``CloudSynchronized()``; `nil` while
