@@ -200,7 +200,6 @@ public struct SettingsCloudSynchronization {
     ///
     /// - Parameter keyValueStore: `nil` uses `NSUbiquitousKeyValueStore.default`,
     ///   read only once synchronization is turned on.
-    @MainActor
     public static func keyValueStore(
         _ keyValueStore: NSUbiquitousKeyValueStore? = nil,
         keyPrefix: String? = nil
@@ -356,8 +355,8 @@ extension SettingsSearchItem {
    - 证据：`grep -n "keyValueStore()" …` → 只剩指南第 1088 行与插件技能第 193 行，两处都写「只说经什么同步、用户打开才取用」；两个 `plugin.json` 都是 `1.10.0`
 
 C1. **检查点：整套测试与全 trait 构建**（已完成） —— 依赖：步骤 1-5
-   - 验收：按分四段的办法在 MacBook 上跑全 trait 整套测试 → 每段退出码 0、都有汇总行，失败只限 main 上已知的两个；全 trait 构建退出码 0
-   - 证据：MacBook 上四段 `swift test --traits <全部 13 个>`：23 / 41 / 7 / 799 个测试，每段都有 `Test run with …` 汇总行；失败只有 `QuickActionBarPresentationTests.swift:35` 与 `MainMenuTests.swift:200` 两个 main 上已知的；全 trait `swift build` 见步骤 3
+   - 验收：按分四段的办法在 MacBook 上跑全 trait 整套测试 → 每段都有汇总行；只有含 main 上已知两个失败的那两段退出码为 1，其余为 0；全 trait 构建退出码 0
+   - 证据：MacBook 上四段 `swift test --traits <全部 13 个>`：23 / 41 / 7 / 799 个测试，退出码 1 / 0 / 0 / 1，每段都有 `Test run with …` 汇总行；失败只有 `QuickActionBarPresentationTests.swift:35` 与 `MainMenuTests.swift:200` 两个 main 上已知的；全 trait `swift build` 见步骤 3
 
 ## 实测结果
 
@@ -381,3 +380,4 @@ C1. **检查点：整套测试与全 trait 构建**（已完成） —— 依赖
 | 2026-12-17 | Accepted | 用户批准，开始实现。 |
 | 2026-12-17 | 实现方式 | 在当前会话里做，照提案跑验收、写证据。 |
 | 2026-12-17 | 叠在本机 `main` 上 | 功能分支从本机 `main` 切出：它含四份设置提案的本地合并（未推送），本提案依赖其中的 iCloud 同步与设置搜索。 |
+| 2026-12-17 | `keyValueStore(_:keyPrefix:)` 不再标 `@MainActor` | 它不再当场取 `NSUbiquitousKeyValueStore.default`，取用挪进主线程隔离的闭包，工厂本身在哪里调都行，与 `.disabled` 一致。 |

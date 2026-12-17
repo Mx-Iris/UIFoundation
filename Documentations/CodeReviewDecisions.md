@@ -30,3 +30,4 @@
 | 2026-12-16 | 同名键里存的不是 `Data`（例如字符串）时，`data(forKey:)` 返回空，同步器把它当缺失的键，会用本机值覆盖（分支 `feature/settings-icloud-sync` 自审第 2 轮） | 不修 | 同步键都是「模型类型名.分支名」，宿主自己的键与它撞名几乎不可能；本库的同步器只写 `Data`。为此改协议去读任意类型，收益不抵复杂度 | 有宿主报告同步覆盖了自己的键值存储条目时 |
 | 2026-12-16 | 同步分支的使用指南与插件 skill 没有和 `@CloudSynchronized`、`SettingsCloudSynchronization` 放在同一个提交（同上，第 2 轮） | 不修 | 理由同本表 2026-12-16 外部改动回读分支的同类条目：功能分支整体经合并提交进入 `main`，行为与指南在共享分支上同时出现，已推送历史不改写 | 同那一条 |
 | 2026-12-16 | 设置搜索的查询只按空白切词，候选按非字母数字切词，带连字符的查询（对「Show Line Numbers」搜「line-numbers」）没有结果（分支 `feature/settings-search` 自审第 3 轮） | 不修 | 与提案定下的规则一致；把查询也按标点切开，会让「c++」「1.2」这类查询失去意义。已记为提案后续项 | 有宿主反馈带标点的查询搜不到时 |
+| 2026-12-17 | 设备上的 iCloud 同步选择只在 store 创建时读一次：同一进程里同一模型有两个 store、或别的进程改了 `UserDefaults` 时，一个 store 拨了开关，另一个不知道（分支 `feature/settings-icloud-sync-toggle` 自审第 1 轮） | 不修 | `PersistentSettings` 的约定是每个模型一个静态 store，开关也只经 `Model.store` 读写；要让多个 store 互相知道，得再监听 `UserDefaults`，收益不抵复杂度。下次启动时每个 store 都读到最新的选择 | 有宿主为同一模型建多个 store、并都放上开关时 |

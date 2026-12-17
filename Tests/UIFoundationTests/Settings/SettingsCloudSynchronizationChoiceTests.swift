@@ -442,16 +442,21 @@ struct SettingsCloudSynchronizationChoiceTests {
     func disablingStopsAdoptingRemoteChanges() async throws {
         let keyValueStore = InMemoryCloudKeyValueStore()
         let store = makeStore(keyValueStore: keyValueStore, isEnabled: true, storage: ChoiceTestStorage(initialData: try storedSettings()))
+        // Keeps listening on the same key-value store: once it has adopted the change, the
+        // change has been delivered to every listener there was.
+        let listeningStore = makeStore(keyValueStore: keyValueStore, isEnabled: true, storage: ChoiceTestStorage(initialData: try storedSettings()))
         await store.load()
-        #expect(keyValueStore.liveStreamCount == 1)
+        await listeningStore.load()
+        #expect(keyValueStore.liveStreamCount == 2)
 
         store.isCloudSynchronizationEnabled = false
 
         #expect(!store.isCloudSynchronizationEnabled)
         #expect(store.cloudSynchronizer == nil)
-        #expect(await waitUntil { keyValueStore.liveStreamCount == 0 }, "the synchronizer kept listening after it was turned off")
+        #expect(await waitUntil { keyValueStore.liveStreamCount == 1 }, "the synchronizer kept listening after it was turned off")
         keyValueStore.replaceValue(try cloudEncoding(of: ChoiceTestSettings.Appearance(theme: "dark")), forKey: appearanceKey)
         keyValueStore.post(CloudKeyValueStoreChange(reason: .serverChange, changedKeys: [appearanceKey]))
+        #expect(await waitUntil { listeningStore.value.appearance.theme == "dark" }, "the change never reached the store still listening")
         #expect(store.value.appearance.theme == "light")
     }
 
