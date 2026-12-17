@@ -326,6 +326,7 @@ extension SettingsSearchItem {
    - 行为：`disablingSynchronizesOnce`
    - 行为：`reenablingReplacesEditsMadeWhileOffWithCloudValues`
    - 行为：`togglingRepeatedlyLeavesOneListener`（反复开关后只有一个同步器在监听）
+   - 行为：`enabledFlagIsObservable`（开关状态可被 Observation 观察，开关视图才会跟着刷新）
    - 验收：同步骤 1 的命令 → 退出码 0，汇总行 0 失败
    - 证据：同步骤 1 的命令 → MacBook 上 exit 0；`✔ Test run with 71 tests in 4 suites passed`（比步骤 1 多出的 11 个即本步的启停测试）
 
@@ -360,7 +361,12 @@ C1. **检查点：整套测试与全 trait 构建**（已完成） —— 依赖
 
 ## 实测结果
 
-实现后填写。
+- **最终验证**：MacBook（macOS 27.2）上全 trait 整套测试分四段跑，870 个测试，只挂 main 上已知的两个（`QuickActionBarPresentationTests.swift:35`、`MainMenuTests.swift:200`）；最后一次改动之后，`--filter 'SettingsCloud'` 全部通过。本机全 trait `swift build` 与示例 App 构建（`CODE_SIGNING_ALLOWED=NO`）通过。
+- **新测试确实抓得住回退**：临时给 `isCloudSynchronizationOn` 加上 `@ObservationIgnored`，`enabledFlagIsObservable` 在 MacBook 上失败（两条断言），撤掉后通过。
+- **没做的验证**：
+  - 真实的跨设备同步没做：示例 App 不签名，没有键值存储权限；同步逻辑用内存替身验证。
+  - 开关的界面（位置、文字、拨动、搜「iCloud」后滚动并高亮）没截图，留给用户在示例 App 里看：设置窗口要点开才出现，启动后看不到。
+  - iOS、visionOS 上的开关外观没看。
 
 ## 后续项
 
@@ -381,3 +387,5 @@ C1. **检查点：整套测试与全 trait 构建**（已完成） —— 依赖
 | 2026-12-17 | 实现方式 | 在当前会话里做，照提案跑验收、写证据。 |
 | 2026-12-17 | 叠在本机 `main` 上 | 功能分支从本机 `main` 切出：它含四份设置提案的本地合并（未推送），本提案依赖其中的 iCloud 同步与设置搜索。 |
 | 2026-12-17 | `keyValueStore(_:keyPrefix:)` 不再标 `@MainActor` | 它不再当场取 `NSUbiquitousKeyValueStore.default`，取用挪进主线程隔离的闭包，工厂本身在哪里调都行，与 `.disabled` 一致。 |
+| 2026-12-17 | 自审三轮 | 三轮都判 clean，共 9 条建议级发现：7 条已改（测试断言、提案与索引措辞、改名会丢开关选择的文档、两处注释、补「状态可观察」的测试），1 条登记为不修（同一模型多个 store 时选择不互通），1 条随提案改正文（`keyValueStore` 不再标 `@MainActor`）。 |
+| 2026-12-17 | 实现完成 | 待用户看过后收尾。文档判断：使用指南、`AGENTS.md`、插件技能已同批更新；没有需要另写的实现说明，也没有新术语。 |
