@@ -222,8 +222,18 @@ public final class SettingsStore<Value: SettingsModel> {
     /// ``isCloudSynchronizationAvailable`` is. Only
     /// `SettingsCloudSynchronizationToggle` changes it: whether settings
     /// leave the device is the person's decision, not the app's.
-    public var isCloudSynchronizationEnabled: Bool {
-        isCloudSynchronizationOn
+    ///
+    /// Turning it on makes a synchronizer and starts it — at once after a
+    /// load, or once the first load has run and saving is not suspended.
+    /// Starting reconciles every synchronized branch, so values already in
+    /// iCloud replace this device's, except a branch edited here and not yet
+    /// written. Turning it off asks the key-value store once to push what it
+    /// was handed, stops listening, and drops the synchronizer; the local file
+    /// and iCloud keep their values. Setting it while unavailable, or to the
+    /// value it has, does nothing.
+    public package(set) var isCloudSynchronizationEnabled: Bool {
+        get { isCloudSynchronizationOn }
+        set { setCloudSynchronizationEnabled(newValue) }
     }
 
     /// - Parameters:
@@ -280,6 +290,19 @@ public final class SettingsStore<Value: SettingsModel> {
         guard offersCloudSynchronizationWithoutSynchronizedBranch, reportedMissingSynchronizedBranchCount == 0 else { return }
         reportedMissingSynchronizedBranchCount += 1
         #log(.fault, "The iCloud synchronization toggle is shown for \(String(describing: Value.self), privacy: .public), but no branch is marked @CloudSynchronized — or the model has no property table — so it can never turn anything on.")
+    }
+
+    private func setCloudSynchronizationEnabled(_ isEnabled: Bool) {
+        guard let cloudSynchronizationOffer, isEnabled != isCloudSynchronizationOn else { return }
+        isCloudSynchronizationOn = isEnabled
+        cloudSynchronizationOffer.choice.setEnabled(isEnabled)
+        if isEnabled {
+            cloudSynchronizer = makeCloudSynchronizer(from: cloudSynchronizationOffer)
+            startCloudSynchronizationIfReady()
+        } else {
+            cloudSynchronizer?.stop()
+            cloudSynchronizer = nil
+        }
     }
 
     private func makeCloudSynchronizer(from offer: CloudSynchronizationOffer) -> SettingsCloudSynchronizer<Value> {

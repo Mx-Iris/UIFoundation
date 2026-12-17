@@ -253,6 +253,22 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
         keyValueStore.synchronize()
     }
 
+    /// Ends this synchronizer's part, for the person turning synchronization
+    /// off: asks the cloud store once to push what it was handed, stops
+    /// listening for changes, and from then on neither reads nor writes a
+    /// branch — each path that does needs the store it lets go of here. The store drops
+    /// it right after; turning synchronization back on makes a new one, which
+    /// reconciles every branch from scratch. Before ``start(store:)`` there is
+    /// nothing to push, and nothing is.
+    func stop() {
+        externalChangeTask?.cancel()
+        externalChangeTask = nil
+        if isStarted, store != nil {
+            keyValueStore.synchronize()
+        }
+        store = nil
+    }
+
     /// Brings every synchronized branch and its key level. A key the cloud
     /// store holds goes through ``adoptCloudValue(_:for:)``, as a download
     /// does: equal to the value in memory it is only noted, otherwise it is

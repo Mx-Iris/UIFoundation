@@ -1,6 +1,7 @@
 #if Settings
 
 import Foundation
+import OSToolbox
 
 @testable import UIFoundationSettings
 
@@ -30,6 +31,19 @@ final class InMemoryCloudKeyValueStore: CloudKeyValueStore {
 
     /// How many times ``makeExternalChangeStream()`` was called.
     private(set) var streamCreationCount = 0
+
+    /// Counts streams whose consumer went away. A stream ends from whatever
+    /// thread cancels its consumer, hence the lock.
+    private final class TerminationCounter: Sendable {
+        let count = Mutex(0)
+    }
+
+    private let terminationCounter = TerminationCounter()
+
+    /// Streams handed out and not ended yet — the listeners left.
+    var liveStreamCount: Int {
+        streamCreationCount - terminationCounter.count.withLock { $0 }
+    }
 
     private var continuations: [AsyncStream<CloudKeyValueStoreChange>.Continuation] = []
 
@@ -83,6 +97,9 @@ final class InMemoryCloudKeyValueStore: CloudKeyValueStore {
     func makeExternalChangeStream() -> AsyncStream<CloudKeyValueStoreChange> {
         streamCreationCount += 1
         let (stream, continuation) = AsyncStream.makeStream(of: CloudKeyValueStoreChange.self)
+        continuation.onTermination = { [terminationCounter] _ in
+            terminationCounter.count.withLock { $0 += 1 }
+        }
         continuations.append(continuation)
         return stream
     }
