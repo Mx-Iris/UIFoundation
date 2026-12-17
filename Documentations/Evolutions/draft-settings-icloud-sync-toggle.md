@@ -340,13 +340,13 @@ extension SettingsSearchItem {
    - 验收：同步骤 1 的命令换成 `--filter 'SettingsCloudSynchronizationToggle|SettingsSearch'` → 退出码 0；再在本机跑全 trait 构建 `queued-build swift build --traits AppKitPlus,AppleInternal,FilterUI,IDEIcons,Navigation,NSAttributedStringBuilder,QuickActionBar,Settings,SpotlightPanel,StatusItemController,SystemHUD,TabBar,WelcomePanel --scratch-path …` → 退出码 0
    - 证据：`… --filter 'SettingsCloudSynchronizationToggle|SettingsSearch'` → MacBook 上 exit 0，`✔ Test run with 55 tests in 6 suites passed`，含套件「SettingsCloudSynchronizationToggle」；本机全 trait `swift build` → exit 0
 
-4. **示例 App 放上开关** —— 改动地图第 11 行
+4. **示例 App 放上开关**（已完成） —— 改动地图第 11 行
    - 依赖：步骤 3
    - 行为：示例设置模型的 `general`、`appearance`、`editor` 标了 `@CloudSynchronized`
    - 行为：General 页最后一节是「iCloud」，里面是开关，可拨动
    - 行为：搜「iCloud」能找到开关、选中后滚到那一行并高亮
    - 验收：从名为 `UIFoundation` 的临时副本跑 `swift-xcode-build build --project UIFoundationExample-macOS/UIFoundationExample-macOS.xcodeproj --scheme UIFoundationExample-macOS -- CODE_SIGNING_ALLOWED=NO` → 退出码 0；要你看：设置窗口 General 页的 iCloud 一节、拨动开关、搜「iCloud」
-   - 证据：
+   - 证据：`git archive` 到名为 `UIFoundation` 的临时目录，`swift-xcode-build build … -- CODE_SIGNING_ALLOWED=NO` → exit 0，`** BUILD SUCCEEDED **`（4 条警告都是原有的资源目录警告）；界面要你看：设置窗口 General 页最后的 iCloud 一节、拨动开关、搜「iCloud」
 
 5. **文档与下游技能** —— 改动地图第 12、13、14 行
    - 依赖：步骤 3
