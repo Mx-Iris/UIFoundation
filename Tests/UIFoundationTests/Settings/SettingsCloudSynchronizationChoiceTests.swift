@@ -106,6 +106,11 @@ private final class KeyValueStoreFactoryCounter {
     var madeCount = 0
 }
 
+/// Counts Observation change callbacks, which arrive on a `@Sendable` closure.
+private final class ObservationChangeCounter: Sendable {
+    let count = Mutex(0)
+}
+
 /// Long enough that an edit is never auto-saved while the test runs.
 private let longAutoSaveDelay = Duration.seconds(30)
 
@@ -405,6 +410,28 @@ struct SettingsCloudSynchronizationChoiceTests {
         #expect(!unmarkedStore.isCloudSynchronizationEnabled)
         #expect(defaults.object(forKey: "UIFoundationSettings.CloudSynchronization.ChoiceTestUnmarkedSettings.isEnabled") == nil)
         #expect(keyValueStore.streamCreationCount == 0)
+    }
+
+    @Test("turning synchronization on or off is observable, so the toggle redraws")
+    func enabledFlagIsObservable() {
+        let store = makeStore(keyValueStore: InMemoryCloudKeyValueStore(), isEnabled: false)
+        let changeCounter = ObservationChangeCounter()
+
+        withObservationTracking {
+            _ = store.isCloudSynchronizationEnabled
+        } onChange: {
+            changeCounter.count.withLock { $0 += 1 }
+        }
+        store.isCloudSynchronizationEnabled = true
+        #expect(changeCounter.count.withLock { $0 } == 1)
+
+        withObservationTracking {
+            _ = store.isCloudSynchronizationEnabled
+        } onChange: {
+            changeCounter.count.withLock { $0 += 1 }
+        }
+        store.isCloudSynchronizationEnabled = false
+        #expect(changeCounter.count.withLock { $0 } == 2)
     }
 
     @Test("the choice the setter writes is what the next store of the same model reads")

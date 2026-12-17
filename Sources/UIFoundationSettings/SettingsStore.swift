@@ -221,7 +221,8 @@ public final class SettingsStore<Value: SettingsModel> {
     /// Whether the person turned iCloud synchronization on for this device.
     ///
     /// Remembered per device across launches, and always `false` while
-    /// ``isCloudSynchronizationAvailable`` is. Only
+    /// synchronization is unavailable (``isCloudSynchronizationAvailable``
+    /// is `false`). Only
     /// `SettingsCloudSynchronizationToggle` changes it: whether settings
     /// leave the device is the person's decision, not the app's.
     ///
