@@ -355,9 +355,9 @@ extension SettingsSearchItem {
    - 验收：`grep -n "keyValueStore()" Documentations/SettingsWindow.md AgentPlugins/uifoundation/skills/uifoundation-settings-layer/SKILL.md AGENTS.md` → 剩下的每处都按新语义描述；两个 `plugin.json` 的版本一致
    - 证据：`grep -n "keyValueStore()" …` → 只剩指南第 1088 行与插件技能第 193 行，两处都写「只说经什么同步、用户打开才取用」；两个 `plugin.json` 都是 `1.10.0`
 
-C1. **检查点：整套测试与全 trait 构建** —— 依赖：步骤 1-5
+C1. **检查点：整套测试与全 trait 构建**（已完成） —— 依赖：步骤 1-5
    - 验收：按分四段的办法在 MacBook 上跑全 trait 整套测试 → 每段退出码 0、都有汇总行，失败只限 main 上已知的两个；全 trait 构建退出码 0
-   - 证据：
+   - 证据：MacBook 上四段 `swift test --traits <全部 13 个>`：23 / 41 / 7 / 799 个测试，每段都有 `Test run with …` 汇总行；失败只有 `QuickActionBarPresentationTests.swift:35` 与 `MainMenuTests.swift:200` 两个 main 上已知的；全 trait `swift build` 见步骤 3
 
 ## 实测结果
 
