@@ -302,7 +302,7 @@ extension SettingsSearchItem {
 
 ## 落地步骤
 
-1. **选择存储与可用性：同步只在用户打开后才启动** —— 改动地图第 1、2、3、4、8、10、15、16 行
+1. **选择存储与可用性：同步只在用户打开后才启动**（已完成） —— 改动地图第 1、2、3、4、8、10、15、16 行
    - 依赖：无
    - 行为：`storeWithMarkedBranchesStaysOffUntilEnabled`（选择关闭时，经过 `load()` 和保存，内存键值存储没有被读写）
    - 行为：`defaultConfigurationDoesNotResolveKeyValueStoreUntilEnabled`（关闭时不调用存储工厂）
@@ -313,7 +313,7 @@ extension SettingsSearchItem {
    - 行为：`overlongKeyStopsTheProcessEvenWhileOff`（exit test）
    - 行为：现有同步测试在「选择已打开」下全部照旧通过
    - 验收：`remote-build --host macbook -- queued-build swift test --traits Settings --filter 'SettingsCloud' --scratch-path …` → 退出码 0，输出以 `Test run with … tests` 汇总行结束、0 失败
-   - 证据：
+   - 证据：`remote-build --host macbook -- swift test --traits Settings --filter 'SettingsCloud' …` → MacBook 上 exit 0；`✔ Test run with 60 tests in 4 suites passed`，含新套件「SettingsStore cloud synchronization choice」与键长 exit test
 
 2. **运行中打开与关闭** —— 改动地图第 3、4、8 行
    - 依赖：步骤 1
