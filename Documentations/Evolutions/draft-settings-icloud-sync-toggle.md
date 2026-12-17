@@ -267,14 +267,14 @@ public struct SettingsCloudSynchronizationToggle<Model: PersistentSettings>: Vie
 @available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
 extension SettingsSearchItem {
     /// The toggle's search item: title "Sync with iCloud",
-    /// id "UIFoundationSettings.cloudSynchronization", keywords "iCloud", "sync".
+    /// id "UIFoundationSettings.cloudSynchronization", keywords "synchronization", "devices".
     public static var cloudSynchronization: SettingsSearchItem { get }
 }
 ```
 
 - **`isCloudSynchronizationEnabled` 的读写**：store 里一个受观察的私有存储属性保存当前值，初始化时从选择存储读出（不可用时恒为 `false`）；公开属性是它的计算包装，所以 SwiftUI 的开关能观察到变化。setter 在值不变或不可用时什么都不做。
 - **新建同步器的时机**：初始化时选择为打开就建；setter 打开时建。建好后一律走 `startCloudSynchronizationIfReady()`，它已经处理「还没 load」「保存暂停中」两种等待。
-- **开关的文字**（英文，进字符串目录）：标题「Sync with iCloud」；说明「Keeps these settings the same on your devices signed in to iCloud. Turning it on replaces them with the ones there.」说明的最终措辞在步骤 3 定稿，只改字不改意思。
+- **开关的文字**（英文，进字符串目录）：标题「Sync with iCloud」；说明「Keeps these settings the same on your devices signed in to iCloud. Turning it on replaces them with the ones there.」；搜索条目的关键词「synchronization」「devices」（标题里的「Sync」「iCloud」已经搜得到）。
 - **开关的标签**：`Toggle(isOn:) { Text(title); Text(description) }`，在分组 `Form` 里第二个 `Text` 会显示成副标题。
 
 ## 影响
@@ -330,15 +330,15 @@ extension SettingsSearchItem {
    - 验收：同步骤 1 的命令 → 退出码 0，汇总行 0 失败
    - 证据：同步骤 1 的命令 → MacBook 上 exit 0；`✔ Test run with 71 tests in 4 suites passed`（比步骤 1 多出的 11 个即本步的启停测试）
 
-3. **开关视图、文字与搜索条目** —— 改动地图第 5、6、7、9 行
+3. **开关视图、文字与搜索条目**（已完成） —— 改动地图第 5、6、7、9 行
    - 依赖：步骤 2
    - 行为：`toggleReflectsStoreChoice`（store 打开或关闭，开关跟着变）
    - 行为：`toggleWritesChoiceThroughStore`（经开关的 binding 写入，store 启停）
    - 行为：`toggleIsDisabledWhenUnavailable`
-   - 行为：`toggleReportsMissingMarkedBranchOnce`
-   - 行为：`cloudSynchronizationSearchItemMatchesToggleTarget`
+   - 行为：`toggleReportsMissingMarkedBranchOnce`（真实渲染，经 `onAppear` 报一次）
+   - 行为：`cloudSynchronizationSearchItemIsFound`（标题里的词与关键词都搜得到；开关自己标为它的搜索目标，滚动与高亮在步骤 4 的示例 App 里看）
    - 验收：同步骤 1 的命令换成 `--filter 'SettingsCloudSynchronizationToggle|SettingsSearch'` → 退出码 0；再在本机跑全 trait 构建 `queued-build swift build --traits AppKitPlus,AppleInternal,FilterUI,IDEIcons,Navigation,NSAttributedStringBuilder,QuickActionBar,Settings,SpotlightPanel,StatusItemController,SystemHUD,TabBar,WelcomePanel --scratch-path …` → 退出码 0
-   - 证据：
+   - 证据：`… --filter 'SettingsCloudSynchronizationToggle|SettingsSearch'` → MacBook 上 exit 0，`✔ Test run with 55 tests in 6 suites passed`，含套件「SettingsCloudSynchronizationToggle」；本机全 trait `swift build` → exit 0
 
 4. **示例 App 放上开关** —— 改动地图第 11 行
    - 依赖：步骤 3
