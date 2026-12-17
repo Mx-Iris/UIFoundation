@@ -348,12 +348,12 @@ extension SettingsSearchItem {
    - 验收：从名为 `UIFoundation` 的临时副本跑 `swift-xcode-build build --project UIFoundationExample-macOS/UIFoundationExample-macOS.xcodeproj --scheme UIFoundationExample-macOS -- CODE_SIGNING_ALLOWED=NO` → 退出码 0；要你看：设置窗口 General 页的 iCloud 一节、拨动开关、搜「iCloud」
    - 证据：`git archive` 到名为 `UIFoundation` 的临时目录，`swift-xcode-build build … -- CODE_SIGNING_ALLOWED=NO` → exit 0，`** BUILD SUCCEEDED **`（4 条警告都是原有的资源目录警告）；界面要你看：设置窗口 General 页最后的 iCloud 一节、拨动开关、搜「iCloud」
 
-5. **文档与下游技能** —— 改动地图第 12、13、14 行
+5. **文档与下游技能**（已完成） —— 改动地图第 12、13、14 行
    - 依赖：步骤 3
    - 行为：使用指南的「打开同步」改为「标记分支 + 放开关」，写明选择按设备存、关闭与再打开的行为、`.disabled` 的用途
    - 行为：插件技能同步改写，两个 `plugin.json` 的 `version` 为 1.10.0
    - 验收：`grep -n "keyValueStore()" Documentations/SettingsWindow.md AgentPlugins/uifoundation/skills/uifoundation-settings-layer/SKILL.md AGENTS.md` → 剩下的每处都按新语义描述；两个 `plugin.json` 的版本一致
-   - 证据：
+   - 证据：`grep -n "keyValueStore()" …` → 只剩指南第 1088 行与插件技能第 193 行，两处都写「只说经什么同步、用户打开才取用」；两个 `plugin.json` 都是 `1.10.0`
 
 C1. **检查点：整套测试与全 trait 构建** —— 依赖：步骤 1-5
    - 验收：按分四段的办法在 MacBook 上跑全 trait 整套测试 → 每段退出码 0、都有汇总行，失败只限 main 上已知的两个；全 trait 构建退出码 0
