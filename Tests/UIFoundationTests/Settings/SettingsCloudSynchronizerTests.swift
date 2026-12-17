@@ -1132,8 +1132,8 @@ struct SettingsCloudSynchronizerTests {
         }
     }
 
-    @Test("synchronization turned on for a model with no synchronized branch is reported once, and does nothing")
-    func enabledWithoutSynchronizedBranchesLogsOnce() async throws {
+    @Test("a toggle shown for a model with no synchronized branch is reported once, and nothing is synchronized")
+    func offeredWithoutSynchronizedBranchesIsReportedOnceWhenTheToggleAppears() async throws {
         let keyValueStore = InMemoryCloudKeyValueStore()
         let storage = SynchronizerTestStorage()
         let store = SettingsStore(
@@ -1142,21 +1142,31 @@ struct SettingsCloudSynchronizerTests {
             autoSaveDelay: longAutoSaveDelay,
             cloudSynchronization: SettingsCloudSynchronization(cloudKeyValueStore: keyValueStore, keyPrefix: nil)
         )
+        #expect(store.reportedMissingSynchronizedBranchCount == 0, "reported before any toggle appeared")
+
+        store.reportUnavailableCloudSynchronizationIfNeeded()
         #expect(store.reportedMissingSynchronizedBranchCount == 1)
 
         await store.load()
         store.value.windowState.width = 900
         try await store.save()
         await store.load()
+        store.reportUnavailableCloudSynchronizationIfNeeded()
 
         #expect(store.reportedMissingSynchronizedBranchCount == 1, "reported more than once")
         #expect(keyValueStore.streamCreationCount == 0)
         #expect(keyValueStore.events.isEmpty)
 
         // Neither a disabled store nor one with a synchronized branch reports.
-        let disabledStore = SettingsStore(defaultValue: UnsynchronizedSettings(), storage: SynchronizerTestStorage())
+        let disabledStore = SettingsStore(
+            defaultValue: UnsynchronizedSettings(),
+            storage: SynchronizerTestStorage(),
+            cloudSynchronization: .disabled
+        )
+        disabledStore.reportUnavailableCloudSynchronizationIfNeeded()
         #expect(disabledStore.reportedMissingSynchronizedBranchCount == 0)
         let synchronizedStore = makeStore(storage: SynchronizerTestStorage(), keyValueStore: InMemoryCloudKeyValueStore())
+        synchronizedStore.reportUnavailableCloudSynchronizationIfNeeded()
         #expect(synchronizedStore.reportedMissingSynchronizedBranchCount == 0)
     }
 }

@@ -1,6 +1,6 @@
 # Draft - 设置的 iCloud 同步改由用户在开关里决定
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-16
 - **最后更新**: 2026-12-17
@@ -73,8 +73,8 @@
 | `Sources/UIFoundationSettingsUI/SettingsCloudSynchronizationToggle.swift` · `SettingsCloudSynchronizationToggle` | 新增 | 开关视图：标题、说明、置灰、搜索目标、出现时报 fault | 对外唯一入口 | 3 |
 | `Sources/UIFoundationSettingsUI/SettingsSearchItem.swift` · `SettingsSearchItem` | 修改 | 新增静态成员 `cloudSynchronization` | 让开关能被搜到 | 3 |
 | `Sources/UIFoundationSettingsUI/Resources/Localizable.xcstrings` | 修改 | 新增开关的标题、说明与搜索条目文字 | 界面文字 | 3 |
-| `Tests/UIFoundationTests/Settings/SettingsCloudSynchronizationChoiceTests.swift` | 新增 | 选择的默认值、持久化、不可用时的行为、键长检查 | 步骤 1 的测试 | 1 |
-| `Tests/UIFoundationTests/Settings/SettingsCloudSynchronizationToggleTests.swift` | 新增 | 运行中打开、关闭、再打开的同步行为；开关的状态推导与搜索条目 | 步骤 2、3 的测试 | 2、3 |
+| `Tests/UIFoundationTests/Settings/SettingsCloudSynchronizationChoiceTests.swift` | 新增 | 选择的默认值、持久化、可用性、键长检查；运行中打开、关闭、再打开的同步行为 | 步骤 1、2 的测试 | 1、2 |
+| `Tests/UIFoundationTests/Settings/SettingsCloudSynchronizationToggleTests.swift` | 新增 | 开关的状态推导、经 binding 启停、fault 与搜索条目 | 步骤 3 的测试 | 3 |
 | `Tests/UIFoundationTests/Settings/SettingsCloudSynchronizationTests.swift`、`SettingsCloudSynchronizationTwoDeviceTests.swift`、`SettingsCloudSynchronizerTests.swift` 等现有同步测试 | 修改 | 构造 store 时用内存选择存储并设为已打开 | 同步不再随配置自动开启 | 1 |
 | `UIFoundationExample-macOS/UIFoundationExample-macOS/Demos/SettingsDemoViewController.swift` | 修改 | 三个分支标 `@CloudSynchronized`；General 页加「iCloud」一节与搜索条目 | 能看到开关 | 4 |
 | `Documentations/SettingsWindow.md` | 修改 | 「iCloud synchronization」一节改写打开方式，补开关、选择存储、关闭与再打开的行为；第 8 节契约同步改 | 指南与行为同批 | 5 |
@@ -304,22 +304,24 @@ extension SettingsSearchItem {
 
 1. **选择存储与可用性：同步只在用户打开后才启动** —— 改动地图第 1、2、3、4、8、10、15、16 行
    - 依赖：无
-   - 行为：`storeWithMarkedBranchesStaysOffUntilEnabled`（默认关闭，`load()` 后内存键值存储没有被读写）
+   - 行为：`storeWithMarkedBranchesStaysOffUntilEnabled`（选择关闭时，经过 `load()` 和保存，内存键值存储没有被读写）
    - 行为：`defaultConfigurationDoesNotResolveKeyValueStoreUntilEnabled`（关闭时不调用存储工厂）
-   - 行为：`enabledChoiceStartsSynchronizationAfterLoad`（选择已打开，`load()` 后同步器启动）
-   - 行为：`choicePersistsAcrossStores`（同一选择存储新建 store，读到上次的选择）
-   - 行为：`disabledConfigurationIsUnavailableAndStaysOff`、`modelWithoutMarkedBranchIsUnavailable`
-   - 行为：`settingEnabledWhileUnavailableDoesNothing`
+   - 行为：`enabledChoiceStartsSynchronizationAfterLoad`（选择已打开，`load()` 之后才启动）
+   - 行为：`userDefaultsKeyIsDerivedFromThePrefix`、`userDefaultsChoiceIsOffUntilWritten`、`storeReadsStandardDefaultsUnderItsPrefix`（没注入选择时读 `UserDefaults.standard` 里由前缀派生的键）
+   - 行为：`defaultConfigurationIsAvailable`、`disabledConfigurationIsUnavailableAndStaysOff`、`modelWithoutMarkedBranchIsUnavailable`
+   - 行为：`defaultConfigurationDoesNotReportAnUnmarkedModel`；`offeredWithoutSynchronizedBranchesIsReportedOnceWhenTheToggleAppears`（fault 改由开关调用时报，只报一次）
    - 行为：`overlongKeyStopsTheProcessEvenWhileOff`（exit test）
    - 行为：现有同步测试在「选择已打开」下全部照旧通过
    - 验收：`remote-build --host macbook -- queued-build swift test --traits Settings --filter 'SettingsCloud' --scratch-path …` → 退出码 0，输出以 `Test run with … tests` 汇总行结束、0 失败
    - 证据：
 
-2. **运行中打开与关闭** —— 改动地图第 3、4、9 行
+2. **运行中打开与关闭** —— 改动地图第 3、4、8 行
    - 依赖：步骤 1
    - 行为：`enablingAtRuntimeAdoptsCloudValues`（iCloud 已有不同的值，打开后本机采纳并写盘）
    - 行为：`enablingAtRuntimeUploadsBranchesTheCloudLacks`（本机基准来自文件、iCloud 缺键时上传）
    - 行为：`enablingBeforeLoadStartsAfterLoad`、`enablingWhileSavingSuspendedWaitsForResume`
+   - 行为：`settingEnabledWhileUnavailableDoesNothing`
+   - 行为：`choiceWrittenByTheSetterIsReadByTheNextStore`（setter 写进选择存储，下一个 store 读到）
    - 行为：`disablingStopsAdoptingRemoteChanges`（关闭后别的设备的改动不进本机）
    - 行为：`disablingStopsUploadingLocalEdits`（关闭后本机写盘不上传）
    - 行为：`disablingSynchronizesOnce`

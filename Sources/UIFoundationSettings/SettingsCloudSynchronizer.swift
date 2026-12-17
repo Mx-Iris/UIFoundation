@@ -7,8 +7,9 @@ import OSToolbox
 /// one key per branch marked ``CloudSynchronized()``, holding the branch's
 /// sorted-keys encoding.
 ///
-/// Owned by a ``SettingsStore`` whose ``SettingsCloudSynchronization`` is
-/// enabled and whose model has at least one synchronized branch. The store
+/// Owned by a ``SettingsStore`` whose model has at least one synchronized
+/// branch, while the person has synchronization turned on: the store makes
+/// one when it is turned on and drops it when it is turned off. The store
 /// starts it once the local file is the settled starting point — after a load
 /// that read the file or found none, with saving not suspended — and tells it
 /// whenever its branches settle: a write to storage, or a merged external
@@ -114,22 +115,35 @@ final class SettingsCloudSynchronizer<Value: SettingsModel> {
     /// ``start(store:)``.
     private var externalChangeTask: Task<Void, Never>?
 
-    /// Stops the process when a key is longer than ``maximumKeyLength``: the
-    /// system would throw on it at the first read or write, and a key is fixed
-    /// by the source — the prefix and the branch name — so it is a
-    /// programmer's error, best caught at construction.
-    ///
     /// - Parameters:
     ///   - keyPrefix: Resolved already; put before each branch's name.
     ///   - properties: The model's whole property table; only the entries
     ///     marked synchronized are kept.
     init(keyValueStore: any CloudKeyValueStore, keyPrefix: String, properties: [PersistedProperty<Value>]) {
         self.keyValueStore = keyValueStore
-        synchronizedBranches = properties
+        synchronizedBranches = Self.synchronizedBranches(keyPrefix: keyPrefix, properties: properties)
+        Self.checkKeyLengths(of: synchronizedBranches)
+    }
+
+    /// Stops the process when a key is longer than ``maximumKeyLength``: the
+    /// system would throw on it at the first read or write, and a key is fixed
+    /// by the source — the prefix and the branch name — so it is a
+    /// programmer's error, best caught at construction. The store calls it
+    /// whenever synchronization is offered, on or off, so the error shows up
+    /// in development even on a device where nobody turned it on.
+    static func checkKeyLengths(keyPrefix: String, properties: [PersistedProperty<Value>]) {
+        checkKeyLengths(of: synchronizedBranches(keyPrefix: keyPrefix, properties: properties))
+    }
+
+    private static func synchronizedBranches(keyPrefix: String, properties: [PersistedProperty<Value>]) -> [SynchronizedBranch] {
+        properties
             .filter(\.isCloudSynchronized)
             .map { SynchronizedBranch(property: $0, key: keyPrefix + $0.name) }
-        for branch in synchronizedBranches where !Self.isWithinKeyLengthLimit(branch.key) {
-            preconditionFailure("iCloud key '\(branch.key)' for settings branch '\(branch.property.name)' of \(String(describing: Value.self)) is \(branch.key.utf16.count) UTF-16 code units long; the limit is \(Self.maximumKeyLength). Pass a shorter keyPrefix or rename the branch.")
+    }
+
+    private static func checkKeyLengths(of branches: [SynchronizedBranch]) {
+        for branch in branches where !isWithinKeyLengthLimit(branch.key) {
+            preconditionFailure("iCloud key '\(branch.key)' for settings branch '\(branch.property.name)' of \(String(describing: Value.self)) is \(branch.key.utf16.count) UTF-16 code units long; the limit is \(maximumKeyLength). Pass a shorter keyPrefix or rename the branch.")
         }
     }
 
