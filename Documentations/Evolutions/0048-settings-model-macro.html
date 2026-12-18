@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 用宏生成设置模型的持久化观察</title>
+<title>0048 - 用宏生成设置模型的持久化观察</title>
 <style>
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    Copy this whole <style> block verbatim. Page-specific rules, if any, go only
@@ -160,19 +160,19 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 用宏生成设置模型的持久化观察</h1>
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">0048</span></p>
+  <h1><span class="proposal-number">0048</span> 用宏生成设置模型的持久化观察</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-16</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-18</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-16</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>所属愿景</dt><dd>无</dd></div>
     <div><dt>实现分支 / PR</dt><dd><code>feature/settings-model-macro</code></dd></div>
-    <div><dt>原文</dt><dd><code>draft-settings-model-macro.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0048-settings-model-macro.md</code></dd></div>
   </dl>
-  <p><strong>关联提案</strong>：<a href="0005-observable-settings-model.md">0005 可观察的设置模型</a>、<a href="0042-settings-store-on-all-platforms.md">0042 设置存储覆盖全部平台</a>、<a href="draft-settings-external-change-reload.md">draft 设置文件被外部改动时自动回读</a>（用本提案的属性表做逐分支合并）、<a href="draft-settings-icloud-sync.md">draft 设置分支经 iCloud 同步</a>（用本提案的属性表和宏）</p>
+  <p><strong>关联提案</strong>：<a href="0005-observable-settings-model.md">0005 可观察的设置模型</a>、<a href="0042-settings-store-on-all-platforms.md">0042 设置存储覆盖全部平台</a>、<a href="0049-settings-external-change-reload.md">0049 设置文件被外部改动时自动回读</a>（用本提案的属性表做逐分支合并）、<a href="0050-settings-icloud-sync.md">0050 设置分支经 iCloud 同步</a>（用本提案的属性表和宏）</p>
   <p><strong>配套文档</strong>：待定 —— 落地时登记实现说明 / 使用指南的链接</p>
   <p><strong>网页版</strong>：同目录同名的 <code>.html</code></p>
 </header>
@@ -618,7 +618,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>25 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>26 条，最近一条：Implemented</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -649,6 +649,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-16</td><td>C1 用「临时提交 + revert」在 MacBook 上跑</td><td>验收要求改动不留在代码里，而 <code>remote-build</code> 只接受已提交的改动</td></tr>
           <tr><td class="numeric">2026-12-16</td><td>实现者可以自己提交代码再跑测试</td><td>项目约定 <code>swift test</code> 放到 MacBook 上跑，<code>remote-build</code> 只接受已提交的改动；提案文件仍由主会话改</td></tr>
           <tr><td class="numeric">2026-12-16</td><td>实现完成，待用户看过后收尾</td><td>6 个落地步骤与 C1、C2 完成；自审两轮，修 2 条一般、4 条建议，2 条建议登记为不修</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>Implemented</td><td>与另外五份设置相关提案一并落地进 <code>main</code>，取号 0048。配套文档：使用指南「2. The settings model」一节已同批更新，不另写实现说明；新术语「属性表」登记进术语表。</td></tr>
         </tbody>
       </table>
       </div>

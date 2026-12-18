@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 设置的 iCloud 同步改由用户在开关里决定</title>
+<title>0052 - 设置的 iCloud 同步改由用户在开关里决定</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -183,13 +183,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 设置的 iCloud 同步改由用户在开关里决定</h1>
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">0052</span></p>
+  <h1><span class="proposal-number">0052</span> 设置的 iCloud 同步改由用户在开关里决定</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-17</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-18</dd></div>
     <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
-    <div><dt>原文</dt><dd><code>draft-settings-icloud-sync-toggle.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0052-settings-icloud-sync-toggle.md</code></dd></div>
   </dl>
 </header>
 
@@ -221,11 +221,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="decide">
   <h2>要你定</h2>
-  <div class="callout">
-    <p class="callout-title">实现完成，已在本地合进 main（未推送）</p>
-    <ol>
-      <li>在示例 App 里看过开关后，说「收尾」即落地：取号、改 Implemented、推送 main、清理分支与 worktree。</li>
-    </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">已落地（2026-12-18，编号 0052），没有待定事项</p>
+    <p>真实的跨设备同步与 iOS、visionOS 上开关的样子没有验证，记在后续项。</p>
   </div>
 </section>
 
@@ -404,7 +402,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Documentations/SettingsWindow.md</code></td><td><span class="tag tag-changed">修改</span></td><td>「iCloud synchronization」一节改写打开方式，补开关、选择存储、关闭与再打开的行为；第 8 节契约同步改</td><td>指南与行为同批</td><td class="numeric">5</td></tr>
       <tr><td><code>AgentPlugins/uifoundation/skills/uifoundation-settings-layer/SKILL.md</code> 与两个 <code>plugin.json</code></td><td><span class="tag tag-changed">修改</span></td><td>用法改为「标记分支 + 放开关」；<code>version</code> 1.9.0 → 1.10.0</td><td>下游 agent 的技能随公开 API 变</td><td class="numeric">5</td></tr>
       <tr><td><code>AGENTS.md</code>（<code>CLAUDE.md</code> 是它的链接）</td><td><span class="tag tag-changed">修改</span></td><td>Settings 一条里 <code>.keyValueStore()</code> 的说法改为由开关打开</td><td>索引与行为一致</td><td class="numeric">5</td></tr>
-      <tr><td><code>Documentations/Evolutions/draft-settings-icloud-sync.md</code></td><td><span class="tag tag-changed">修改</span></td><td>「关联提案」加本提案</td><td>两份互链</td><td class="numeric">1</td></tr>
+      <tr><td><code>Documentations/Evolutions/0050-settings-icloud-sync.md</code></td><td><span class="tag tag-changed">修改</span></td><td>「关联提案」加本提案</td><td>两份互链</td><td class="numeric">1</td></tr>
       <tr><td><code>Documentations/Evolutions/README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>新增本提案一行</td><td>索引</td><td class="numeric">1</td></tr>
     </tbody>
   </table>
@@ -704,7 +702,7 @@ extension SettingsSearchItem {
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>12 条，最近一条：实现完成</summary>
+    <summary>13 条，最近一条：Implemented</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -722,6 +720,7 @@ extension SettingsSearchItem {
           <tr><td class="numeric">2026-12-17</td><td><code>keyValueStore(_:keyPrefix:)</code> 不再标 <code>@MainActor</code></td><td>它不再当场取 <code>NSUbiquitousKeyValueStore.default</code>，取用挪进主线程隔离的闭包，工厂本身在哪里调都行，与 <code>.disabled</code> 一致。</td></tr>
           <tr><td class="numeric">2026-12-17</td><td>自审三轮</td><td>三轮都判 clean，共 9 条建议级发现：7 条已改（测试断言、提案与索引措辞、改名会丢开关选择的文档、两处注释、补「状态可观察」的测试），1 条登记为不修（同一模型多个 store 时选择不互通），1 条随提案改正文（<code>keyValueStore</code> 不再标 <code>@MainActor</code>）。</td></tr>
           <tr><td class="numeric">2026-12-17</td><td>实现完成</td><td>待用户看过后收尾。文档判断：使用指南、<code>AGENTS.md</code>、插件技能已同批更新；没有需要另写的实现说明，也没有新术语。</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>Implemented</td><td>与另外五份设置相关提案一并落地进 <code>main</code>，取号 0052。文档判断同上一条「实现完成」；它用到的「首次对齐」随 0050 登记进术语表。</td></tr>
         </tbody>
       </table>
       </div>

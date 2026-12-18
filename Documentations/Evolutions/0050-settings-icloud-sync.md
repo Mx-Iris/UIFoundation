@@ -1,11 +1,11 @@
-# Draft - 设置分支经 iCloud 键值存储在设备间同步
+# 0050 - 设置分支经 iCloud 键值存储在设备间同步
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-16
-- **最后更新**: 2026-12-16
+- **最后更新**: 2026-12-18
 - **所属愿景**: 无
-- **关联提案**: [draft 用宏生成设置模型的持久化观察](draft-settings-model-macro.md)（属性表与宏，本提案在其上加同步标记）、[draft 设置文件被外部改动时自动回读](draft-settings-external-change-reload.md)（基准与逐分支合并，本提案复用）、[0042 设置存储覆盖全部平台](0042-settings-store-on-all-platforms.md)、[draft 设置的 iCloud 同步改由用户在开关里决定](draft-settings-icloud-sync-toggle.md)（之后的提案：同步改由终端用户打开）
+- **关联提案**: [0048 用宏生成设置模型的持久化观察](0048-settings-model-macro.md)（属性表与宏，本提案在其上加同步标记）、[0049 设置文件被外部改动时自动回读](0049-settings-external-change-reload.md)（基准与逐分支合并，本提案复用）、[0042 设置存储覆盖全部平台](0042-settings-store-on-all-platforms.md)、[0052 设置的 iCloud 同步改由用户在开关里决定](0052-settings-icloud-sync-toggle.md)（之后的提案：同步改由终端用户打开）
 - **实现分支 / PR**: `feature/settings-icloud-sync`（叠在 `feature/settings-external-change-reload` 上）
 - **配套文档**: 使用指南 [`SettingsWindow.md`](../SettingsWindow.md) 的「iCloud synchronization」一节
 - **网页版**: 同目录同名的 `.html`
@@ -388,3 +388,4 @@ C2. **检查点：全 trait 构建、整套设置测试、真实同步**（自�
 | 2026-12-16 | 同步启动后，读到新内容的 `load()` 做一次全量对账 | 自审第 3 轮：否则重新 load 后，挂着的自动保存会把文件里的旧值传上去，盖掉刚采纳的别的设备的值 |
 | 2026-12-16 | 缺权限时的说法改为「App 收不到错误，系统可能在 Console 留一行」 | 自审第 3 轮：系统镜像里有对应的提示字符串，不能断言没有日志 |
 | 2026-12-16 | 实现完成，待用户看过后收尾 | 6 个落地步骤与 C1、C2 的自动部分完成；自审三轮，修 1 条严重、6 条一般、9 条建议，3 条判为不修记进已裁决清单 |
+| 2026-12-18 | Implemented | 与另外五份设置相关提案一并落地进 `main`，取号 0050。配套文档：使用指南「iCloud synchronization」一节，不另写实现说明；新术语「首次对齐」登记进术语表。开启方式在同批落地的 0052 里改为由终端用户在开关里决定。 |

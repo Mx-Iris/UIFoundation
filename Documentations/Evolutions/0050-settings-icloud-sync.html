@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 设置分支经 iCloud 键值存储在设备间同步</title>
+<title>0050 - 设置分支经 iCloud 键值存储在设备间同步</title>
 <style>
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    Copy this whole <style> block verbatim. Page-specific rules, if any, go only
@@ -160,19 +160,19 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 设置分支经 iCloud 键值存储在设备间同步</h1>
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">0050</span></p>
+  <h1><span class="proposal-number">0050</span> 设置分支经 iCloud 键值存储在设备间同步</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-16</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-18</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-16</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>所属愿景</dt><dd>无</dd></div>
     <div><dt>实现分支 / PR</dt><dd><code>feature/settings-icloud-sync</code>（叠在 <code>feature/settings-external-change-reload</code> 上）</dd></div>
-    <div><dt>原文</dt><dd><code>draft-settings-icloud-sync.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0050-settings-icloud-sync.md</code></dd></div>
   </dl>
-  <p><strong>关联提案</strong>：<a href="draft-settings-model-macro.md">draft 用宏生成设置模型的持久化观察</a>（属性表与宏，本提案在其上加同步标记）、<a href="draft-settings-external-change-reload.md">draft 设置文件被外部改动时自动回读</a>（基准与逐分支合并，本提案复用）、<a href="0042-settings-store-on-all-platforms.md">0042 设置存储覆盖全部平台</a></p>
+  <p><strong>关联提案</strong>：<a href="0048-settings-model-macro.md">0048 用宏生成设置模型的持久化观察</a>（属性表与宏，本提案在其上加同步标记）、<a href="0049-settings-external-change-reload.md">0049 设置文件被外部改动时自动回读</a>（基准与逐分支合并，本提案复用）、<a href="0042-settings-store-on-all-platforms.md">0042 设置存储覆盖全部平台</a></p>
   <p><strong>配套文档</strong>：使用指南 <a href="../SettingsWindow.md"><code>SettingsWindow.md</code></a> 的「iCloud synchronization」一节</p>
 </header>
 
@@ -626,7 +626,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>32 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>33 条，最近一条：Implemented</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -664,6 +664,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-16</td><td>同步启动后，读到新内容的 <code>load()</code> 做一次全量对账</td><td>自审第 3 轮：否则重新 load 后，挂着的自动保存会把文件里的旧值传上去，盖掉刚采纳的别的设备的值</td></tr>
           <tr><td class="numeric">2026-12-16</td><td>缺权限时的说法改为「App 收不到错误，系统可能在 Console 留一行」</td><td>自审第 3 轮：系统镜像里有对应的提示字符串，不能断言没有日志</td></tr>
           <tr><td class="numeric">2026-12-16</td><td>实现完成，待用户看过后收尾</td><td>6 个落地步骤与 C1、C2 的自动部分完成；自审三轮，修 1 条严重、6 条一般、9 条建议，3 条判为不修记进已裁决清单</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>Implemented</td><td>与另外五份设置相关提案一并落地进 <code>main</code>，取号 0050。配套文档：使用指南「iCloud synchronization」一节，不另写实现说明；新术语「首次对齐」登记进术语表。开启方式在同批落地的 0052 里改为由终端用户在开关里决定。</td></tr>
         </tbody>
       </table>
       </div>

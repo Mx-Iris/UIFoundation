@@ -1,11 +1,11 @@
-# Draft - 设置的 iCloud 同步改由用户在开关里决定
+# 0052 - 设置的 iCloud 同步改由用户在开关里决定
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-16
-- **最后更新**: 2026-12-17
+- **最后更新**: 2026-12-18
 - **所属愿景**: 无
-- **关联提案**: [draft 设置分支经 iCloud 键值存储在设备间同步](draft-settings-icloud-sync.md)（本提案改它尚未发布的开启方式）、[draft 设置界面搜索](draft-settings-search.md)（开关接入搜索）
+- **关联提案**: [0050 设置分支经 iCloud 键值存储在设备间同步](0050-settings-icloud-sync.md)（本提案改它尚未发布的开启方式）、[0051 设置界面搜索](0051-settings-search.md)（开关接入搜索）
 - **实现分支 / PR**: `feature/settings-icloud-sync-toggle`（从已在本地合入四份设置提案的 `main` 切出）
 - **配套文档**: 使用指南 [`SettingsWindow.md`](../SettingsWindow.md) 的「iCloud synchronization」一节
 - **网页版**: 同目录同名的 `.html`
@@ -80,7 +80,7 @@
 | `Documentations/SettingsWindow.md` | 修改 | 「iCloud synchronization」一节改写打开方式，补开关、选择存储、关闭与再打开的行为；第 8 节契约同步改 | 指南与行为同批 | 5 |
 | `AgentPlugins/uifoundation/skills/uifoundation-settings-layer/SKILL.md`、`AgentPlugins/uifoundation/.claude-plugin/plugin.json`、`AgentPlugins/uifoundation/.codex-plugin/plugin.json` | 修改 | 用法改为「标记分支 + 放开关」；`version` 1.9.0 → 1.10.0 | 下游 agent 的技能随公开 API 变 | 5 |
 | `AGENTS.md`（`CLAUDE.md` 是它的链接） | 修改 | Settings 一条里 `.keyValueStore()` 的说法改为由开关打开 | 索引与行为一致 | 5 |
-| `Documentations/Evolutions/draft-settings-icloud-sync.md` | 修改 | 「关联提案」加本提案 | 两份互链 | 1 |
+| `Documentations/Evolutions/0050-settings-icloud-sync.md` | 修改 | 「关联提案」加本提案 | 两份互链 | 1 |
 | `Documentations/Evolutions/README.md` | 修改 | 新增本提案一行 | 索引 | 1 |
 
 ## 架构图
@@ -372,6 +372,7 @@ C1. **检查点：整套测试与全 trait 构建**（已完成） —— 依赖
 
 - **开关文字的其他语言译文**：库的字符串目录整体只有英文，补译文应当一次做全，不单为这两句开头。
 - **tvOS 与 watchOS 上的开关**：等 `UIFoundationSettingsUI` 覆盖这两个平台再做。
+- **真实的跨设备验证，以及 iOS、visionOS 上开关的样子**：要带键值存储权限的签名构建与设备，示例 App 不签名；等第一个下游接入时补。
 
 ## 决策日志
 
@@ -389,3 +390,4 @@ C1. **检查点：整套测试与全 trait 构建**（已完成） —— 依赖
 | 2026-12-17 | `keyValueStore(_:keyPrefix:)` 不再标 `@MainActor` | 它不再当场取 `NSUbiquitousKeyValueStore.default`，取用挪进主线程隔离的闭包，工厂本身在哪里调都行，与 `.disabled` 一致。 |
 | 2026-12-17 | 自审三轮 | 三轮都判 clean，共 9 条建议级发现：7 条已改（测试断言、提案与索引措辞、改名会丢开关选择的文档、两处注释、补「状态可观察」的测试），1 条登记为不修（同一模型多个 store 时选择不互通），1 条随提案改正文（`keyValueStore` 不再标 `@MainActor`）。 |
 | 2026-12-17 | 实现完成 | 待用户看过后收尾。文档判断：使用指南、`AGENTS.md`、插件技能已同批更新；没有需要另写的实现说明，也没有新术语。 |
+| 2026-12-18 | Implemented | 与另外五份设置相关提案一并落地进 `main`，取号 0052。文档判断同上一条「实现完成」；它用到的「首次对齐」随 0050 登记进术语表。 |

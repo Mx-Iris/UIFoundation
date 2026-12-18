@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 设置侧栏的单色图标交给系统侧栏着色</title>
+<title>0053 - 设置侧栏的单色图标交给系统侧栏着色</title>
 <style>
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    Copy this whole <style> block verbatim. Page-specific rules, if any, go only
@@ -160,15 +160,15 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 设置侧栏的单色图标交给系统侧栏着色</h1>
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">0053</span></p>
+  <h1><span class="proposal-number">0053</span> 设置侧栏的单色图标交给系统侧栏着色</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-16</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-18</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-16</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-sidebar-plain-symbol-tint.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0053-sidebar-plain-symbol-tint.md</code></dd></div>
     <div><dt>所属愿景</dt><dd>无</dd></div>
     <div><dt>关联提案</dt><dd><a href="0002-reusable-settings-window.md">0002</a>（可复用设置窗口，<code>SettingsPage.Icon</code> 的来处）</dd></div>
     <div><dt>实现分支 / PR</dt><dd><code>feature/sidebar-plain-symbol-tint</code></dd></div>
@@ -392,7 +392,7 @@ SettingsToolbarIcon (toolbar style)                      unchanged: template ima
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>9 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>10 条，最近一条：Implemented</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -407,6 +407,7 @@ SettingsToolbarIcon (toolbar style)                      unchanged: template ima
           <tr><td class="numeric">2026-12-16</td><td>改动只在 macOS 生效，其他平台照旧画主标签色</td><td>自审指出 iOS、visionOS 的页面列表也用这个图标；那里不是侧栏，改了无法验证。</td></tr>
           <tr><td class="numeric">2026-12-16</td><td>测试在深浅两种外观下各跑，并要求图标行与空行不同；去掉非活动窗口里不可能失败的「列表绿色不出现」断言</td><td>自审第 1 轮：旧写法的主标签色在两种外观下分别是白与黑，只测一种证不了回归；比较颜色分布还要防列表没画出来时空跑通过。</td></tr>
           <tr><td class="numeric">2026-12-16</td><td>实现完成，待用户看过后收尾</td><td>自审 2 轮，第 2 轮 clean；<code>0.55.0</code> 发版与合进 <code>main</code> 留待用户决定。</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>Implemented</td><td>与五份设置提案一并落地进 <code>main</code>，取号 0053。配套文档：使用指南讲 <code>SettingsPage.Icon</code> 的一段已同批更新；不另写实现说明，无新术语。</td></tr>
         </tbody>
       </table>
       </div>

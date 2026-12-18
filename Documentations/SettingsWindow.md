@@ -253,7 +253,7 @@ Encoding is not an observation shortcut either: a probe that wrapped `JSONEncode
 in `withObservationTracking` received no property changes, which is why the model names its
 persisted properties in `accessPersistedValues()` instead. The model change that introduced this
 shape is [Evolution 0005](Evolutions/0005-observable-settings-model.md); the macro's is the
-[settings model macro proposal](Evolutions/draft-settings-model-macro.md).
+[settings model macro proposal](Evolutions/0048-settings-model-macro.md).
 
 ---
 
@@ -718,7 +718,7 @@ out.
 ### Search
 
 In the sidebar style the page list can carry a search field at its top, as System Settings does
-([settings search proposal](Evolutions/draft-settings-search.md)). Typing replaces the page list
+([settings search proposal](Evolutions/0051-settings-search.md)). Typing replaces the page list
 with results — pages, and settings declared on pages — and selecting one opens its page, scrolls to
 the setting and briefly outlines it. Page titles are searchable with nothing declared; a setting
 becomes searchable by being declared beside its page and marked inside it:
@@ -1046,8 +1046,8 @@ builds of one app — through iCloud key-value storage (`NSUbiquitousKeyValueSto
 branch occupies one key; an edit saved here is uploaded, and another device's edit is merged in and
 written to the local file. The local file stays what the app reads at launch, so the app works
 offline exactly as before. The decision records are the
-[settings iCloud synchronization proposal](Evolutions/draft-settings-icloud-sync.md) and the
-[proposal that hands the switch to the person](Evolutions/draft-settings-icloud-sync-toggle.md).
+[settings iCloud synchronization proposal](Evolutions/0050-settings-icloud-sync.md) and the
+[proposal that hands the switch to the person](Evolutions/0052-settings-icloud-sync-toggle.md).
 
 **Whether it is on is the person's decision, not the app's.** The app does two things: marks the
 branches with `@CloudSynchronized`, and puts `SettingsCloudSynchronizationToggle` on a settings page.

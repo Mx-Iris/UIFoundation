@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 设置界面搜索：找到页面与单项设置，打开、滚动并高亮</title>
+<title>0051 - 设置界面搜索：找到页面与单项设置，打开、滚动并高亮</title>
 <style>
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    Copy this whole <style> block verbatim. Page-specific rules, if any, go only
@@ -177,17 +177,17 @@ svg .lifeline { fill: none; stroke: var(--separator); stroke-width: 1.2; stroke-
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 设置界面搜索：找到页面与单项设置，打开、滚动并高亮</h1>
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">0051</span></p>
+  <h1><span class="proposal-number">0051</span> 设置界面搜索：找到页面与单项设置，打开、滚动并高亮</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-16</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-18</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-16</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>所属愿景</dt><dd>无</dd></div>
     <div><dt>实现分支 / PR</dt><dd><code>feature/settings-search</code>（从本地 <code>main</code> 切，含另外三份设置提案的本地合并）</dd></div>
-    <div><dt>原文</dt><dd><code>draft-settings-search.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0051-settings-search.md</code></dd></div>
   </dl>
   <p><strong>关联提案</strong>：<a href="0002-reusable-settings-window.md">0002</a>（可复用设置窗口）、<a href="0003-settings-navigation-history.md">0003</a>（<code>SettingsNavigator</code> 与页面历史）、<a href="0043-settings-ui-on-ios.md">0043</a>（iOS 上的设置界面）、<a href="0047-settings-toolbar-style.md">0047</a>（工具栏标签样式）</p>
   <p><strong>配套文档</strong>：使用指南 <a href="../SettingsWindow.md"><code>SettingsWindow.md</code></a> 的「Search」一节（§5 之下）</p>
@@ -221,12 +221,9 @@ svg .lifeline { fill: none; stroke: var(--separator); stroke-width: 1.2; stroke-
 
 <section id="decide">
   <h2>要你看</h2>
-  <div class="callout">
-    <p class="callout-title">实现已完成，自动验证都通过；下面两项没有自动检查，待你看过后收尾</p>
-    <ol>
-      <li><strong>macOS 目测（检查点 C1）</strong>：在示例 App 的 Settings Window demo 打开侧栏样式窗口（要点击才能打开，截图做不到）。输入「font」看结果与第二行页名；「减少动态效果」关着时，从 General 选 Editor 页的 Font Size，页面要滚到那一行并亮起描边——这条带动画的默认路径没有任何自动检查。另看：选中后切页、滚动、高亮的观感与时长；后退回到原页；回车打开第一条；无结果画面；清空后的选中项；深浅色；macOS 26 起侧栏搜索框的玻璃外观。</li>
-      <li><strong>iOS、Mac Catalyst、visionOS 的界面效果</strong>：在 iOS 模拟器或真机上点开结果，看滚动与高亮（开模拟器要另行授权；屏幕外的行能否被滚到是这里最大的未知）。</li>
-    </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">已落地（2026-12-18，编号 0051），没有待定事项</p>
+    <p>iOS、Mac Catalyst、visionOS 上的界面效果没有目测，记在后续项。</p>
   </div>
 </section>
 
@@ -1170,7 +1167,7 @@ svg .lifeline { fill: none; stroke: var(--separator); stroke-width: 1.2; stroke-
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>35 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>36 条，最近一条：Implemented</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -1211,6 +1208,7 @@ svg .lifeline { fill: none; stroke: var(--separator); stroke-width: 1.2; stroke-
           <tr><td class="numeric">2026-12-16</td><td>匹配时查询与文字各按当前 locale 和不带 locale 折叠两次，任一能匹配就算</td><td>土耳其语 locale 下 <code>I</code> 折成无点的 <code>ı</code>，没本地化的英文标题会搜不到（实测）</td></tr>
           <tr><td class="numeric">2026-12-16</td><td>契约写明标记挂在 <code>if let</code>、<code>if / else</code>、<code>switch</code> 分支内的控件上可以找到</td><td>实测通过；标记挂在条件视图外的对照仍滚不到，两者都留作测试</td></tr>
           <tr><td class="numeric">2026-12-16</td><td>实现完成，待用户看过后收尾</td><td>三轮自审共 13 条发现：3 条代码问题修复并各带回归测试，1 条补测试证实了指南的说法，8 条改文档或提案，1 条登记为不修；默认动画滚动留给目测</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>Implemented</td><td>与另外五份设置相关提案一并落地进 <code>main</code>，取号 0051。配套文档：使用指南「Search」一节，不另写实现说明；搜索条目、搜索目标都是 API 名，不另登记术语。iOS、Mac Catalyst、visionOS 上的界面效果没有目测，记为后续项。</td></tr>
         </tbody>
       </table>
       </div>

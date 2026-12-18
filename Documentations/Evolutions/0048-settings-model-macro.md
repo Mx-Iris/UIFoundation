@@ -1,13 +1,13 @@
-# Draft - 用宏生成设置模型的持久化观察
+# 0048 - 用宏生成设置模型的持久化观察
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-16
-- **最后更新**: 2026-12-16
+- **最后更新**: 2026-12-18
 - **所属愿景**: 无
-- **关联提案**: [0005 可观察的设置模型](0005-observable-settings-model.md)、[0042 设置存储覆盖全部平台](0042-settings-store-on-all-platforms.md)、[draft 设置文件被外部改动时自动回读](draft-settings-external-change-reload.md)（用本提案的属性表做逐分支合并）、[draft 设置分支经 iCloud 同步](draft-settings-icloud-sync.md)（用本提案的属性表和宏）
+- **关联提案**: [0005 可观察的设置模型](0005-observable-settings-model.md)、[0042 设置存储覆盖全部平台](0042-settings-store-on-all-platforms.md)、[0049 设置文件被外部改动时自动回读](0049-settings-external-change-reload.md)（用本提案的属性表做逐分支合并）、[0050 设置分支经 iCloud 同步](0050-settings-icloud-sync.md)（用本提案的属性表和宏）
 - **实现分支 / PR**: `feature/settings-model-macro`
-- **配套文档**: 待定 —— 落地时登记实现说明 / 使用指南的链接
+- **配套文档**: 使用指南 [`SettingsWindow.md`](../SettingsWindow.md) 的「2. The settings model」一节
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -372,3 +372,4 @@ C2. **检查点：全 trait 构建与整套设置测试**（已完成） —— 
 | 2026-12-16 | C1 用「临时提交 + revert」在 MacBook 上跑 | 验收要求改动不留在代码里，而 `remote-build` 只接受已提交的改动 |
 | 2026-12-16 | 实现者可以自己提交代码再跑测试 | 项目约定 `swift test` 放到 MacBook 上跑，`remote-build` 只接受已提交的改动；提案文件仍由主会话改 |
 | 2026-12-16 | 实现完成，待用户看过后收尾 | 6 个落地步骤与 C1、C2 完成；自审两轮，修 2 条一般、4 条建议，2 条建议登记为不修 |
+| 2026-12-18 | Implemented | 与另外五份设置相关提案一并落地进 `main`，取号 0048。配套文档：使用指南「2. The settings model」一节已同批更新，不另写实现说明；新术语「属性表」登记进术语表。 |

@@ -1,11 +1,11 @@
-# Draft - 设置文件被外部改动时自动回读
+# 0049 - 设置文件被外部改动时自动回读
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-16
-- **最后更新**: 2026-12-16
+- **最后更新**: 2026-12-18
 - **所属愿景**: 无
-- **关联提案**: [0005 可观察的设置模型](0005-observable-settings-model.md)、[draft 用宏生成设置模型的持久化观察](draft-settings-model-macro.md)（本提案的逐分支合并依赖它的属性表）、[draft 设置分支经 iCloud 同步](draft-settings-icloud-sync.md)（复用本提案的合并规则）
+- **关联提案**: [0005 可观察的设置模型](0005-observable-settings-model.md)、[0048 用宏生成设置模型的持久化观察](0048-settings-model-macro.md)（本提案的逐分支合并依赖它的属性表）、[0050 设置分支经 iCloud 同步](0050-settings-icloud-sync.md)（复用本提案的合并规则）
 - **实现分支 / PR**: `feature/settings-external-change-reload`（叠在 `feature/settings-model-macro` 上）
 - **配套文档**: 使用指南 [`SettingsWindow.md`](../SettingsWindow.md) 的「External changes」一节
 - **网页版**: 同目录同名的 `.html`
@@ -351,3 +351,4 @@ C2. **检查点：全 trait 构建与整套设置测试**（已完成） —— 
 | 2026-12-16 | 保存暂停时读回与上次相同的可读字节也恢复保存 | 自审第 2 轮：自己的写入盖掉读不懂的内容后，原本会一直停在暂停状态 |
 | 2026-12-16 | 之后的 `load()` 读不出东西时保留原基准 | 自审第 3 轮：否则未写盘的本机改动被记成已写盘，下一次外部写入合并时会被悄悄覆盖 |
 | 2026-12-16 | 实现完成，待用户看过后收尾 | 6 个落地步骤与 C1、C2 完成；自审三轮，修 5 条一般、10 条建议，4 条判为不修记进已裁决清单 |
+| 2026-12-18 | Implemented | 与另外五份设置相关提案一并落地进 `main`，取号 0049。配套文档：使用指南「External changes」一节，不另写实现说明；新术语「设置分支」「持久化基准」登记进术语表。 |
