@@ -28,6 +28,32 @@
 macOS 27 SwiftUI 的 `Document` 协议在 API 上也是快照模型。见 [AsyncDocument](AsyncDocument.md) 与提案
 [0030](Evolutions/0030-async-document.md)。
 
+### 设置分支（settings branch）
+
+设置模型的一个顶层存储属性，例如 `Settings.general`，通常是值类型。几件事都以它为单位、不再往里细分：
+设置文件被外部改写时按分支合并；iCloud 同步时每个分支占一个键，`@CloudSynchronized` 标在分支上；两台设备
+同时改同一分支，后写的整体胜出。所以只属于本机的字段要放进单独的分支。见 [SettingsWindow](SettingsWindow.md)
+与提案 [0049](Evolutions/0049-settings-external-change-reload.md)、[0050](Evolutions/0050-settings-icloud-sync.md)。
+
+### 属性表（property table）
+
+`SettingsModel.persistedProperties`：每个持久化的分支一项（`PersistedProperty`），带名字、读写编码的闭包和
+是否同步的标记。由 `@SettingsModel` 宏生成。没有属性表的模型，外部改动只能整体采纳，也不能同步。见提案
+[0048](Evolutions/0048-settings-model-macro.md)。
+
+### 持久化基准（persisted baseline）
+
+`SettingsStore` 记下的「存储里现在是什么」：每个分支在最近一次读盘、写盘或合并时的编码。内存里某个分支的
+编码与基准不同，说明这台设备改过它、还没写盘；外部回读和 iCloud 同步都靠这一点决定保留本机的值还是采纳
+外来的值。见提案 [0049](Evolutions/0049-settings-external-change-reload.md)。
+
+### 首次对齐（first reconcile）
+
+iCloud 同步每次启动时——应用启动后第一次加载，或用户重新打开同步开关——把每个同步分支与 iCloud 上的键
+对一遍：iCloud 有值就采纳（本机改过、还没写盘的分支除外）；缺这个键、而本机基准来自真实文件时才上传本机值。
+所以打开同步时，iCloud 上已有的值胜出。见提案 [0050](Evolutions/0050-settings-icloud-sync.md)、
+[0052](Evolutions/0052-settings-icloud-sync-toggle.md)。
+
 ### 历史
 
 本表原有的五条（`ExclaveCore / ExclaveKit`、`field 与 column`、`guest 进程`、`style（呈现样式）`、
