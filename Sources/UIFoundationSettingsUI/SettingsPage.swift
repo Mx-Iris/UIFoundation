@@ -25,9 +25,13 @@ public struct SettingsPage: Identifiable {
         case text(String, tint: Color?)
         /// A ready-made image, drawn edge to edge over a material backing.
         case image(Image)
-        /// A bare SF Symbol: no badge, no shadow. `tint` defaults to the
-        /// primary label colour, so the sidebar reads as a plain icon list
-        /// rather than a grid of coloured tiles.
+        /// A bare SF Symbol: no badge, no shadow, so the sidebar reads as a
+        /// plain icon list rather than a grid of coloured tiles. On macOS,
+        /// with no `tint` the glyph takes the sidebar's own colour, as a
+        /// sidebar `Label`'s icon does: the accent colour, white in a selected
+        /// row (and, as Apple documents it, whatever `listItemTint(_:)` sets);
+        /// on other platforms it is the primary label colour. A `tint` colours
+        /// it in every row.
         ///
         /// Note this is not the same as passing `.clear` to ``symbol(_:tint:)``:
         /// that clears the badge but keeps its shadow, which then falls on the
@@ -59,7 +63,9 @@ public struct SettingsPage: Identifiable {
         self.init(title, id: id, icon: .symbol(symbol, tint: tint), content: content)
     }
 
-    /// A page whose sidebar entry is a bare glyph rather than a tinted badge.
+    /// A page whose sidebar entry is a bare glyph rather than a tinted badge,
+    /// on macOS in the sidebar's own colour unless a `tint` is given; see
+    /// ``Icon/plainSymbol(_:tint:)``.
     public init<Content: View>(
         _ title: String,
         id: String? = nil,

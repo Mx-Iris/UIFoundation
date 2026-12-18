@@ -453,6 +453,13 @@ for a sidebar meant to read as an icon list rather than a grid of coloured tiles
 SettingsPage("General", id: "general", plainSymbol: "gearshape") { GeneralPage() }
 ```
 
+On macOS, a `.plainSymbol` glyph without a `tint` takes the sidebar's own colour, as the icon of a
+sidebar `Label` does: the app's accent colour, white in a selected row — the look of Xcode's and Finder's
+settings sidebars. Apple documents that `listItemTint(_:)` on the list changes that colour; this library has
+measured only that an inactive window draws the glyph grey whatever the list tint says. Pass a `tint` to colour
+it the same in every row, selected or not. In the toolbar style the glyph is a template image the toolbar tints either way.
+On iOS, Mac Catalyst and visionOS an untinted glyph stays in the primary label colour.
+
 `.plainSymbol` is not the same as `.symbol(name, tint: .clear)`: clearing the tint removes the badge
 but keeps its shadow, which then lands on the glyph itself.
 
