@@ -533,15 +533,17 @@ category, the selected demo's view controller on the right. No storyboard or xib
   `DemoCatalog.all` registry.
 - `Demos/` — one self-contained `NSViewController` per demo.
 
-**To add a demo**, drop an `NSViewController` file under `Demos/` and append one `Demo` to
-`DemoCatalog.all`. The app's source group is file-system-synchronized
-(`PBXFileSystemSynchronizedRootGroup`), so no `project.pbxproj` edit is needed to add, move or delete
-a file.
+The project file is `UIFoundationExample-macOS.xcodeproj/project.xcproj`, Xcode's JSON project format
+(the iOS example uses it too); opening or building it needs Xcode 27.1 or later.
 
-- **To demo a trait-gated feature, add its trait** to the `traits` list of the project's
-  `XCLocalSwiftPackageReference`. A product outside the umbrella also needs an
-  `XCSwiftPackageProductDependency` and a Frameworks-phase entry — `UIFoundationSettings` /
-  `UIFoundationSettingsUI` do — or the demo's import does not resolve.
+**To add a demo**, drop an `NSViewController` file under `Demos/` and append one `Demo` to
+`DemoCatalog.all`. The app's sources are a `"kind": "folder"` entry under `files`, synchronized with
+the file system, so no project edit is needed to add, move or delete a file.
+
+- **To demo a trait-gated feature, add its trait** to the `traits` list of the `"kind": "local"`
+  entry for `../../UIFoundation` under `packages`. A product outside the umbrella also needs a
+  `package-product-members` entry on the target with `"build-phase": "frameworks"` —
+  `UIFoundationSettings` / `UIFoundationSettingsUI` have one — or the demo's import does not resolve.
 - **The example's `Package.resolved` is git-ignored** (`project.xcworkspace`), so a fresh checkout — a
   worktree, an archive, another machine — resolves the newest AppKitPlus in range while an old
   checkout keeps its pin. AppKitPlus 0.21.0 marks `NSView.animate(withDuration:…)` macOS 15, which the
