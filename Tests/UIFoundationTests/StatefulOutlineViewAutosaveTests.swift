@@ -211,6 +211,41 @@ struct StatefulOutlineViewAutosaveTests {
         #expect(outlineView.expansionAutosavePersistCount == 0)
     }
 
+    @Test("an expand after a same-turn structure or autosaveName change still persists under the new version")
+    func expandAfterSameTurnStructureChangeStillPersists() async throws {
+        let dataSource = OutlineTreeDataSource(parentCount: 4)
+        let outlineView = makeOutlineView(dataSource: dataSource)
+        let firstName = "StatefulOutlineViewAutosaveTests-SameTurnA-\(UUID().uuidString)"
+        let secondName = "StatefulOutlineViewAutosaveTests-SameTurnB-\(UUID().uuidString)"
+        let firstKey = "NSOutlineView Items \(firstName)"
+        let secondKey = "NSOutlineView Items \(secondName)"
+        defer {
+            UserDefaults.standard.removeObject(forKey: firstKey)
+            UserDefaults.standard.removeObject(forKey: secondKey)
+        }
+
+        outlineView.persistentObjectForExpansion = { item in
+            (item as? OutlineTreeItem)?.identifier
+        }
+        outlineView.expansionAutosaveName = firstName
+        outlineView.reloadData()
+
+        // Same runloop turn: expand under firstName (queues async flush at version V), switch to
+        // a new tree and secondName (bumps version to V+2), then expand a row in the new tree.
+        outlineView.expandItem(dataSource.parents[0])
+        dataSource.replaceTree(parentCount: 4, generation: 1)
+        outlineView.expansionAutosaveName = secondName
+        outlineView.reloadData()
+        outlineView.expandItem(dataSource.parents[1])
+
+        let persistedSecond = try await pollUntil(timeout: .seconds(5)) {
+            let persisted = UserDefaults.standard.array(forKey: secondKey) as? [String] ?? []
+            return persisted == [dataSource.parents[1].identifier]
+        }
+        #expect(persistedSecond, "expand after same-turn structure/name change was silently dropped")
+        #expect(UserDefaults.standard.array(forKey: firstKey) == nil)
+    }
+
     private func makeOutlineView(dataSource: OutlineTreeDataSource) -> StatefulOutlineView {
         let outlineView = StatefulOutlineView()
         let column = NSTableColumn(identifier: .init("primary"))

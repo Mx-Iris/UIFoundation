@@ -287,9 +287,9 @@ open class StatefulOutlineView: OutlineView {
 
     private func disableRowHeightEstimationIfSupported() {
         guard let method = class_getInstanceMethod(type(of: self), Self.setEstimatesRowHeightsSelector) else { return }
-        typealias SetEstimatesRowHeightsIMP = @convention(c) (AnyObject, Selector, Bool) -> Void
+        typealias SetEstimatesRowHeightsIMP = @convention(c) (AnyObject, Selector, ObjCBool) -> Void
         let setEstimatesRowHeights = unsafeBitCast(method_getImplementation(method), to: SetEstimatesRowHeightsIMP.self)
-        setEstimatesRowHeights(self, Self.setEstimatesRowHeightsSelector, false)
+        setEstimatesRowHeights(self, Self.setEstimatesRowHeightsSelector, ObjCBool(false))
     }
     #endif
 
@@ -446,10 +446,10 @@ open class StatefulOutlineView: OutlineView {
         guard !isApplyingExpansionAutosave,
               filteringState == .idle,
               expansionAutosaveUserDefaultsKey != nil,
-              persistentObjectForExpansion != nil,
-              !isExpansionPersistScheduled else { return }
-        isExpansionPersistScheduled = true
+              persistentObjectForExpansion != nil else { return }
         scheduledExpansionPersistStructureVersion = dataStructureVersion
+        guard !isExpansionPersistScheduled else { return }
+        isExpansionPersistScheduled = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.isExpansionPersistScheduled = false

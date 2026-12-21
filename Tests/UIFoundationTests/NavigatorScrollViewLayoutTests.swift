@@ -71,6 +71,85 @@ struct NavigatorScrollViewLayoutTests {
     }
 
     @available(macOS 26.0, *)
+    @Test("shrinking a top or bottom overlay while scrolled to the bottom clamps clipView bounds within document bounds")
+    func shrinkingOverlayAtBottomClampsScrollOrigin() throws {
+        let fixture = Fixture(outsideTopInset: 80, bottomOverlayHeight: 44)
+        defer { fixture.tearDown() }
+
+        let documentHeight = try #require(fixture.scrollView.documentView).frame.height
+        let maxOriginBeforeShrink = documentHeight - fixture.clipView.bounds.height + fixture.clipView.contentInsets.bottom
+        fixture.clipView.setBoundsOrigin(NSPoint(x: 0, y: maxOriginBeforeShrink))
+        fixture.scrollView.reflectScrolledClipView(fixture.clipView)
+        try #require(fixture.clipView.bounds.minY == maxOriginBeforeShrink)
+
+        var maxObservedOriginAfterShrink: CGFloat = -.greatestFiniteMagnitude
+        let observer = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification,
+            object: fixture.clipView,
+            queue: nil
+        ) { _ in
+            MainActor.assumeIsolated {
+                maxObservedOriginAfterShrink = max(maxObservedOriginAfterShrink, fixture.clipView.bounds.minY)
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        // Shrink bottom overlay from 44 -> 0 while pinned at the bottom.
+        fixture.bottomOverlayHeightConstraint?.constant = 0
+        fixture.containerView.layoutSubtreeIfNeeded()
+
+        let expectedMaxAfterBottomShrink = documentHeight - fixture.clipView.bounds.height + fixture.clipView.contentInsets.bottom
+        try #require(expectedMaxAfterBottomShrink < maxOriginBeforeShrink)
+        let originAfterBottomShrink = fixture.clipView.bounds.minY
+        #expect(originAfterBottomShrink <= expectedMaxAfterBottomShrink, "bottom shrink pushed origin to \(originAfterBottomShrink) > \(expectedMaxAfterBottomShrink)")
+        #expect(maxObservedOriginAfterShrink <= expectedMaxAfterBottomShrink, "transiently pushed to \(maxObservedOriginAfterShrink) > \(expectedMaxAfterBottomShrink)")
+
+        // Also shrink top safe area from 80 -> 40 while still at the bottom.
+        maxObservedOriginAfterShrink = -.greatestFiniteMagnitude
+        let topInsetBeforeShrink = fixture.clipView.contentInsets.top
+        fixture.containerView.additionalSafeAreaInsets.top = 40
+        fixture.containerView.layoutSubtreeIfNeeded()
+
+        try #require(fixture.clipView.contentInsets.top < topInsetBeforeShrink)
+        let expectedMaxAfterTopShrink = documentHeight - fixture.clipView.bounds.height + fixture.clipView.contentInsets.bottom
+        let originAfterTopShrink = fixture.clipView.bounds.minY
+        #expect(originAfterTopShrink <= expectedMaxAfterTopShrink, "top shrink pushed origin to \(originAfterTopShrink) > \(expectedMaxAfterTopShrink)")
+        #expect(maxObservedOriginAfterShrink <= expectedMaxAfterTopShrink, "transiently pushed to \(maxObservedOriginAfterShrink) > \(expectedMaxAfterTopShrink)")
+        #expect(originAfterTopShrink == expectedMaxAfterTopShrink)
+    }
+
+    @available(macOS 26.0, *)
+    @Test("explicit invalidate() is idempotent, unregisters top and bottom containers, and stops further layout updates")
+    func explicitInvalidateUnregistersContainersAndStopsUpdates() {
+        let fixture = Fixture(outsideTopInset: 52, topOverlayHeight: 28, bottomOverlayHeight: 44, inheritedTopOverlayHeight: 24)
+        defer { fixture.tearDown() }
+
+        fixture.scrollView.box.alwaysShownScrollPocketEdges = []
+        fixture.layoutAndDisplay()
+        #expect(fixture.scrollView.box.scrollPocket(on: .bottom)?.frame.height == CGFloat(44))
+
+        fixture.layout.invalidate()
+        fixture.layout.invalidate()
+
+        // Both registered pocket containers should be detached once additionalSafeAreaInsets are cleared.
+        fixture.scrollView.additionalSafeAreaInsets = .init(top: 0, left: 0, bottom: 0, right: 0)
+        fixture.layoutAndDisplay()
+        #expect((fixture.scrollView.box.scrollPocket(on: .bottom)?.frame.height ?? 0) == CGFloat(0))
+
+        // Subsequent mutations and explicit update() calls must remain no-ops.
+        let insetsBeforeMutations = fixture.clipView.contentInsets
+        fixture.bottomOverlayHeightConstraint?.constant = 80
+        fixture.containerView.additionalSafeAreaInsets.top = 120
+        fixture.layout.inheritedTopOverlayViews = []
+        fixture.layout.update()
+        fixture.layoutAndDisplay()
+
+        #expect(fixture.scrollView.additionalSafeAreaInsets.bottom == CGFloat(0))
+        #expect(fixture.clipView.contentInsets.top == insetsBeforeMutations.top)
+        #expect(fixture.clipView.contentInsets.bottom == insetsBeforeMutations.bottom)
+    }
+
+    @available(macOS 26.0, *)
     @Test("an overlay whose height changes updates safe area and content inset")
     func overlayFrameChangeIsFollowed() {
         let fixture = Fixture(bottomOverlayHeight: 44)

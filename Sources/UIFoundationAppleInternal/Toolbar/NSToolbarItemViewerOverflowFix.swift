@@ -26,18 +26,18 @@ public enum NSToolbarItemViewerOverflowFix {
         let participatesSelector = NSSelectorFromString("participatesInOverflow")
         guard let participatesMethod = class_getInstanceMethod(viewerClass, participatesSelector) else { return }
 
-        typealias ParticipatesIMP = @convention(c) (AnyObject, Selector) -> Bool
+        typealias ParticipatesIMP = @convention(c) (AnyObject, Selector) -> ObjCBool
         let originalIMP = method_getImplementation(participatesMethod)
         let originalParticipates = unsafeBitCast(originalIMP, to: ParticipatesIMP.self)
 
         let itemPositionSelector = NSSelectorFromString("itemPosition")
         typealias ItemPositionIMP = @convention(c) (AnyObject, Selector) -> Int
 
-        let replacement: @convention(block) (AnyObject) -> Bool = { receiver in
+        let replacement: @convention(block) (AnyObject) -> ObjCBool = { receiver in
             if let itemPositionMethod = class_getInstanceMethod(type(of: receiver), itemPositionSelector) {
                 let itemPosition = unsafeBitCast(method_getImplementation(itemPositionMethod), to: ItemPositionIMP.self)
                 if itemPosition(receiver, itemPositionSelector) == hiddenItemPosition {
-                    return false
+                    return ObjCBool(false)
                 }
             }
             return originalParticipates(receiver, participatesSelector)

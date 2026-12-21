@@ -174,7 +174,10 @@ public final class NavigatorScrollViewLayout: NSObject {
         let scrolledDistance = clipView.bounds.minY + previousContentInsets.top
         clipView.contentInsets = contentInsets
         guard clipView.isFlipped else { return }
-        clipView.scroll(to: NSPoint(x: clipView.bounds.minX, y: scrolledDistance - contentInsets.top))
+        var targetBounds = clipView.bounds
+        targetBounds.origin.y = scrolledDistance - contentInsets.top
+        let constrainedOrigin = clipView.constrainBoundsRect(targetBounds).origin
+        clipView.scroll(to: constrainedOrigin)
         scrollView.reflectScrolledClipView(clipView)
     }
 
