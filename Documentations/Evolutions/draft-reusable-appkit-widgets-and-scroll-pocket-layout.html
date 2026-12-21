@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 通用 AppKit 控件、工具与滚动口袋布局</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 通用 AppKit 控件、工具与滚动口袋布局</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-21</dd></div>
+    <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
+    <div><dt>原文</dt><dd><code>draft-reusable-appkit-widgets-and-scroll-pocket-layout.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研与动机</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>将 <code>RuntimeViewer</code> 在 macOS 15–27 上打磨成熟的零业务 AppKit 通用控件、工具、性能基准与 <code>AppleInternal</code> 滚动口袋布局能力上移进 <code>UIFoundation</code>，供 <code>Machina</code>、<code>RuntimeViewer</code> 等多个 macOS 应用共用。不引入任何新外部依赖或新 trait，全量保持源码兼容，并同步修复既有 <code>Divider</code> 在初次零宽布局时锁死分栏的问题。</p>
+  <div class="callout callout-note">
+    <p class="callout-title">非目标与边界</p>
+    <ul>
+      <li>本批不回接 <code>RuntimeViewer</code>，也不清理其旧文件（另开批次）。</li>
+      <li>不迁入 <code>WordCloudLayout</code> / <code>WordCloudView</code>、iOS/visionOS <code>TabStripView</code>、不导出 <code>Then</code>、不迁入页面专用工厂 <code>makeForStackedNavigatorLayout()</code>。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 440" role="img" aria-label="Target dependencies and component placement">
+    <!-- Utilities & Toolbox -->
+    <rect class="group" x="12" y="12" width="305" height="196" rx="10"/>
+    <text class="group-label" x="24" y="32">UIFoundationUtilities + Toolbox</text>
+    <rect class="box-added" x="24" y="44" width="281" height="36" rx="6"/>
+    <text x="34" y="66">StackedHeightSharing</text>
+    <rect class="box-added" x="24" y="88" width="281" height="44" rx="6"/>
+    <text x="34" y="106">EventMonitor · DeviceGlyph</text>
+    <text class="caption" x="34" y="122">UIFoundationToolbox/AppKit</text>
+    <rect class="box-changed" x="24" y="140" width="281" height="54" rx="6"/>
+    <text x="34" y="158">NSEvent+ · NSAppearance+ · NSImage+</text>
+    <text class="caption" x="34" y="174">.box list keys, vibrancy variants,</text>
+    <text class="caption" x="34" y="187">applyingApplicationIconMask()</text>
+
+    <!-- UIFoundationAppKit -->
+    <rect class="group" x="340" y="12" width="320" height="290" rx="10"/>
+    <text class="group-label" x="352" y="32">UIFoundationAppKit</text>
+    <rect class="box-changed" x="352" y="44" width="296" height="44" rx="6"/>
+    <text x="362" y="62">Divider · SwitchButton · SelfSizingTable</text>
+    <text class="caption" x="362" y="78">orientation fix · title init · nav list</text>
+    <rect class="box-added" x="352" y="96" width="296" height="44" rx="6"/>
+    <text x="362" y="114">LoadingButton · TagButton</text>
+    <text class="caption" x="362" y="130">no SnapKit · macOS 27 hitTest passthrough</text>
+    <rect class="box-added" x="352" y="148" width="296" height="44" rx="6"/>
+    <text x="362" y="166">FloatingBarSafeArea · ChoiceFilterItem</text>
+    <text class="caption" x="362" y="182">ChoiceFilterControlBarItem (#if AppKitPlus)</text>
+    <rect class="box-added" x="352" y="200" width="296" height="44" rx="6"/>
+    <text x="362" y="218">StatefulOutlineView · LineNumberRuler</text>
+    <text class="caption" x="362" y="234">#if AppleInternal: _estimatesRowHeights = false</text>
+    <rect class="box-added" x="352" y="252" width="296" height="38" rx="6"/>
+    <text x="362" y="275">FrameTimingSummary · ScrollingBenchmark</text>
+
+    <!-- UIFoundationAppleInternal -->
+    <rect class="group" x="684" y="12" width="304" height="290" rx="10"/>
+    <text class="group-label" x="696" y="32">UIFoundationAppleInternal</text>
+    <rect class="box-added" x="696" y="44" width="280" height="44" rx="6"/>
+    <text x="706" y="62">NavigatorScrollViewLayout</text>
+    <text class="caption" x="706" y="78">top/bottom overlays · scroll preservation</text>
+    <rect class="box-added" x="696" y="96" width="280" height="44" rx="6"/>
+    <text x="706" y="114">ScrollPocketBarView · FilterControlBar</text>
+    <text class="caption" x="706" y="130">FilterControlBar (#if AppKitPlus)</text>
+    <rect class="box-added" x="696" y="148" width="280" height="44" rx="6"/>
+    <text x="706" y="166">ToolbarScrollPocketContainerView</text>
+    <text class="caption" x="706" y="182">wraps ScrollPocketView · no SnapKit</text>
+    <rect class="box-added" x="696" y="200" width="280" height="44" rx="6"/>
+    <text x="706" y="218">ToolbarOverflowFix · AutoFillSuppression</text>
+    <text class="caption" x="706" y="234">&lt; macOS 26 idempotent · pre-mainMenu key</text>
+    <rect class="box-added" x="696" y="252" width="280" height="38" rx="6"/>
+    <text x="706" y="275">NSAppearance.box.vibrancyCompositingFilter</text>
+
+    <!-- Conditional dependencies bottom row -->
+    <rect class="box-kept" x="352" y="356" width="296" height="48" rx="6"/>
+    <text x="362" y="376">UIFoundationAppleInternalObjC</text>
+    <text class="caption" x="362" y="393">private headers only (zero runtime symbols)</text>
+
+    <rect class="box-kept" x="696" y="356" width="280" height="48" rx="6"/>
+    <text x="706" y="376">AppKitPlus (binary xcframework)</text>
+    <text class="caption" x="706" y="393">trait: AppKitPlus (default off)</text>
+
+    <!-- Arrows -->
+    <path class="arrow" d="M 684 115 L 660 115"/>
+    <path class="arrow" d="M 340 115 L 317 115"/>
+    <path class="arrow arrow-weak" d="M 500 302 L 500 356"/>
+    <text class="caption" x="508" y="335">+ [traits: AppleInternal]</text>
+    <path class="arrow arrow-weak" d="M 836 302 L 836 356"/>
+    <text class="caption" x="844" y="335">+ [traits: AppKitPlus]</text>
+    <path class="arrow arrow-weak" d="M 620 302 L 730 356"/>
+    <text class="caption" x="605" y="346">existing [AppKitPlus]</text>
+    <path class="arrow" d="M 740 302 L 605 356"/>
+    <text class="caption" x="676" y="324">existing</text>
+  </svg>
+  </div>
+  <p class="figure-caption">四层 target 落点与新增的两条条件依赖边：严格无环 DAG，默认构建零新增依赖。</p>
+
+  <div class="figure">
+  <svg viewBox="0 0 1000 240" role="img" aria-label="Scroll pocket composition layout">
+    <rect class="group" x="12" y="12" width="470" height="216" rx="10"/>
+    <text class="group-label" x="24" y="32">Sidebar Page (macOS 26+)</text>
+    <rect class="box-added" x="26" y="46" width="442" height="50" rx="6"/>
+    <text x="38" y="65">FloatingBarSafeAreaLayout</text>
+    <text class="caption" x="38" y="82">barView (ScrollPocketBarView) frameDidChange → coveredView.additionalSafeAreaInsets.top</text>
+    <rect class="box-added" x="26" y="108" width="442" height="106" rx="6"/>
+    <text x="38" y="128">NavigatorScrollViewLayout</text>
+    <text class="caption" x="38" y="145">top / inherited overlays → registerScrollPocketContainer(.top)</text>
+    <text class="caption" x="38" y="162">bottom overlay (ScrollPocketFilterControlBar) → registerScrollPocketContainer(.bottom)</text>
+    <rect class="box-added" x="40" y="172" width="414" height="32" rx="5"/>
+    <text x="50" y="192">StatefulOutlineView · selectRowBringingIntoView(_:)</text>
+
+    <rect class="group" x="514" y="12" width="474" height="216" rx="10"/>
+    <text class="group-label" x="526" y="32">Multi-Pane Editor Area (macOS 26+)</text>
+    <rect class="box-added" x="528" y="46" width="446" height="168" rx="6"/>
+    <text x="540" y="66">ToolbarScrollPocketContainerView</text>
+    <rect class="box-kept" x="544" y="78" width="414" height="36" rx="5"/>
+    <text x="554" y="100">Z-0: ScrollPocketView.captureView [top .. safeArea.top]</text>
+    <rect class="box-kept" x="544" y="122" width="414" height="36" rx="5"/>
+    <text x="554" y="144">Z-1: contentView (SplitView / Panes) [all 4 edges]</text>
+    <rect class="box-kept" x="544" y="166" width="414" height="36" rx="5"/>
+    <text x="554" y="188">Z-2: ScrollPocketView (edge: .top, own backdrop group)</text>
+  </svg>
+  </div>
+  <p class="figure-caption">侧边栏与多窗格编辑区在 macOS 26+ 下的滚动口袋装配关系。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Package.swift</code> · <code>Package.resolved</code></td><td><span class="tag tag-changed">修改</span></td><td>补两条 trait 条件依赖边并更新 <code>originHash</code></td><td>维持无环 DAG 与默认零新增依赖</td><td class="numeric">1</td></tr>
+      <tr><td><code>UIFoundationUtilities/StackedHeightSharing.swift</code></td><td><span class="tag tag-added">新增</span></td><td>跨平台水位线分高算法</td><td>供多面板视图公平分高</td><td class="numeric">2</td></tr>
+      <tr><td><code>UIFoundationToolbox/AppKit/EventMonitor.swift</code></td><td><span class="tag tag-added">新增</span></td><td>RAII 全局/局部事件监听器（含 <code>invalidate()</code>）</td><td>防止监听泄漏</td><td class="numeric">2</td></tr>
+      <tr><td><code>UIFoundationToolbox/AppKit/NSEvent+.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>.box</code> 新增 <code>isReturnKeyPress</code> / <code>isDeleteKeyPress</code></td><td>避免 <code>.function</code>/<code>.numericPad</code> 误杀</td><td class="numeric">2</td></tr>
+      <tr><td><code>UIFoundationToolbox/AppKit/NSAppearance+.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>.box</code> 新增 <code>nonVibrantVariant</code> / <code>vibrantVariant</code></td><td>统一活力外观切换</td><td class="numeric">2</td></tr>
+      <tr><td><code>UIFoundationToolbox/AppKit/NSImage+.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>.box</code> 新增 <code>applyingApplicationIconMask()</code></td><td>统一连续曲率超椭圆裁剪</td><td class="numeric">2</td></tr>
+      <tr><td><code>UIFoundationToolbox/AppKit/DeviceGlyph.swift</code></td><td><span class="tag tag-added">新增</span></td><td>Xcode 27 风格实体机/模拟器设备图标渲染</td><td>与同模块 <code>deviceSymbolName</code> 配套</td><td class="numeric">2</td></tr>
+      <tr><td><code>UIFoundationAppKit/Base/Divider.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>orientation</code>（默认 <code>.horizontal</code>）与 <code>intrinsicContentSize</code></td><td>修复零宽首次布局锁死分栏</td><td class="numeric">3</td></tr>
+      <tr><td><code>UIFoundationAppKit/Button/LoadingButton.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>PushButton</code> 加载态子类（去 <code>SnapKit</code>）</td><td>复用加载态按钮</td><td class="numeric">3</td></tr>
+      <tr><td><code>UIFoundationAppKit/Button/TagButton.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>BadgeButton</code> 子类，非可点击时透传 <code>hitTest</code></td><td>适配 macOS 27 手势路由</td><td class="numeric">3</td></tr>
+      <tr><td><code>UIFoundationAppKit/Button/.../SwitchButton.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增不依赖可选 trait 的带样式标题便利构造器</td><td>无 trait 默认可用</td><td class="numeric">3</td></tr>
+      <tr><td><code>UIFoundationAppKit/Base/TableView.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>SelfSizingTableView.scrollableNavigationListTableView</code></td><td>固化防焦点闪烁与选态顺序</td><td class="numeric">3</td></tr>
+      <tr><td><code>UIFoundationAppKit/Layout/FloatingBarSafeAreaLayout.swift</code></td><td><span class="tag tag-added">新增</span></td><td>悬浮栏同帧同步兄弟视图顶安全区</td><td>消除 <code>viewDidLayout</code> 一帧滞后</td><td class="numeric">3</td></tr>
+      <tr><td><code>UIFoundationAppKit/Filter/ChoiceFilterControlBarItem.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>#if AppKitPlus</code> 泛型 pull-down 选项过滤项</td><td>固化空白 face item 契约</td><td class="numeric">3</td></tr>
+      <tr><td><code>UIFoundationAppKit/Base/StatefulOutlineView.swift</code></td><td><span class="tag tag-added">新增</span></td><td>全功能大纲视图（<code>#if AppleInternal</code> 关行高估算）</td><td>复用 6 项 macOS 15–27 回归修复</td><td class="numeric">4</td></tr>
+      <tr><td><code>UIFoundationAppKit/Text/LineNumberRulerView.swift</code></td><td><span class="tag tag-added">新增</span></td><td>TextKit 2 行号槽（去除业务前缀）</td><td>复用纯文本行号显示</td><td class="numeric">4</td></tr>
+      <tr><td><code>UIFoundationAppKit/Benchmark/FrameTimingSummary.swift</code> · <code>ScrollViewScrollingBenchmark.swift</code></td><td><span class="tag tag-added">新增</span></td><td>帧统计与滚动掉帧基准</td><td>统一量化列表滚动性能</td><td class="numeric">4</td></tr>
+      <tr><td><code>UIFoundationAppleInternal/ScrollView/*</code>（4 文件）</td><td><span class="tag tag-added">新增</span></td><td><code>NavigatorScrollViewLayout</code>、<code>ScrollPocketBarView</code>、<code>ScrollPocketFilterControlBar</code>、<code>ToolbarScrollPocketContainerView</code></td><td>开箱即用的滚动口袋组合层</td><td class="numeric">5</td></tr>
+      <tr><td><code>UIFoundationAppleInternal/{Toolbar,Menu,Appearance}/*</code>（3 文件）</td><td><span class="tag tag-added">新增</span></td><td><code>NSToolbarItemViewerOverflowFix</code>、<code>SystemAutoFillMenuSuppression</code>、<code>vibrancyCompositingFilter</code></td><td>收敛跨 App 私有系统补丁</td><td class="numeric">5</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/...</code></td><td><span class="tag tag-added">新增</span></td><td>迁入并补齐各组件契约与回归测试</td><td>锁死 AppKit / macOS 26/27 行为</td><td class="numeric">2–5</td></tr>
+      <tr><td><code>Documentations/</code> · <code>AGENTS.md</code> · <code>AgentPlugins/uifoundation/</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>StatefulOutlineView.md</code>、扩充 <code>ScrollPockets.md</code>、同步索引、skill 与插件版本</td><td>文档与代码同批次落地</td><td class="numeric">6</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details open>
+    <summary>工具与算法签名（UIFoundationUtilities / UIFoundationToolbox）</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">public enum</span> <span class="token-type">StackedHeightSharing</span> {
+    <span class="token-keyword">public struct</span> <span class="token-type">Demand</span>: <span class="token-type">Equatable</span>, <span class="token-type">Sendable</span> {
+        <span class="token-keyword">public var</span> minimum: <span class="token-type">CGFloat</span>
+        <span class="token-keyword">public var</span> preferred: <span class="token-type">CGFloat</span>
+        <span class="token-keyword">public init</span>(minimum: <span class="token-type">CGFloat</span>, preferred: <span class="token-type">CGFloat</span>)
+    }
+    <span class="token-keyword">public static func</span> minimumHeight(of demands: [<span class="token-type">Demand</span>], spacing: <span class="token-type">CGFloat</span>) -&gt; <span class="token-type">CGFloat</span>
+    <span class="token-keyword">public static func</span> heights(for demands: [<span class="token-type">Demand</span>], spacing: <span class="token-type">CGFloat</span>, in height: <span class="token-type">CGFloat</span>) -&gt; [<span class="token-type">CGFloat</span>]
+}
+
+<span class="token-keyword">public final class</span> <span class="token-type">EventMonitor</span> {
+    <span class="token-keyword">public init</span>()
+    <span class="token-keyword">public func</span> addGlobalMonitorForEvents(matching mask: <span class="token-type">NSEvent</span>.<span class="token-type">EventTypeMask</span>, handler block: <span class="token-keyword">@escaping</span> (<span class="token-type">NSEvent</span>) -&gt; <span class="token-type">Void</span>)
+    <span class="token-keyword">public func</span> addLocalMonitorForEvents(matching mask: <span class="token-type">NSEvent</span>.<span class="token-type">EventTypeMask</span>, handler block: <span class="token-keyword">@escaping</span> (<span class="token-type">NSEvent</span>) -&gt; <span class="token-type">NSEvent</span>?)
+    <span class="token-keyword">public func</span> invalidate()
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">FrameworkToolbox</span> <span class="token-keyword">where</span> <span class="token-type">Base</span>: <span class="token-type">NSEvent</span> {
+    <span class="token-keyword">public var</span> isReturnKeyPress: <span class="token-type">Bool</span>
+    <span class="token-keyword">public var</span> isDeleteKeyPress: <span class="token-type">Bool</span>
+}
+<span class="token-keyword">extension</span> <span class="token-type">FrameworkToolbox</span> <span class="token-keyword">where</span> <span class="token-type">Base</span>: <span class="token-type">NSAppearance</span> {
+    <span class="token-keyword">public var</span> nonVibrantVariant: <span class="token-type">NSAppearance</span>
+    <span class="token-keyword">public var</span> vibrantVariant: <span class="token-type">NSAppearance</span>
+}
+<span class="token-keyword">extension</span> <span class="token-type">FrameworkToolbox</span> <span class="token-keyword">where</span> <span class="token-type">Base</span>: <span class="token-type">NSImage</span> {
+    <span class="token-keyword">public func</span> applyingApplicationIconMask() -&gt; <span class="token-type">NSImage</span>
+}
+<span class="token-keyword">public enum</span> <span class="token-type">DeviceGlyph</span> {
+    <span class="token-keyword">public static func</span> image(forModelIdentifier: <span class="token-type">String</span>, operatingSystemVersion: <span class="token-type">String</span>, isSimulator: <span class="token-type">Bool</span>) -&gt; <span class="token-type">NSImage</span>?
+    <span class="token-keyword">public static func</span> symbolImage(forModelIdentifier: <span class="token-type">String</span>, operatingSystemVersion: <span class="token-type">String</span>, isSimulator: <span class="token-type">Bool</span>) -&gt; <span class="token-type">NSImage</span>?
+}</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>AppKit 控件、布局与基准签名（UIFoundationAppKit）</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">public final class</span> <span class="token-type">Divider</span>: <span class="token-type">Box</span> {
+    <span class="token-keyword">public let</span> orientation: <span class="token-type">NSUserInterfaceLayoutOrientation</span>
+    <span class="token-keyword">public init</span>(orientation: <span class="token-type">NSUserInterfaceLayoutOrientation</span> = .horizontal)
+}
+<span class="token-keyword">open class</span> <span class="token-type">LoadingButton</span>: <span class="token-type">PushButton</span> { <span class="token-keyword">public var</span> isLoading: <span class="token-type">Bool</span> = <span class="token-keyword">false</span> }
+<span class="token-keyword">public final class</span> <span class="token-type">TagButton</span>: <span class="token-type">BadgeButton</span> { <span class="token-keyword">public var</span> isClickable: <span class="token-type">Bool</span> = <span class="token-keyword">true</span> }
+<span class="token-keyword">extension</span> <span class="token-type">SwitchButton</span> {
+    <span class="token-keyword">public convenience init</span>(title: <span class="token-type">String</span>, titleFont: <span class="token-type">NSFont</span>? = <span class="token-keyword">nil</span>, titleColor: <span class="token-type">NSColor</span>? = <span class="token-keyword">nil</span>, titleSpacing: <span class="token-type">CGFloat</span> = <span class="token-number">5.0</span>)
+}
+<span class="token-keyword">extension</span> <span class="token-type">SelfSizingTableView</span> {
+    <span class="token-keyword">public static func</span> scrollableNavigationListTableView(minimumHeight: <span class="token-type">CGFloat</span> = <span class="token-number">80</span>) -&gt; (scrollView: <span class="token-type">SelfSizingScrollView</span>, tableView: <span class="token-type">SelfSizingTableView</span>)
+}
+<span class="token-macro">@MainActor</span> <span class="token-keyword">public final class</span> <span class="token-type">FloatingBarSafeAreaLayout</span>: <span class="token-type">NSObject</span> {
+    <span class="token-keyword">public let</span> barView: <span class="token-type">NSView</span>
+    <span class="token-keyword">public let</span> coveredView: <span class="token-type">NSView</span>
+    <span class="token-keyword">public init</span>(barView: <span class="token-type">NSView</span>, coveredView: <span class="token-type">NSView</span>)
+}
+<span class="token-comment">// #if AppKitPlus &amp;&amp; canImport(AppKitPlus)</span>
+<span class="token-keyword">public final class</span> <span class="token-type">ChoiceFilterControlBarItem</span>&lt;<span class="token-type">Choice</span>: <span class="token-type">CaseIterable</span> &amp; <span class="token-type">CustomStringConvertible</span> &amp; <span class="token-type">Equatable</span>&gt;: <span class="token-type">NSFilterControlBarItem</span> {
+    <span class="token-keyword">public var</span> selectedChoice: <span class="token-type">Choice</span>?
+    <span class="token-keyword">public var</span> selectionChanged: ((<span class="token-type">Choice</span>?) -&gt; <span class="token-type">Void</span>)?
+    <span class="token-keyword">public init</span>(image: <span class="token-type">NSImage</span>?, alternateImage: <span class="token-type">NSImage</span>?)
+}
+<span class="token-keyword">open class</span> <span class="token-type">StatefulOutlineView</span>: <span class="token-type">OutlineView</span> {
+    <span class="token-keyword">open var</span> preservesSelectedItemAcrossReloads: <span class="token-type">Bool</span>
+    <span class="token-keyword">open var</span> expansionAutosaveName: <span class="token-type">String</span>?
+    <span class="token-keyword">open var</span> persistentObjectForExpansion: ((<span class="token-type">Any</span>) -&gt; <span class="token-type">String</span>?)?
+    <span class="token-keyword">open var</span> itemForExpansionPersistentObject: ((<span class="token-type">String</span>) -&gt; <span class="token-type">Any</span>?)?
+    <span class="token-keyword">open var</span> keyDownHandler: ((<span class="token-type">NSEvent</span>) -&gt; <span class="token-type">Bool</span>)?
+    <span class="token-keyword">open func</span> beginFiltering()
+    <span class="token-keyword">open func</span> endFiltering()
+    <span class="token-keyword">public func</span> expandItems&lt;<span class="token-type">Item</span>: <span class="token-type">Hashable</span>&gt;(_ items: <span class="token-keyword">some</span> <span class="token-type">Sequence</span>&lt;<span class="token-type">Item</span>&gt;)
+    <span class="token-keyword">public func</span> selectRowBringingIntoView(_ row: <span class="token-type">Int</span>)
+    <span class="token-keyword">open func</span> restoreExpansionFromAutosave()
+}
+<span class="token-keyword">public final class</span> <span class="token-type">LineNumberRulerView</span>: <span class="token-type">NSRulerView</span> {
+    <span class="token-keyword">public var</span> gutterBackgroundColor: <span class="token-type">NSColor</span>
+    <span class="token-keyword">public var</span> lineNumberColor: <span class="token-type">NSColor</span>
+    <span class="token-keyword">public func</span> reload()
+}</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>滚动口袋与系统补丁签名（UIFoundationAppleInternal）</summary>
+    <div class="details-body">
+<pre><code><span class="token-macro">@MainActor</span> <span class="token-keyword">public final class</span> <span class="token-type">NavigatorScrollViewLayout</span>: <span class="token-type">NSObject</span> {
+    <span class="token-keyword">public static let</span> topContentInsetBeyondSafeArea: <span class="token-type">CGFloat</span> = <span class="token-number">8</span>
+    <span class="token-keyword">public var</span> inheritedTopOverlayViews: [<span class="token-type">NSView</span>]
+    <span class="token-keyword">public init</span>(scrollView: <span class="token-type">NSScrollView</span>, topOverlayViews: [<span class="token-type">NSView</span>] = [], bottomOverlayViews: [<span class="token-type">NSView</span>] = [])
+    <span class="token-keyword">public func</span> update()
+}
+<span class="token-keyword">open class</span> <span class="token-type">ScrollPocketBarView</span>: <span class="token-type">NSView</span>
+<span class="token-comment">// #if AppKitPlus &amp;&amp; canImport(AppKitPlus)</span>
+<span class="token-keyword">open class</span> <span class="token-type">ScrollPocketFilterControlBar</span>: <span class="token-type">NSFilterControlBar</span>
+<span class="token-macro">@MainActor</span> <span class="token-keyword">public final class</span> <span class="token-type">ToolbarScrollPocketContainerView</span>: <span class="token-type">NSView</span> {
+    <span class="token-keyword">public let</span> contentView: <span class="token-type">NSView</span>
+    <span class="token-keyword">public init</span>(contentView: <span class="token-type">NSView</span>)
+}
+<span class="token-keyword">public enum</span> <span class="token-type">NSToolbarItemViewerOverflowFix</span> { <span class="token-keyword">public static func</span> install() }
+<span class="token-keyword">public enum</span> <span class="token-type">SystemAutoFillMenuSuppression</span> { <span class="token-keyword">public static func</span> install() }
+<span class="token-keyword">extension</span> <span class="token-type">FrameworkToolbox</span> <span class="token-keyword">where</span> <span class="token-type">Base</span>: <span class="token-type">NSAppearance</span> {
+    <span class="token-keyword">public var</span> vibrancyCompositingFilter: <span class="token-type">String</span>
+}</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>必须保留的 6 条底层不变式</summary>
+    <div class="details-body">
+      <ul>
+        <li><code>StatefulOutlineView</code>：保留 <code>mouseDown</code> 覆写（macOS 27 单选拖拽回退）、<code>#if AppleInternal</code> 下重设 <code>delegate</code> 自动关 <code>_estimatesRowHeights</code>、<code>viewWillDraw()</code> 清空在屏 cell 复用池、<code>dataStructureVersion</code> 防陈旧持久化、先滚后选防焦点闪烁。</li>
+        <li><code>NavigatorScrollViewLayout</code>：保持 <code>scrollView.automaticallyAdjustsContentInsets = true</code> 且 <code>contentView.automaticallyAdjustsContentInsets = false</code>；macOS 26 设 style 2、macOS 27+ 保持 0；保持滚动偏移。</li>
+        <li><code>ToolbarScrollPocketContainerView</code>：维持 <code>[captureView, contentView, toolbarScrollPocketView]</code> 层序与 <code>safeAreaLayoutGuide.topAnchor</code> 贴边约束。</li>
+        <li><code>SystemAutoFillMenuSuppression</code>：只用 <code>register(defaults:)</code>，必须在首次 <code>setMainMenu:</code> 前调用。</li>
+        <li><code>NSToolbarItemViewerOverflowFix</code>：仅 <code>#unavailable(macOS 26.0)</code> 安装并加 <code>isInstalled</code> 幂等守卫。</li>
+        <li><code>SelfSizingTableView.scrollableNavigationListTableView</code>：<code>selectionHighlightStyle = .none</code> 在 <code>style = .inset</code> 之后设置。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>调研与动机</h2>
+  <details>
+    <summary>查证事实、冲突排查与可迁入测试（点击展开）</summary>
+    <div class="details-body">
+      <ul>
+        <li>全量审计 <code>RuntimeViewer</code> <code>next</code>（<code>c0654fc6</code>）26 个候选文件，对照本库 <code>main</code>（<code>7786031</code>）与 <code>AppKitPlus</code>（<code>1f302658</code>）公开头文件：零符号冲突，<code>ChoiceFilterControlBarItem</code> 无属性覆写冲突。</li>
+        <li>查出两条隐藏依赖边界：<code>StatefulOutlineView</code> 的行高估算关闭需 <code>UIFoundationAppleInternalObjC</code> 条件边；<code>ScrollPocketFilterControlBar</code> 需 <code>UIFoundationAppleInternal</code> 对 <code>AppKitPlus</code> 的条件边。</li>
+        <li>查出两处外部依赖：<code>LoadingButton</code> 与 <code>ToolbarScrollPocketContainerView</code> 引入 <code>SnapKit</code>，替换为原生约束即可清除；<code>CheckboxButton+Title</code> 去除 <code>NSAttributedStringBuilder</code> trait 依赖。</li>
+        <li>查出 <code>NSEvent.box.isNoModifierPressed</code> 会误杀带 <code>.numericPad</code> 的小键盘 Enter 与带 <code>.function</code> 的 Forward Delete，必须独立过滤四个常规修饰键。</li>
+        <li><code>RuntimeViewerAppUITests</code> 已有 13 份高质量回归测试可直接去业务耦合迁入 <code>UIFoundationTests</code>。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <ul>
+    <li><strong>源码兼容性</strong>：纯新增。<code>Divider(orientation: .horizontal)</code> 与 <code>scrollableNavigationListTableView(minimumHeight: 80)</code> 均通过默认参数保持 100% 源码兼容；默认无 trait 构建零新增依赖。</li>
+    <li><strong>下游影响</strong>：<code>Machina</code> 升级版本后直接复用；<code>RuntimeViewer</code> 零破坏，留待后续批次切回并删 11 个重复文件；<code>MachOKitUI</code>、<code>PrivateSymbols</code>、<code>XCOrganizer</code>、<code>StarLight</code> 源码兼容，使用 <code>Divider()</code> 的场景自动获益。</li>
+  </ul>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <ol>
+    <li><strong>条件依赖布线与 <code>Package.resolved</code></strong>：补两条 trait 条件边、同步 <code>originHash</code>，验证四组 trait 组合构建。</li>
+    <li><strong>工具与算法层</strong>：迁入 <code>StackedHeightSharing</code>、<code>EventMonitor</code>、<code>DeviceGlyph</code> 与三组 <code>.box</code> 扩展并补齐测试。</li>
+    <li><strong>AppKit 基础控件与 <code>Divider</code> 修复</strong>：更新 <code>Divider</code>、<code>SwitchButton</code>、<code>SelfSizingTableView</code>，新增 <code>LoadingButton</code>、<code>TagButton</code>、<code>FloatingBarSafeAreaLayout</code>、<code>ChoiceFilterControlBarItem</code> 并补齐测试。</li>
+    <li><strong>重型视图与滚动基准</strong>：迁入 <code>StatefulOutlineView</code>、<code>LineNumberRulerView</code>、<code>FrameTimingSummary</code> 与 <code>ScrollViewScrollingBenchmark</code>，迁入 6 组大纲回归测试。</li>
+    <li><strong><code>UIFoundationAppleInternal</code> 滚动口袋与系统补丁</strong>：迁入 4 个滚动口袋组件与 3 个系统补丁并迁入对应契约测试。</li>
+    <li><strong>文档、插件与全矩阵验证</strong>：新增 <code>StatefulOutlineView.md</code>、扩充 <code>ScrollPockets.md</code>、更新 <code>README.md</code> / <code>AGENTS.md</code> / <code>uifoundation-widgets</code> skill 并升插件版本号，跑通全部 trait 矩阵测试。</li>
+  </ol>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li>第二批：在 <code>Personal/Library/macOS/SourceEditorExtensions</code> 独立建包，抽离代码编辑器扩展并补自定义语言注册点。</li>
+    <li>第三批：在 <code>Personal/Library/macOS/IDEKit</code> 独立建包，抽离零 <code>RxSwift</code> 的 IDE 壳层。</li>
+    <li>另开批次将 <code>RuntimeViewer</code> <code>next</code> 回接至本批新 API 并删除 11 个重复文件；<code>WordCloud</code> 与 <code>TabStripView</code> 待有第二消费方时再迁移。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>5 条，最近一条：2026-12-21 Accepted</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-21</td><td>Created as Draft</td><td>启动可复用 UI 抽取第一批：将零业务的通用控件、工具与 <code>AppleInternal</code> 滚动口袋布局上移至 <code>UIFoundation</code>，轻量提案，暂不回接 <code>RuntimeViewer</code>。</td></tr>
+          <tr><td class="numeric">2026-12-21</td><td>架构定案</td><td><code>StatefulOutlineView</code> 留在无 trait 的 <code>UIFoundationAppKit</code>，借条件 <code>UIFoundationAppleInternalObjC</code> 边关闭行高估算；<code>UIFoundationAppleInternal</code> 增条件 <code>AppKitPlus</code> 边承载 <code>ScrollPocketFilterControlBar</code>。</td></tr>
+          <tr><td class="numeric">2026-12-21</td><td>API 命名定案</td><td>去除下游痕迹并贴合 <code>.box</code>：<code>LineNumberRulerView</code>、<code>ScrollPocketFilterControlBar</code>（<code>open</code>）、<code>NSImage.box.applyingApplicationIconMask()</code>、<code>NSEvent</code> / <code>NSAppearance</code> 入 <code>.box</code>、<code>Divider(orientation:)</code> 默认 <code>.horizontal</code>。</td></tr>
+          <tr><td class="numeric">2026-12-21</td><td>范围取舍</td><td>延后 <code>WordCloud</code> 与 <code>TabStripView</code>，不导出 <code>Then</code>，不迁入 <code>makeForStackedNavigatorLayout()</code>。</td></tr>
+          <tr><td class="numeric">2026-12-21</td><td>Accepted</td><td>用户批准提案，启动 6 步实现。</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
