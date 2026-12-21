@@ -440,7 +440,13 @@ extension FrameworkToolbox where Base: NSAppearance {
 
 ## 实测结果
 
-实现后填写。
+在 macOS 27（arm64）上经 `queued-build` 使用独立 scratch 路径验证四组 trait 矩阵，原始退出码均为 `0` 且完整输出 `Test run with … tests` 汇总行：
+
+- **默认无 trait**：`swift test` 退出码 `0` —— 共 **443 项**测试通过（`SelfSizingRowViewsTests` XCTest 9 项 + `UIFoundationWindowedRowsTests` 55 项 + `UIFoundationTests` 362 项 + `UIFoundationSettingsMacrosTests` 17 项）。
+- **仅 `AppleInternal`**：`swift test --traits AppleInternal --filter "NavigatorScrollViewLayoutTests|StatefulOutlineViewRowGeometryTests|ToolbarScrollPocketContainerViewTests|AppleInternalSystemFixesTests|ScrollPocketTests|TableViewRowHeightEstimationTests"` 退出码 `0` —— 6 个套件共 **67 项**通过（含 `TableViewRowHeightEstimationTests` 1 项预期 known issue）。
+- **仅 `AppKitPlus`**：`swift test --traits AppKitPlus --filter "ChoiceFilterControlBarItemTests|LayerBackedViewBaseClassTests|DividerTests|BasicAppKitWidgetsTests"` 退出码 `0` —— 4 个套件共 **18 项**通过。
+- **全部 13 个可选 trait**：`swift build --traits AppKitPlus,AppleInternal,FilterUI,IDEIcons,Navigation,NSAttributedStringBuilder,QuickActionBar,Settings,SpotlightPanel,StatusItemController,SystemHUD,TabBar,WelcomePanel` 退出码 `0`；同组 `swift test` 覆盖全部新增与既有金丝雀套件（22 个套件）退出码 `0`，共 **152 项**通过。
+- **未运行项**：`UIFoundationExample-macOS` 示例工程、依赖 `actool` 的 `FilterResourcesTests` 及 Mac Catalyst `UIKitNotificationMessageParityTests` 未运行（本批次未触及示例工程、`FilterUI` 资源目录或 UIKit 通知消息）。
 
 ## 后续项
 
@@ -459,4 +465,5 @@ extension FrameworkToolbox where Base: NSAppearance {
 | 2026-12-21 | 范围取舍 | 否决本批迁入 `WordCloudLayout`/`WordCloudView`（`Machina` 无需求）、`TabStripView`（仅 iOS/visionOS）、导出 `Then`（违背本库 internal 约定）与 `makeForStackedNavigatorLayout()`（下游页面专用工厂）。 |
 | 2026-12-21 | Accepted | 用户批准提案，按当前会话模式启动 6 步实现（未启用额外可选工序）。 |
 | 2026-12-21 | 实测修正 | 全 trait 构建实测发现 `UIFoundationAppKit` 导入 `UIFoundationAppleInternalObjC` 会因 `NSView_Private.h` 的 `<CALayerDelegate>` 导致 `FilterSearchField` 报冗余遵循错误；撤回该条件边，改为 `StatefulOutlineView` 在 `#if AppleInternal` 下经 ObjC runtime 动态调用 `_setEstimatesRowHeights:`。 |
-| 2026-12-21 | 模块落点与边界完善 | 核查发现 `UIFoundation` 伞包未 `@_exported import UIFoundationToolbox`，将顶层类型 `DeviceGlyph` 与 `EventMonitor` 落位到 `UIFoundationAppKit/Utilities/` 以确保 `import UIFoundation` 直接可见；同时补齐 `StatefulOutlineView` 过滤态空展开折叠、切换 `expansionAutosaveName` 失效待写、`LoadingButton` 恢复 `isEnabled`、`LineNumberRulerView` 绑定延迟 `scrollView` 与空文档字号回退、`NavigatorScrollViewLayout.invalidate()` 与 `ScrollViewScrollingBenchmark` 负位移折返处理，并同步 `AppKitPlus.md`。 |
+| 2026-12-21 | 模块落点与边界完善 | 核查发现 `UIFoundation` 伞包未 `@_exported import UIFoundationToolbox`，将顶层类型 `DeviceGlyph` 与 `EventMonitor` 落位到 `UIFoundationAppKit/Utilities/` 以确保 `import UIFoundation` 直接可见；同时补齐 `StatefulOutlineView` 过滤态空展开折叠、切换 `expansionAutosaveName` 失效待写与同轮次版本刷新、`LoadingButton` 恢复 `isEnabled`、`LineNumberRulerView` 绑定延迟 `scrollView` 与空文档字号回退、`NavigatorScrollViewLayout.invalidate()` 与 `constrainBoundsRect` 滚动钳位、`ScrollViewScrollingBenchmark` 负位移折返，以及动态 ObjC 方法签名对齐 `ObjCBool`，并同步 `AppKitPlus.md`。 |
+| 2026-12-21 | 实现完成 | 实现完成，待用户看过后收尾；文档同步已覆盖 `StatefulOutlineView.md`、`ScrollPockets.md`、`AppKitPlus.md`、`Documentations/README.md`、`AGENTS.md` 与 `uifoundation-widgets` 插件（`1.11.0`），无新增术语需登记。 |

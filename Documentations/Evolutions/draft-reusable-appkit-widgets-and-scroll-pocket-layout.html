@@ -519,7 +519,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <p>在 macOS 27（arm64）上经独立 scratch 路径验证四组 trait 矩阵，原始退出码均为 <code>0</code> 且完整输出 <code>Test run with … tests</code> 汇总行：</p>
+  <ul>
+    <li><strong>默认无 trait</strong>：<code>swift test</code> 退出码 <code>0</code>，共 443 项测试通过（XCTest 9 + <code>UIFoundationWindowedRowsTests</code> 55 + <code>UIFoundationTests</code> 362 + <code>UIFoundationSettingsMacrosTests</code> 17）。</li>
+    <li><strong>仅 <code>AppleInternal</code></strong>：6 个目标套件共 67 项通过（退出码 <code>0</code>，含 <code>TableViewRowHeightEstimationTests</code> 1 项预期 known issue）。</li>
+    <li><strong>仅 <code>AppKitPlus</code></strong>：4 个目标套件共 18 项通过（退出码 <code>0</code>）。</li>
+    <li><strong>全部 13 个可选 trait</strong>：<code>swift build</code> 与 22 个目标套件 <code>swift test</code>（152 项）均退出码 <code>0</code>。</li>
+    <li><strong>未运行项</strong>：<code>UIFoundationExample-macOS</code>、<code>FilterResourcesTests</code>（需 <code>actool</code>）与 Mac Catalyst <code>UIKitNotificationMessageParityTests</code>（本批未改动对应区域）。</li>
+  </ul>
 </section>
 
 <section id="follow-ups">
@@ -534,7 +541,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>7 条，最近一条：2026-12-21 模块落点与边界完善</summary>
+    <summary>8 条，最近一条：2026-12-21 实现完成</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -546,7 +553,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-21</td><td>范围取舍</td><td>延后 <code>WordCloud</code> 与 <code>TabStripView</code>，不导出 <code>Then</code>，不迁入 <code>makeForStackedNavigatorLayout()</code>。</td></tr>
           <tr><td class="numeric">2026-12-21</td><td>Accepted</td><td>用户批准提案，启动 6 步实现。</td></tr>
           <tr><td class="numeric">2026-12-21</td><td>实测修正</td><td>全 trait 构建实测 <code>UIFoundationAppKit</code> 导入 <code>UIFoundationAppleInternalObjC</code> 会因 <code>NSView_Private.h</code> 的 <code>&lt;CALayerDelegate&gt;</code> 导致 <code>FilterSearchField</code> 报冗余遵循错误；撤回该条件边，改为 <code>StatefulOutlineView</code> 在 <code>#if AppleInternal</code> 下经 ObjC runtime 调用 <code>_setEstimatesRowHeights:</code>。</td></tr>
-          <tr><td class="numeric">2026-12-21</td><td>模块落点与边界完善</td><td>将顶层类型 <code>DeviceGlyph</code> 与 <code>EventMonitor</code> 落位到 <code>UIFoundationAppKit/Utilities/</code> 以经伞包直接导出；补齐大纲过滤与自动保存切换、<code>LoadingButton</code> 禁用态恢复、<code>LineNumberRulerView</code> 延迟绑定与空文档字号回退、<code>NavigatorScrollViewLayout.invalidate()</code>、滚动基准负位移折返，并同步 <code>AppKitPlus.md</code>。</td></tr>
+          <tr><td class="numeric">2026-12-21</td><td>模块落点与边界完善</td><td>将顶层类型 <code>DeviceGlyph</code> 与 <code>EventMonitor</code> 落位到 <code>UIFoundationAppKit/Utilities/</code> 以经伞包直接导出；补齐大纲过滤、自动保存切换与同轮次版本刷新、<code>LoadingButton</code> 禁用态恢复、<code>LineNumberRulerView</code> 延迟绑定与空文档字号回退、<code>NavigatorScrollViewLayout.invalidate()</code> 与 <code>constrainBoundsRect</code> 滚动钳位、滚动基准负位移折返及 <code>ObjCBool</code> ABI 对齐，并同步 <code>AppKitPlus.md</code>。</td></tr>
+          <tr><td class="numeric">2026-12-21</td><td>实现完成</td><td>实现完成，待用户看过后收尾；同步了指南、索引与插件（<code>1.11.0</code>），无新增术语。</td></tr>
         </tbody>
       </table>
       </div>
