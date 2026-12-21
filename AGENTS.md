@@ -177,7 +177,7 @@ No trait:
   with exit status 0.
 - **StatefulOutlineView** — `UIFoundationAppKit/Base/StatefulOutlineView.swift` — [StatefulOutlineView.md](Documentations/StatefulOutlineView.md).
   Do not remove `mouseDown(with:)` (keeps macOS 27 single-selection drag tracking); disables row-height estimation on every `delegate` assignment under `AppleInternal` and stays App-Store-safe without it.
-- **Divider, LoadingButton, TagButton, LineNumberRulerView, FloatingBarSafeAreaLayout, ScrollViewScrollingBenchmark** — `UIFoundationAppKit/{Base,Button,Text,Layout,Benchmark}/`. `Divider(orientation:)` reports `noIntrinsicMetric` along its spanning axis to prevent locking split views; `SelfSizingTableView.scrollableNavigationListTableView()` sets `selectionHighlightStyle = .none` after `style = .inset`. `ChoiceFilterControlBarItem` lives in `Filter/` under `#if AppKitPlus && canImport(AppKitPlus)`.
+- **Divider, LoadingButton, TagButton, LineNumberRulerView, FloatingBarSafeAreaLayout, ScrollViewScrollingBenchmark, EventMonitor, DeviceGlyph** — `UIFoundationAppKit/{Base,Button,Text,Layout,Benchmark,Utilities}/`. `Divider(orientation:)` reports `noIntrinsicMetric` along its spanning axis to prevent locking split views; `SelfSizingTableView.scrollableNavigationListTableView()` sets `selectionHighlightStyle = .none` after `style = .inset`. `ChoiceFilterControlBarItem` lives in `Filter/` under `#if AppKitPlus && canImport(AppKitPlus)`.
 - **Self-sizing row views**, **view DSLs** — blocks below.
 
 Opt-in traits (wiring in the trait block below):

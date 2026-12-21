@@ -128,15 +128,15 @@ public final class LineNumberRulerView: NSRulerView {
         }
     }
 
-    private var lineNumberFont: NSFont {
-        let defaultSize = NSFont.systemFontSize
-        guard let textStorage = textView?.textStorage,
-              textStorage.length > 0,
-              let font = textStorage.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
-        else {
-            return .monospacedSystemFont(ofSize: defaultSize, weight: .regular)
+    package var lineNumberFont: NSFont {
+        if let textStorage = textView?.textStorage,
+           textStorage.length > 0,
+           let font = textStorage.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        {
+            return .monospacedSystemFont(ofSize: font.pointSize, weight: .regular)
         }
-        return .monospacedSystemFont(ofSize: font.pointSize, weight: .regular)
+        let fallbackSize = textView?.font?.pointSize ?? NSFont.systemFontSize
+        return .monospacedSystemFont(ofSize: fallbackSize, weight: .regular)
     }
 
     /// Resolves the 1-based line number for a UTF-16 character offset via binary search over the

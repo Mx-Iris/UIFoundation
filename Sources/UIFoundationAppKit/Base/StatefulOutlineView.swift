@@ -62,6 +62,7 @@ open class StatefulOutlineView: OutlineView {
     open var expansionAutosaveName: String? {
         didSet {
             guard oldValue != expansionAutosaveName else { return }
+            dataStructureVersion &+= 1
             updateExpansionAutosaveObservers()
         }
     }

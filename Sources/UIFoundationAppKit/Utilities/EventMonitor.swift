@@ -5,16 +5,37 @@ import AppKit
 /// Owns one or more `NSEvent` monitors and removes them automatically when invalidated or
 /// deallocated.
 public final class EventMonitor {
+    private let installGlobalMonitor: (NSEvent.EventTypeMask, @escaping (NSEvent) -> Void) -> Any?
+    private let installLocalMonitor: (NSEvent.EventTypeMask, @escaping (NSEvent) -> NSEvent?) -> Any?
+    private let removeMonitor: (Any) -> Void
     private var monitors: [Any] = []
 
-    public init() {}
+    package var activeMonitorCount: Int { monitors.count }
+
+    public convenience init() {
+        self.init(
+            installGlobalMonitor: { NSEvent.addGlobalMonitorForEvents(matching: $0, handler: $1) },
+            installLocalMonitor: { NSEvent.addLocalMonitorForEvents(matching: $0, handler: $1) },
+            removeMonitor: { NSEvent.removeMonitor($0) }
+        )
+    }
+
+    package init(
+        installGlobalMonitor: @escaping (NSEvent.EventTypeMask, @escaping (NSEvent) -> Void) -> Any?,
+        installLocalMonitor: @escaping (NSEvent.EventTypeMask, @escaping (NSEvent) -> NSEvent?) -> Any?,
+        removeMonitor: @escaping (Any) -> Void
+    ) {
+        self.installGlobalMonitor = installGlobalMonitor
+        self.installLocalMonitor = installLocalMonitor
+        self.removeMonitor = removeMonitor
+    }
 
     /// Installs a global event monitor and retains its token until ``invalidate()`` or `deinit`.
     public func addGlobalMonitorForEvents(
         matching mask: NSEvent.EventTypeMask,
         handler block: @escaping (NSEvent) -> Void
     ) {
-        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: block) {
+        if let monitor = installGlobalMonitor(mask, block) {
             monitors.append(monitor)
         }
     }
@@ -24,7 +45,7 @@ public final class EventMonitor {
         matching mask: NSEvent.EventTypeMask,
         handler block: @escaping (NSEvent) -> NSEvent?
     ) {
-        if let monitor = NSEvent.addLocalMonitorForEvents(matching: mask, handler: block) {
+        if let monitor = installLocalMonitor(mask, block) {
             monitors.append(monitor)
         }
     }
@@ -32,7 +53,7 @@ public final class EventMonitor {
     /// Removes all installed event monitors immediately. Safe to call more than once.
     public func invalidate() {
         for monitor in monitors {
-            NSEvent.removeMonitor(monitor)
+            removeMonitor(monitor)
         }
         monitors.removeAll()
     }

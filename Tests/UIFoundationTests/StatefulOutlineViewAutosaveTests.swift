@@ -178,6 +178,39 @@ struct StatefulOutlineViewAutosaveTests {
         #expect(emptied, "collapsing every row never persisted the empty state")
     }
 
+    @Test("changing expansionAutosaveName before a queued flush does not write the old tree's state under the new key")
+    func changingAutosaveNameBeforeFlushDoesNotOverwriteNewKey() async throws {
+        let dataSource = OutlineTreeDataSource(parentCount: 4)
+        let outlineView = makeOutlineView(dataSource: dataSource)
+        let firstName = "StatefulOutlineViewAutosaveTests-First-\(UUID().uuidString)"
+        let secondName = "StatefulOutlineViewAutosaveTests-Second-\(UUID().uuidString)"
+        let firstKey = "NSOutlineView Items \(firstName)"
+        let secondKey = "NSOutlineView Items \(secondName)"
+        defer {
+            UserDefaults.standard.removeObject(forKey: firstKey)
+            UserDefaults.standard.removeObject(forKey: secondKey)
+        }
+
+        let sentinel = ["unrelated-second-tree-item"]
+        UserDefaults.standard.set(sentinel, forKey: secondKey)
+
+        outlineView.persistentObjectForExpansion = { item in
+            (item as? OutlineTreeItem)?.identifier
+        }
+        outlineView.expansionAutosaveName = firstName
+        outlineView.reloadData()
+
+        // Expand under firstName (queues a coalesced persist), then switch autosaveName on the
+        // same runloop turn before the queued flush runs.
+        outlineView.expandItem(dataSource.parents[0])
+        outlineView.expansionAutosaveName = secondName
+
+        try await Task.sleep(for: .milliseconds(250))
+
+        #expect(UserDefaults.standard.array(forKey: secondKey) as? [String] == sentinel)
+        #expect(outlineView.expansionAutosavePersistCount == 0)
+    }
+
     private func makeOutlineView(dataSource: OutlineTreeDataSource) -> StatefulOutlineView {
         let outlineView = StatefulOutlineView()
         let column = NSTableColumn(identifier: .init("primary"))

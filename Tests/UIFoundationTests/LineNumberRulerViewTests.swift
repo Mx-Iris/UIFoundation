@@ -152,6 +152,24 @@ struct LineNumberRulerViewTests {
         #expect(firstScrolledLine > 4)
         #expect(scrolledEntries.map(\.lineNumber) == Array(firstScrolledLine ..< (firstScrolledLine + scrolledEntries.count)))
     }
+
+    @Test("empty text view falls back to textView.font when sizing the line-number gutter")
+    func emptyTextViewUsesTextViewFontForGutterThickness() {
+        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 320, height: 120))
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 320, height: 120))
+        textView.font = .monospacedSystemFont(ofSize: 48, weight: .regular)
+        textView.string = ""
+        scrollView.documentView = textView
+        scrollView.hasVerticalRuler = true
+        scrollView.rulersVisible = true
+
+        let rulerView = LineNumberRulerView(scrollView: scrollView, orientation: .verticalRuler)
+        scrollView.verticalRulerView = rulerView
+        rulerView.clientView = textView
+
+        #expect(rulerView.lineNumberFont.pointSize == CGFloat(48))
+        #expect(rulerView.ruleThickness > CGFloat(32))
+    }
 }
 
 #endif

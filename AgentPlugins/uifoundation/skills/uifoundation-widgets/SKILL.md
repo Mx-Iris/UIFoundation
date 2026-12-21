@@ -26,7 +26,7 @@ Read the package source rather than guessing. SwiftPM checks it out at
 | Looking for | Directory |
 |---|---|
 | Widget subclasses (`Button`, `LoadingButton`, `TagButton`, `SwitchButton`/`CheckboxButton`, `Label`, `TextField`, `LineNumberRulerView`, `ScrollView`, `FlippedClipView`, `TableView`, `OutlineView`, `StatefulOutlineView`, `Divider`, …) and the view bases `LayerBackedView` / `XiblessView` | `Sources/UIFoundationAppKit/Base/`, `…/Button/`, `…/Text/` |
-| Layout coordinators, benchmark tools & pure algorithms (`FloatingBarSafeAreaLayout`, `StackedHeightSharing`, `ScrollViewScrollingBenchmark`, `FrameTimingSummary`, `EventMonitor`, `DeviceGlyph`) | `Sources/UIFoundationAppKit/{Layout,Benchmark}/`, `Sources/UIFoundationUtilities/`, `Sources/UIFoundationToolbox/AppKit/` |
+| Layout coordinators, benchmark tools & helpers (`FloatingBarSafeAreaLayout`, `StackedHeightSharing`, `ScrollViewScrollingBenchmark`, `FrameTimingSummary`, `EventMonitor`, `DeviceGlyph`) | `Sources/UIFoundationAppKit/{Layout,Benchmark,Utilities}/`, `Sources/UIFoundationUtilities/` |
 | Declarative stacks, `Spacer`, `MaxSpacer` | `Sources/UIFoundationShared/View/StackView/` |
 | Toolbar builder and items | `Sources/UIFoundationAppKit/Toolbar/` |
 | Menu builder | `Sources/UIFoundationAppKit/Menu/` |

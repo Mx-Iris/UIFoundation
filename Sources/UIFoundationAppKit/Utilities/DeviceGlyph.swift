@@ -1,6 +1,7 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
 
 import AppKit
+import UIFoundationToolbox
 
 /// Renders an Xcode 27-style device SF Symbol glyph: neutral body with a lit two-tone gradient
 /// screen for physical devices, and a single-tone hierarchical glyph for simulators.

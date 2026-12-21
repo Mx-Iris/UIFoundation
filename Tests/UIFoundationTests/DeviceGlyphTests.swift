@@ -2,7 +2,7 @@
 
 import AppKit
 import Testing
-import UIFoundationToolbox
+import UIFoundation
 
 @Suite("Device glyph")
 struct DeviceGlyphTests {
@@ -62,10 +62,16 @@ struct DeviceGlyphTests {
         #expect(!hasLitScreen(simulator))
     }
 
-    @Test("the body is drawn in a neutral colour rather than tinted")
+    @Test("the body is drawn in a neutral colour rather than tinted in both light and dark appearances")
     func bodyIsNeutral() throws {
-        let glyph = try #require(image(forModelIdentifier: "iPhone16,2"))
-        #expect(hasNeutralBody(glyph), "every opaque pixel is tinted, so the first palette colour is a blue")
+        let lightAppearance = try #require(NSAppearance(named: .aqua))
+        let darkAppearance = try #require(NSAppearance(named: .darkAqua))
+
+        let lightGlyph = try #require(image(forModelIdentifier: "iPhone16,2", appearance: lightAppearance))
+        #expect(hasNeutralBody(lightGlyph, appearance: lightAppearance), "expected a neutral body in light appearance")
+
+        let darkGlyph = try #require(image(forModelIdentifier: "iPhone16,2", appearance: darkAppearance))
+        #expect(hasNeutralBody(darkGlyph, appearance: darkAppearance), "every opaque pixel is tinted, so the first palette colour is a blue")
     }
 
     @Test("the screen is shaded with a gradient on macOS 26+")
@@ -83,13 +89,26 @@ private let unknownIOSModelIdentifier = "VirtualiPhone1,1"
 private func image(
     forModelIdentifier modelIdentifier: String,
     operatingSystemVersion: String = "iOS 26.5.0",
-    isSimulator: Bool = false
+    isSimulator: Bool = false,
+    appearance: NSAppearance? = NSAppearance(named: .darkAqua)
 ) -> NSImage? {
-    DeviceGlyph.image(
-        forModelIdentifier: modelIdentifier,
-        operatingSystemVersion: operatingSystemVersion,
-        isSimulator: isSimulator
-    )
+    var result: NSImage?
+    if let appearance {
+        appearance.performAsCurrentDrawingAppearance {
+            result = DeviceGlyph.image(
+                forModelIdentifier: modelIdentifier,
+                operatingSystemVersion: operatingSystemVersion,
+                isSimulator: isSimulator
+            )
+        }
+    } else {
+        result = DeviceGlyph.image(
+            forModelIdentifier: modelIdentifier,
+            operatingSystemVersion: operatingSystemVersion,
+            isSimulator: isSimulator
+        )
+    }
+    return result
 }
 
 private func hasLitScreen(_ image: NSImage) -> Bool {
@@ -106,14 +125,16 @@ private func screenSample(of image: NSImage, atFractionDown fractionDown: Double
     return isLitScreen(pixel) ? pixel : nil
 }
 
-private func hasNeutralBody(_ image: NSImage, side: Int = 64) -> Bool {
-    let samples = pixels(of: image, side: side)
+private func hasNeutralBody(_ image: NSImage, side: Int = 64, appearance: NSAppearance? = NSAppearance(named: .darkAqua)) -> Bool {
+    let samples = pixels(of: image, side: side, appearance: appearance)
+    let expectsDarkBody = appearance?.bestMatch(from: [.aqua, .darkAqua]) == .aqua
     return stride(from: 0, to: samples.count, by: 4).contains { offset in
         let red = Int(samples[offset])
         let green = Int(samples[offset + 1])
         let blue = Int(samples[offset + 2])
         let alpha = Int(samples[offset + 3])
-        return alpha > 200 && red > 150 && abs(red - green) <= 8 && abs(green - blue) <= 8
+        guard alpha > 200 && abs(red - green) <= 8 && abs(green - blue) <= 8 else { return false }
+        return expectsDarkBody ? red < 100 : red > 150
     }
 }
 
@@ -126,7 +147,7 @@ private func isLitScreen(_ pixel: some Collection<UInt8>) -> Bool {
     return alpha > 200 && blue > 150 && blue > red + 60 && blue > green + 40
 }
 
-private func pixels(of image: NSImage, side: Int = 48) -> [UInt8] {
+private func pixels(of image: NSImage, side: Int = 48, appearance: NSAppearance? = NSAppearance(named: .darkAqua)) -> [UInt8] {
     var buffer = [UInt8](repeating: 0, count: side * side * 4)
     guard let context = CGContext(
         data: &buffer,
@@ -140,7 +161,13 @@ private func pixels(of image: NSImage, side: Int = 48) -> [UInt8] {
     let graphicsContext = NSGraphicsContext(cgContext: context, flipped: false)
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = graphicsContext
-    image.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
+    if let appearance {
+        appearance.performAsCurrentDrawingAppearance {
+            image.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
+        }
+    } else {
+        image.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
+    }
     NSGraphicsContext.restoreGraphicsState()
     return buffer
 }

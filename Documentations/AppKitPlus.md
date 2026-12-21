@@ -6,7 +6,7 @@
 >
 > AppKitPlus ships as a **binary** `.xcframework` (a dynamic framework built with library evolution
 > on). It sits behind the opt-in SPM trait `AppKitPlus` (default: off) and reaches
-> `UIFoundationAppKit` and `UIFoundationToolbox`. macOS only.
+> `UIFoundationAppKit`, `UIFoundationToolbox`, and `UIFoundationAppleInternal`. macOS only.
 
 ---
 
@@ -17,6 +17,7 @@
   - [2.1 The layer-backed base classes](#21-the-layer-backed-base-classes)
   - [2.2 `LayerBackedViewController`](#22-layerbackedviewcontroller)
   - [2.3 `NSEdgeInsets` equality](#23-nsedgeinsets-equality)
+  - [2.4 AppKitPlus-backed filter controls](#24-appkitplus-backed-filter-controls)
 - [3. What it costs, trait on or off](#3-what-it-costs-trait-on-or-off)
 - [4. The name-collision contract](#4-the-name-collision-contract)
 - [5. Something AppKitPlus already does for you](#5-something-appkitplus-already-does-for-you)
@@ -115,6 +116,17 @@ this, and was deliberately left alone.
 `UIEdgeInsets`, and two copies make `==` ambiguous in every module that imports both. `Hashable`
 stays in this package and uses AppKitPlus's `==` — which is why `UIFoundationToolbox` depends on
 the AppKitPlus product under the trait.
+
+### 2.4 AppKitPlus-backed filter controls
+
+Two subclasses of AppKitPlus's filter bar types are gated on `#if AppKitPlus && canImport(AppKitPlus)`:
+
+- `ChoiceFilterControlBarItem` (`Sources/UIFoundationAppKit/Filter/ChoiceFilterControlBarItem.swift`)
+  subclasses `NSFilterControlBarItem` for pull-down single-choice filter items.
+- `ScrollPocketFilterControlBar` (`Sources/UIFoundationAppleInternal/ScrollView/ScrollPocketFilterControlBar.swift`,
+  requiring both `AppKitPlus` and `AppleInternal`) subclasses `NSFilterControlBar` and returns
+  `NSView.barScrollPocketElementStyle` so AppKit styles it as a bar inside a scroll pocket. This is
+  why `UIFoundationAppleInternal` also carries a conditional `AppKitPlus` dependency.
 
 ## 3. What it costs, trait on or off
 
@@ -223,7 +235,8 @@ owns them, and another pins the compression resistance. Both run with the trait 
 **When bumping AppKitPlus, re-check the collision surface before anything else.** The hosts that
 matter are `NSView`, `NSViewController`, `NSTableCellView`, `NSTableRowView`,
 `NSCollectionViewItem`, `NSControl`, `NSButton`, `NSMenuItem`, `NSToolbarItem`, `NSWindow`,
-`NSTableView`, `NSOutlineView`, `NSCollectionView`, `NSEvent`, `NSCell`.
+`NSTableView`, `NSOutlineView`, `NSCollectionView`, `NSEvent`, `NSCell`, `NSFilterControlBar`,
+`NSFilterControlBarItem`, `NSBarItem`.
 
 The version requirement does not protect you: `from:` is up-to-next-major even for `0.x`, so a 0.3.0
 will be picked up automatically.
@@ -303,5 +316,6 @@ The collision survey done at the bump, on 0.24.0's shipped headers
   `.swiftinterface` survey.
 - Evolution [`0044`](Evolutions/0044-appkitplus-owns-layer-backed-view-appearance.md) — the 0.24.0 floor; `LayerBackedView`'s
   appearance under the trait.
+- Evolution [`draft-reusable-appkit-widgets-and-scroll-pocket-layout`](Evolutions/draft-reusable-appkit-widgets-and-scroll-pocket-layout.md) — `ChoiceFilterControlBarItem` and `UIFoundationAppleInternal`'s conditional `AppKitPlus` dependency for `ScrollPocketFilterControlBar`.
 - [LayerBackground.md](LayerBackground.md) — the background pipeline `LayerBackedView` is built on
   without the trait.
