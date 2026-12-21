@@ -198,6 +198,7 @@ let package = Package(
                 .product(name: "OSToolbox", package: "FrameworkToolbox"),
                 "UIFoundationWindowedRows",
                 .product(name: "AppKitPlus", package: "AppKitPlus-Release", condition: .when(platforms: appkitPlatforms, traits: ["AppKitPlus"])),
+                .target(name: "UIFoundationAppleInternalObjC", condition: .when(platforms: appkitPlatforms, traits: ["AppleInternal"])),
             ],
             resources: [
                 .process("Resources"),
@@ -255,6 +256,7 @@ let package = Package(
                 "UIFoundationCarbonInternal",
                 .product(name: "ObjCRuntimeToolbox", package: "FrameworkToolbox"),
                 .product(name: "OSToolbox", package: "FrameworkToolbox"),
+                .product(name: "AppKitPlus", package: "AppKitPlus-Release", condition: .when(platforms: appkitPlatforms, traits: ["AppKitPlus"])),
             ],
             swiftSettings: swiftSettings,
         ),

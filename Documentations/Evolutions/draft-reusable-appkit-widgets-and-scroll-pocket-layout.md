@@ -1,6 +1,6 @@
 # Draft - 通用 AppKit 控件、工具与滚动口袋布局
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-21
 - **最后更新**: 2026-12-21
@@ -409,7 +409,7 @@ extension FrameworkToolbox where Base: NSAppearance {
 
 ## 落地步骤
 
-1. **配置条件依赖并锁定 `Package.resolved`** —— `Package.swift`、`Package.resolved`
+1. **[x] 配置条件依赖并锁定 `Package.resolved`** —— `Package.swift`、`Package.resolved`
    - 行为：`swift build`（默认无 trait）、`swift build --traits AppleInternal`、`swift build --traits AppKitPlus` 与全 trait 组合全部编译通过，且 `Package.resolved` 保留 `AppKitPlus-Release` pin 与匹配的新 `originHash`。
 2. **迁入工具与纯算法层并补齐测试** —— `StackedHeightSharing`、`EventMonitor`、`NSEvent+.swift`、`NSAppearance+.swift`、`NSImage+.swift`、`DeviceGlyph`
    - 行为：`StackedHeightSharing` 覆盖全拟合、溢出均分、固定项与低于最小高度夹紧。
