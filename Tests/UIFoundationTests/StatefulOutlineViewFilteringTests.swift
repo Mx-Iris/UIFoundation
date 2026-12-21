@@ -33,6 +33,50 @@ struct StatefulOutlineViewFilteringTests {
         #expect(expandedNodes.map(\.title) == nodesExpandedBeforeFiltering.map(\.title))
     }
 
+    @Test("ending filtering collapses all rows when nothing was expanded before filtering and nothing was selected")
+    func endingFilteringCollapsesAllRowsWhenNothingWasExpandedBeforeFiltering() {
+        let fixture = Fixture()
+        #expect(fixture.allNodesWithChildren.allSatisfy { !fixture.outlineView.isItemExpanded($0) })
+
+        fixture.filterAndEndFiltering()
+
+        let expandedNodes = fixture.allNodesWithChildren.filter { fixture.outlineView.isItemExpanded($0) }
+        #expect(expandedNodes.isEmpty, "\(expandedNodes.count) rows stayed expanded after filtering ended")
+    }
+
+    @Test("starting filtering again while pendingRestore cancels the restore and preserves the original expansion state")
+    func beginFilteringDuringPendingRestorePreservesOriginalExpansion() throws {
+        let fixture = Fixture()
+        let originallyExpanded = fixture.parents[1]
+        fixture.outlineView.expandItem(originallyExpanded)
+
+        fixture.outlineView.beginFiltering()
+        fixture.outlineView.reloadData()
+        let selectedDuringFirstFilter = fixture.parents[4].children[0].children[1]
+        let rowDuringFirstFilter = fixture.outlineView.row(forItem: selectedDuringFirstFilter)
+        try #require(rowDuringFirstFilter >= 0)
+        fixture.outlineView.selectRowIndexes(IndexSet(integer: rowDuringFirstFilter), byExtendingSelection: false)
+
+        // End filtering (enters .pendingRestore), then immediately begin filtering again before
+        // any reload arrives.
+        fixture.outlineView.endFiltering()
+        fixture.outlineView.beginFiltering()
+        fixture.outlineView.reloadData()
+
+        // Should still be expanded for the second filter pass rather than collapsed by a stale restore.
+        let collapsedDuringSecondFilter = fixture.allNodesWithChildren.filter { !fixture.outlineView.isItemExpanded($0) }
+        #expect(collapsedDuringSecondFilter.isEmpty)
+
+        // Clear selection during the second filter and end filtering; only `originallyExpanded`
+        // should remain open (the canceled first-filter selection's ancestors must not leak).
+        fixture.outlineView.deselectAll(nil)
+        fixture.outlineView.endFiltering()
+        fixture.outlineView.reloadData()
+
+        let expandedAfterSecondFilter = fixture.allNodesWithChildren.filter { fixture.outlineView.isItemExpanded($0) }
+        #expect(expandedAfterSecondFilter.map(\.title) == [originallyExpanded.title])
+    }
+
     @Test("ending filtering restores nested expanded rows")
     func endingFilteringRestoresNestedExpandedRows() {
         let fixture = Fixture()

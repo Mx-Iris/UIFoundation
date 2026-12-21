@@ -449,6 +449,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <span class="token-keyword">public var</span> inheritedTopOverlayViews: [<span class="token-type">NSView</span>]
     <span class="token-keyword">public init</span>(scrollView: <span class="token-type">NSScrollView</span>, topOverlayViews: [<span class="token-type">NSView</span>] = [], bottomOverlayViews: [<span class="token-type">NSView</span>] = [])
     <span class="token-keyword">public func</span> update()
+    <span class="token-keyword">public func</span> invalidate()
 }
 <span class="token-keyword">open class</span> <span class="token-type">ScrollPocketBarView</span>: <span class="token-type">NSView</span>
 <span class="token-comment">// #if AppKitPlus &amp;&amp; canImport(AppKitPlus)</span>
@@ -486,7 +487,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <div class="details-body">
       <ul>
         <li>全量审计 <code>RuntimeViewer</code> <code>next</code>（<code>c0654fc6</code>）26 个候选文件，对照本库 <code>main</code>（<code>7786031</code>）与 <code>AppKitPlus</code>（<code>1f302658</code>）公开头文件：零符号冲突，<code>ChoiceFilterControlBarItem</code> 无属性覆写冲突。</li>
-        <li>查出两条隐藏依赖边界：<code>StatefulOutlineView</code> 的行高估算关闭需 <code>UIFoundationAppleInternalObjC</code> 条件边；<code>ScrollPocketFilterControlBar</code> 需 <code>UIFoundationAppleInternal</code> 对 <code>AppKitPlus</code> 的条件边。</li>
+        <li>查出依赖边界与冲突：<code>StatefulOutlineView</code> 若通过导入 <code>UIFoundationAppleInternalObjC</code> 关行高估算，会因 <code>NSView_Private.h</code> 的 <code>&lt;CALayerDelegate&gt;</code> 与 <code>FilterUI</code> 的 <code>FilterSearchField</code> 报冗余遵循错，故改为 <code>#if AppleInternal</code> 下经 ObjC runtime 动态调用 <code>_setEstimatesRowHeights:</code>；<code>ScrollPocketFilterControlBar</code> 则通过 <code>UIFoundationAppleInternal</code> 对 <code>AppKitPlus</code> 的条件边承载。</li>
         <li>查出两处外部依赖：<code>LoadingButton</code> 与 <code>ToolbarScrollPocketContainerView</code> 引入 <code>SnapKit</code>，替换为原生约束即可清除；<code>CheckboxButton+Title</code> 去除 <code>NSAttributedStringBuilder</code> trait 依赖。</li>
         <li>查出 <code>NSEvent.box.isNoModifierPressed</code> 会误杀带 <code>.numericPad</code> 的小键盘 Enter 与带 <code>.function</code> 的 Forward Delete，必须独立过滤四个常规修饰键。</li>
         <li><code>RuntimeViewerAppUITests</code> 已有 13 份高质量回归测试可直接去业务耦合迁入 <code>UIFoundationTests</code>。</li>
@@ -506,7 +507,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="steps">
   <h2>落地步骤</h2>
   <ol>
-    <li><strong>条件依赖布线与 <code>Package.resolved</code></strong>：补两条 trait 条件边、同步 <code>originHash</code>，验证四组 trait 组合构建。</li>
+    <li><strong>条件依赖布线与 <code>Package.resolved</code></strong>：给 <code>UIFoundationAppleInternal</code> 补 <code>AppKitPlus</code> 条件边、同步 <code>originHash</code>，验证四组 trait 组合构建。</li>
     <li><strong>工具与算法层</strong>：迁入 <code>StackedHeightSharing</code>、<code>EventMonitor</code>、<code>DeviceGlyph</code> 与三组 <code>.box</code> 扩展并补齐测试。</li>
     <li><strong>AppKit 基础控件与 <code>Divider</code> 修复</strong>：更新 <code>Divider</code>、<code>SwitchButton</code>、<code>SelfSizingTableView</code>，新增 <code>LoadingButton</code>、<code>TagButton</code>、<code>FloatingBarSafeAreaLayout</code>、<code>ChoiceFilterControlBarItem</code> 并补齐测试。</li>
     <li><strong>重型视图与滚动基准</strong>：迁入 <code>StatefulOutlineView</code>、<code>LineNumberRulerView</code>、<code>FrameTimingSummary</code> 与 <code>ScrollViewScrollingBenchmark</code>，迁入 6 组大纲回归测试。</li>

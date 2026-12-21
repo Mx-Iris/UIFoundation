@@ -45,7 +45,9 @@ public final class NavigatorScrollViewLayout: NSObject {
     }
 
     private var registeredTopPocketContainers: [NSView] = []
+    private var registeredBottomPocketContainers: [NSView] = []
     private var safeAreaInsetsObservation: NSKeyValueObservation?
+    private var isInvalidated = false
 
     public init(scrollView: NSScrollView, topOverlayViews: [NSView] = [], bottomOverlayViews: [NSView] = []) {
         self.scrollView = scrollView
@@ -55,12 +57,14 @@ public final class NavigatorScrollViewLayout: NSObject {
 
         guard #available(macOS 26.0, *) else { return }
 
+        scrollView.automaticallyAdjustsContentInsets = true
         scrollView.contentView.automaticallyAdjustsContentInsets = false
         scrollView.box.alwaysShownScrollPocketEdges = [.top, .bottom]
         scrollView.box.scrollPocketSeparatorsStopAtScroller = true
         for bottomOverlayView in bottomOverlayViews {
             scrollView.box.registerScrollPocketContainer(bottomOverlayView, on: .bottom)
         }
+        registeredBottomPocketContainers = bottomOverlayViews
         updateTopPocketContainers()
         if #unavailable(macOS 27.0) {
             scrollView.box.setScrollPocketStyle(2, on: .top)
@@ -85,11 +89,40 @@ public final class NavigatorScrollViewLayout: NSObject {
     }
 
     /// Recomputes additional safe area insets and clip-view content insets from the current frames
-    /// and inherited safe area. No-op before macOS 26.
+    /// and inherited safe area. No-op before macOS 26 or after ``invalidate()``.
     public func update() {
-        guard #available(macOS 26.0, *) else { return }
+        guard !isInvalidated, #available(macOS 26.0, *) else { return }
         updateAdditionalSafeAreaInsets()
         updateContentInsets()
+    }
+
+    /// Unregisters all scroll pocket containers and stops observing safe area and frame changes.
+    /// Safe to call more than once.
+    public func invalidate() {
+        guard !isInvalidated else { return }
+        isInvalidated = true
+        safeAreaInsetsObservation?.invalidate()
+        safeAreaInsetsObservation = nil
+        NotificationCenter.default.removeObserver(self)
+        guard #available(macOS 26.0, *) else { return }
+        for view in registeredTopPocketContainers {
+            scrollView.box.unregisterScrollPocketContainer(view, on: .top)
+        }
+        registeredTopPocketContainers.removeAll()
+        for view in registeredBottomPocketContainers {
+            scrollView.box.unregisterScrollPocketContainer(view, on: .bottom)
+        }
+        registeredBottomPocketContainers.removeAll()
+    }
+
+    deinit {
+        safeAreaInsetsObservation?.invalidate()
+        NotificationCenter.default.removeObserver(self)
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                invalidate()
+            }
+        }
     }
 
     @objc private func viewFrameDidChange(_ notification: Notification) {
@@ -97,7 +130,7 @@ public final class NavigatorScrollViewLayout: NSObject {
     }
 
     private func updateTopPocketContainers() {
-        guard #available(macOS 26.0, *) else { return }
+        guard !isInvalidated, #available(macOS 26.0, *) else { return }
         var topPocketContainers: [NSView] = []
         for view in topOverlayViews + inheritedTopOverlayViews where !topPocketContainers.contains(where: { $0 === view }) {
             topPocketContainers.append(view)

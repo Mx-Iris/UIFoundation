@@ -95,6 +95,61 @@ struct NavigatorScrollViewLayoutTests {
     }
 
     @available(macOS 26.0, *)
+    @Test("re-enables scrollView.automaticallyAdjustsContentInsets when previously disabled and unregisters containers on deinit")
+    func enablesScrollViewAutoInsetsAndUnregistersContainersOnDeinit() {
+        let window = NSWindow(
+            contentRect: NSRect(x: -6000, y: -6000, width: 300, height: 600),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.orderOut(nil) }
+
+        let containerView = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 600))
+        let scrollView = NSScrollView()
+        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.documentView = FlippedDocumentView(frame: NSRect(x: 0, y: 0, width: 300, height: 3000))
+        let bottomOverlayView = NSView()
+        for view in [scrollView, bottomOverlayView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            containerView.addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            scrollView.topAnchor.constraint(equalTo: containerView.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+            bottomOverlayView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+            bottomOverlayView.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+            bottomOverlayView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor),
+            bottomOverlayView.heightAnchor.constraint(equalToConstant: 44),
+        ])
+        window.contentView = containerView
+        window.orderFrontRegardless()
+
+        var layout: NavigatorScrollViewLayout? = NavigatorScrollViewLayout(
+            scrollView: scrollView,
+            bottomOverlayViews: [bottomOverlayView]
+        )
+        containerView.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+
+        #expect(scrollView.automaticallyAdjustsContentInsets == true)
+        scrollView.box.alwaysShownScrollPocketEdges = []
+        containerView.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        #expect(scrollView.box.scrollPocket(on: .bottom)?.frame.height == CGFloat(44))
+
+        layout = nil
+        scrollView.additionalSafeAreaInsets = .init(top: 0, left: 0, bottom: 0, right: 0)
+        containerView.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        #expect((scrollView.box.scrollPocket(on: .bottom)?.frame.height ?? 0) == CGFloat(0))
+        _ = layout
+    }
+
+    @available(macOS 26.0, *)
     @Test("without a bottom bar the bottom pocket disappears once alwaysShownScrollPocketEdges is cleared")
     func bottomPocketNeedsAlwaysShownEdgeWithoutBar() {
         let fixture = Fixture()

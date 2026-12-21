@@ -25,6 +25,20 @@ struct BasicAppKitWidgetsTests {
         #expect(button.image === icon)
     }
 
+    @Test("LoadingButton restores a disabled button's isEnabled == false after loading finishes")
+    func loadingButtonRestoresDisabledStateAfterLoading() {
+        let button = LoadingButton()
+        button.title = "Apply"
+        button.isEnabled = false
+
+        button.isLoading = true
+        #expect(button.isEnabled == false)
+
+        button.isLoading = false
+        #expect(button.isEnabled == false)
+        #expect(button.attributedTitle.string == "Apply")
+    }
+
     @Test("CheckboxButton convenience initializer applies title, font, color, and spacing")
     func checkboxButtonTitleInitializer() throws {
         let font = NSFont.systemFont(ofSize: 15, weight: .medium)

@@ -13,12 +13,14 @@ open class LoadingButton: PushButton {
         let attributedAlternateTitle: NSAttributedString
         let image: NSImage?
         let alternateImage: NSImage?
+        let isEnabled: Bool
 
         static let empty = SavedContent(
             attributedTitle: NSAttributedString(),
             attributedAlternateTitle: NSAttributedString(),
             image: nil,
-            alternateImage: nil
+            alternateImage: nil,
+            isEnabled: true
         )
     }
 
@@ -56,7 +58,8 @@ open class LoadingButton: PushButton {
             attributedTitle: attributedTitle,
             attributedAlternateTitle: attributedAlternateTitle,
             image: image,
-            alternateImage: alternateImage
+            alternateImage: alternateImage,
+            isEnabled: isEnabled
         )
     }
 
@@ -76,7 +79,7 @@ open class LoadingButton: PushButton {
             spinner.startAnimation(nil)
         } else {
             applyContent(savedContent)
-            isEnabled = true
+            isEnabled = savedContent.isEnabled
             spinner.stopAnimation(nil)
             spinner.isHidden = true
         }

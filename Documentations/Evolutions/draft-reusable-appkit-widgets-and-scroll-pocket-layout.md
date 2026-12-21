@@ -338,6 +338,7 @@ public final class NavigatorScrollViewLayout: NSObject {
     public var inheritedTopOverlayViews: [NSView]
     public init(scrollView: NSScrollView, topOverlayViews: [NSView] = [], bottomOverlayViews: [NSView] = [])
     public func update()
+    public func invalidate()
 }
 
 // Sources/UIFoundationAppleInternal/ScrollView/ScrollPocketBarView.swift

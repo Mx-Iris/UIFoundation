@@ -32,6 +32,7 @@ import ObjectiveC.runtime
 ///   overlapping rows in source-list outlines with group rows and expandable items.
 open class StatefulOutlineView: OutlineView {
     private var savedExpandedItems = Set<AnyHashable>()
+    private var savedSelectedAncestors = Set<AnyHashable>()
     private var savedSelectedItem: AnyHashable?
 
     private enum FilteringState {
@@ -88,9 +89,19 @@ open class StatefulOutlineView: OutlineView {
     // MARK: - Filtering
 
     open func beginFiltering() {
-        guard filteringState == .idle else { return }
-        saveExpansionState()
-        filteringState = .filtering
+        switch filteringState {
+        case .idle:
+            saveExpansionState()
+            filteringState = .filtering
+        case .pendingRestore:
+            // A new filter began before the pending restore's reload ran: keep the original
+            // pre-filter expansion set intact and discard the canceled selection restore.
+            savedSelectedItem = nil
+            savedSelectedAncestors.removeAll()
+            filteringState = .filtering
+        case .filtering:
+            break
+        }
     }
 
     open func endFiltering() {
@@ -100,15 +111,14 @@ open class StatefulOutlineView: OutlineView {
         // the full ancestor chain.
         saveSelectedItemDuringFiltering()
 
-        if savedExpandedItems.isEmpty && savedSelectedItem == nil {
-            filteringState = .idle
-        } else {
-            filteringState = .pendingRestore
-            // Fallback in case the data driver does not trigger `reloadData()` on its own.
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.filteringState == .pendingRestore else { return }
-                self.reloadData()
-            }
+        // Always transition to `.pendingRestore` even when `savedExpandedItems` and
+        // `savedSelectedItem` are both empty, so rows expanded during filtering collapse back to
+        // the pre-filter state.
+        filteringState = .pendingRestore
+        // Fallback in case the data driver does not trigger `reloadData()` on its own.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.filteringState == .pendingRestore else { return }
+            self.reloadData()
         }
     }
 
@@ -131,6 +141,7 @@ open class StatefulOutlineView: OutlineView {
     /// Restores the expansion state captured in ``beginFiltering()`` incrementally, collapsing
     /// only topmost rows that were not previously expanded and leaving preserved branches open.
     private func restoreExpansionState() {
+        let itemsToKeepExpanded = savedExpandedItems.union(savedSelectedAncestors)
         var topmostRowsToCollapse: [Any] = []
         var levelOfTheLastRowToCollapse: Int?
         for row in 0 ..< numberOfRows {
@@ -140,7 +151,7 @@ open class StatefulOutlineView: OutlineView {
             }
             levelOfTheLastRowToCollapse = nil
             guard let item = item(atRow: row), isItemExpanded(item) else { continue }
-            if let hashableItem = item as? AnyHashable, savedExpandedItems.contains(hashableItem) { continue }
+            if let hashableItem = item as? AnyHashable, itemsToKeepExpanded.contains(hashableItem) { continue }
             topmostRowsToCollapse.append(item)
             levelOfTheLastRowToCollapse = rowLevel
         }
@@ -149,8 +160,9 @@ open class StatefulOutlineView: OutlineView {
                 collapseItem(item, collapseChildren: true)
             }
         }
-        expandLevelByLevel(savedExpandedItems.filter { !isItemExpanded($0.base) })
+        expandLevelByLevel(itemsToKeepExpanded.filter { !isItemExpanded($0.base) })
         savedExpandedItems.removeAll()
+        savedSelectedAncestors.removeAll()
     }
 
     // MARK: - Expanding Many Rows
@@ -189,6 +201,7 @@ open class StatefulOutlineView: OutlineView {
     // MARK: - Selection State
 
     private func saveSelectedItemDuringFiltering() {
+        savedSelectedAncestors.removeAll()
         guard selectedRow >= 0, let selected = item(atRow: selectedRow) else {
             savedSelectedItem = nil
             return
@@ -199,7 +212,7 @@ open class StatefulOutlineView: OutlineView {
         var current: Any = selected
         while let parentItem = parent(forItem: current) {
             if let hashableParent = parentItem as? AnyHashable {
-                savedExpandedItems.insert(hashableParent)
+                savedSelectedAncestors.insert(hashableParent)
             }
             current = parentItem
         }

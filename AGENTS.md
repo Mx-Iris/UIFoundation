@@ -30,7 +30,7 @@ UIFoundationSettings             `Settings` trait, macOS 14+ / iOS 17+ / tvOS 17
 UIFoundationSettingsUI           `Settings` trait; page building blocks macOS 14+ / iOS 17+ / visionOS 1+, window macOS only, list host iOS / visionOS
 UIFoundationComponent            frame-computing layout system ported from lkzhao/UIComponent
 UIFoundationWindowedRows         data layer for tables of millions of rows; depends on no target here
-AppKitPlus (binary)              linked into UIFoundationAppKit and UIFoundationToolbox under the `AppKitPlus` trait
+AppKitPlus (binary)              linked into UIFoundationAppKit, UIFoundationToolbox and UIFoundationAppleInternal under the `AppKitPlus` trait
 ```
 
 - `UIFoundationAppleInternal` **must not** reach an App Store target (`CABackdropLayer`, `CAFilter`,

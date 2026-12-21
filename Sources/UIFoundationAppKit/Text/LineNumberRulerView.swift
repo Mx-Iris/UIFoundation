@@ -57,7 +57,21 @@ public final class LineNumberRulerView: NSRulerView {
         removeNotificationObservers()
     }
 
-    // MARK: - Client View
+    // MARK: - Client & Scroll View
+
+    public override var scrollView: NSScrollView? {
+        didSet {
+            guard scrollView !== oldValue else { return }
+            setupNotificationObservers()
+            needsDisplay = true
+        }
+    }
+
+    public override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        setupNotificationObservers()
+        needsDisplay = true
+    }
 
     public override var clientView: NSView? {
         didSet {
@@ -85,13 +99,21 @@ public final class LineNumberRulerView: NSRulerView {
         let text = string as NSString
         let length = text.length
         var offsets: [Int] = [0]
-        var searchStart = 0
-        while searchStart < length {
-            let newlineRange = text.range(of: "\n", options: [], range: NSRange(location: searchStart, length: length - searchStart))
-            guard newlineRange.location != NSNotFound else { break }
-            let nextLineStart = newlineRange.location + newlineRange.length
-            offsets.append(nextLineStart)
-            searchStart = nextLineStart
+        var index = 0
+        while index < length {
+            let codeUnit = text.character(at: index)
+            if codeUnit == 0x000A || codeUnit == 0x2029 { // LF or U+2029 paragraph separator
+                index += 1
+                offsets.append(index)
+            } else if codeUnit == 0x000D { // CR or CRLF
+                index += 1
+                if index < length, text.character(at: index) == 0x000A {
+                    index += 1
+                }
+                offsets.append(index)
+            } else {
+                index += 1
+            }
         }
         lineStartOffsets = offsets
     }
@@ -117,7 +139,9 @@ public final class LineNumberRulerView: NSRulerView {
         return .monospacedSystemFont(ofSize: font.pointSize, weight: .regular)
     }
 
-    private func lineNumber(for offset: Int) -> Int {
+    /// Resolves the 1-based line number for a UTF-16 character offset via binary search over the
+    /// cached paragraph starts.
+    package func lineNumber(for offset: Int) -> Int {
         var low = 0
         var high = lineStartOffsets.count - 1
         var result = 0
@@ -133,6 +157,11 @@ public final class LineNumberRulerView: NSRulerView {
         return result + 1
     }
 
+    package struct VisibleLineEntry: Equatable {
+        package let lineNumber: Int
+        package let y: CGFloat
+    }
+
     // MARK: - Drawing
 
     public override func drawHashMarksAndLabels(in rect: NSRect) {
@@ -142,17 +171,18 @@ public final class LineNumberRulerView: NSRulerView {
         drawLineNumbers()
     }
 
-    private func drawLineNumbers() {
+    package func visibleLineEntries() -> [VisibleLineEntry] {
         guard let textView,
               let textLayoutManager = textView.textLayoutManager,
               let textContentManager = textLayoutManager.textContentManager
-        else { return }
+        else { return [] }
 
         let font = lineNumberFont
         let numberAttributes: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: lineNumberColor,
         ]
+        let sampleHeight = NSAttributedString(string: "9", attributes: numberAttributes).size().height
 
         let relativePoint = convert(NSPoint.zero, from: textView)
         let containerOrigin = textView.textContainerOrigin
@@ -167,6 +197,7 @@ public final class LineNumberRulerView: NSRulerView {
             .rangeInElement.location ?? documentStart
 
         var currentLineNumber: Int?
+        var entries: [VisibleLineEntry] = []
 
         textLayoutManager.enumerateTextLayoutFragments(from: startLocation, options: [.ensuresLayout, .ensuresExtraLineFragment]) { [weak self] fragment in
             guard let self else { return false }
@@ -182,13 +213,28 @@ public final class LineNumberRulerView: NSRulerView {
             }
             currentLineNumber = lineNumber + 1
 
+            // Skip off-screen paragraphs above the visible rect when startLocation falls back to
+            // documentStart (for example, during rubber-band overscroll past the end).
+            guard fragmentFrame.maxY >= visibleMinYInContainer else { return true }
+
             let lineHeight = fragment.textLineFragments.first?.typographicBounds.height ?? fragmentFrame.height
-            let numberString = NSAttributedString(string: "\(lineNumber)", attributes: numberAttributes)
-            let numberSize = numberString.size()
-            let drawX = ruleThickness - numberSize.width - horizontalPadding
-            let drawY = (relativePoint.y + containerOrigin.y + fragmentFrame.minY + (lineHeight - numberSize.height) / 2).rounded()
-            numberString.draw(at: NSPoint(x: drawX, y: drawY))
+            let drawY = (relativePoint.y + containerOrigin.y + fragmentFrame.minY + (lineHeight - sampleHeight) / 2).rounded()
+            entries.append(VisibleLineEntry(lineNumber: lineNumber, y: drawY))
             return true
+        }
+        return entries
+    }
+
+    private func drawLineNumbers() {
+        let font = lineNumberFont
+        let numberAttributes: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: lineNumberColor,
+        ]
+        for entry in visibleLineEntries() {
+            let numberString = NSAttributedString(string: "\(entry.lineNumber)", attributes: numberAttributes)
+            let drawX = ruleThickness - numberString.size().width - horizontalPadding
+            numberString.draw(at: NSPoint(x: drawX, y: entry.y))
         }
     }
 

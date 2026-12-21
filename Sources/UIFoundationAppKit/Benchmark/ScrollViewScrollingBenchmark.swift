@@ -229,8 +229,12 @@ public final class ScrollViewScrollingBenchmark: NSObject {
     package static func originY(travelled distance: CGFloat, in range: ClosedRange<CGFloat>) -> CGFloat {
         let span = range.upperBound - range.lowerBound
         guard span > 0 else { return range.lowerBound }
-        let phase = distance.truncatingRemainder(dividingBy: span * 2)
-        return range.lowerBound + (phase <= span ? phase : span * 2 - phase)
+        let period = span * 2
+        var phase = distance.truncatingRemainder(dividingBy: period)
+        if phase < 0 {
+            phase += period
+        }
+        return range.lowerBound + (phase <= span ? phase : period - phase)
     }
 
     // MARK: - Wheel Ticks

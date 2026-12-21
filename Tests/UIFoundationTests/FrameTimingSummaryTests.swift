@@ -70,6 +70,7 @@ struct FrameTimingSummaryTests {
         (CGFloat(150), CGFloat(30)),
         (CGFloat(200), CGFloat(-20)),
         (CGFloat(250), CGFloat(30)),
+        (CGFloat(-50), CGFloat(30)),
     ])
     @MainActor
     func backAndForth(travelledDistance: CGFloat, expectedOriginY: CGFloat) {
