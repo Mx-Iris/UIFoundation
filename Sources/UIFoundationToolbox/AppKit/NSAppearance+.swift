@@ -53,6 +53,20 @@ extension FrameworkToolbox where Base: NSAppearance {
     public var isDark: Bool {
         base.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }
+
+    /// Aqua or dark aqua for a vibrant appearance; returns the appearance itself when it does not
+    /// allow vibrancy.
+    public var nonVibrantVariant: NSAppearance {
+        guard base.allowsVibrancy else { return base }
+        return isDark ? NSAppearance.box.darkAqua : NSAppearance.box.aqua
+    }
+
+    /// Vibrant dark or vibrant light for a non-vibrant appearance; returns the appearance itself
+    /// when it already allows vibrancy.
+    public var vibrantVariant: NSAppearance {
+        guard base.allowsVibrancy == false else { return base }
+        return isDark ? NSAppearance.box.vibrantDark : NSAppearance.box.vibrantLight
+    }
 }
 
 #endif

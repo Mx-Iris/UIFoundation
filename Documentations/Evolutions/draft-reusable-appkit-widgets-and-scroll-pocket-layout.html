@@ -180,7 +180,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 通用 AppKit 控件、工具与滚动口袋布局</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-21</dd></div>
     <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
     <div><dt>原文</dt><dd><code>draft-reusable-appkit-widgets-and-scroll-pocket-layout.md</code></dd></div>
@@ -224,22 +224,20 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><i class="swatch swatch-kept"></i>不变</li>
   </ul>
   <div class="figure">
-  <svg viewBox="0 0 1000 440" role="img" aria-label="Target dependencies and component placement">
+  <svg viewBox="0 0 1000 480" role="img" aria-label="Target dependencies and component placement">
     <!-- Utilities & Toolbox -->
     <rect class="group" x="12" y="12" width="305" height="196" rx="10"/>
     <text class="group-label" x="24" y="32">UIFoundationUtilities + Toolbox</text>
-    <rect class="box-added" x="24" y="44" width="281" height="36" rx="6"/>
-    <text x="34" y="66">StackedHeightSharing</text>
-    <rect class="box-added" x="24" y="88" width="281" height="44" rx="6"/>
-    <text x="34" y="106">EventMonitor · DeviceGlyph</text>
-    <text class="caption" x="34" y="122">UIFoundationToolbox/AppKit</text>
-    <rect class="box-changed" x="24" y="140" width="281" height="54" rx="6"/>
-    <text x="34" y="158">NSEvent+ · NSAppearance+ · NSImage+</text>
-    <text class="caption" x="34" y="174">.box list keys, vibrancy variants,</text>
-    <text class="caption" x="34" y="187">applyingApplicationIconMask()</text>
+    <rect class="box-added" x="24" y="44" width="281" height="44" rx="6"/>
+    <text x="34" y="62">StackedHeightSharing</text>
+    <text class="caption" x="34" y="78">UIFoundationUtilities (cross-platform)</text>
+    <rect class="box-changed" x="24" y="96" width="281" height="62" rx="6"/>
+    <text x="34" y="114">NSEvent+ · NSAppearance+ · NSImage+</text>
+    <text class="caption" x="34" y="130">.box list keys, vibrancy variants,</text>
+    <text class="caption" x="34" y="145">applyingApplicationIconMask()</text>
 
     <!-- UIFoundationAppKit -->
-    <rect class="group" x="340" y="12" width="320" height="290" rx="10"/>
+    <rect class="group" x="340" y="12" width="320" height="338" rx="10"/>
     <text class="group-label" x="352" y="32">UIFoundationAppKit</text>
     <rect class="box-changed" x="352" y="44" width="296" height="44" rx="6"/>
     <text x="362" y="62">Divider · SwitchButton · SelfSizingTable</text>
@@ -252,9 +250,12 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <text class="caption" x="362" y="182">ChoiceFilterControlBarItem (#if AppKitPlus)</text>
     <rect class="box-added" x="352" y="200" width="296" height="44" rx="6"/>
     <text x="362" y="218">StatefulOutlineView · LineNumberRuler</text>
-    <text class="caption" x="362" y="234">#if AppleInternal: _estimatesRowHeights = false</text>
+    <text class="caption" x="362" y="234">#if AppleInternal: runtime _setEstimatesRowHeights:</text>
     <rect class="box-added" x="352" y="252" width="296" height="38" rx="6"/>
     <text x="362" y="275">FrameTimingSummary · ScrollingBenchmark</text>
+    <rect class="box-added" x="352" y="298" width="296" height="40" rx="6"/>
+    <text x="362" y="316">EventMonitor · DeviceGlyph</text>
+    <text class="caption" x="362" y="331">UIFoundationAppKit/Utilities (umbrella-exported)</text>
 
     <!-- UIFoundationAppleInternal -->
     <rect class="group" x="684" y="12" width="304" height="290" rx="10"/>
@@ -275,28 +276,26 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <text x="706" y="275">NSAppearance.box.vibrancyCompositingFilter</text>
 
     <!-- Conditional dependencies bottom row -->
-    <rect class="box-kept" x="352" y="356" width="296" height="48" rx="6"/>
-    <text x="362" y="376">UIFoundationAppleInternalObjC</text>
-    <text class="caption" x="362" y="393">private headers only (zero runtime symbols)</text>
+    <rect class="box-kept" x="352" y="408" width="296" height="48" rx="6"/>
+    <text x="362" y="428">UIFoundationAppleInternalObjC</text>
+    <text class="caption" x="362" y="445">private headers only (zero runtime symbols)</text>
 
-    <rect class="box-kept" x="696" y="356" width="280" height="48" rx="6"/>
-    <text x="706" y="376">AppKitPlus (binary xcframework)</text>
-    <text class="caption" x="706" y="393">trait: AppKitPlus (default off)</text>
+    <rect class="box-kept" x="696" y="408" width="280" height="48" rx="6"/>
+    <text x="706" y="428">AppKitPlus (binary xcframework)</text>
+    <text class="caption" x="706" y="445">trait: AppKitPlus (default off)</text>
 
     <!-- Arrows -->
     <path class="arrow" d="M 684 115 L 660 115"/>
     <path class="arrow" d="M 340 115 L 317 115"/>
-    <path class="arrow arrow-weak" d="M 500 302 L 500 356"/>
-    <text class="caption" x="508" y="335">+ [traits: AppleInternal]</text>
-    <path class="arrow arrow-weak" d="M 836 302 L 836 356"/>
-    <text class="caption" x="844" y="335">+ [traits: AppKitPlus]</text>
-    <path class="arrow arrow-weak" d="M 620 302 L 730 356"/>
-    <text class="caption" x="605" y="346">existing [AppKitPlus]</text>
-    <path class="arrow" d="M 740 302 L 605 356"/>
-    <text class="caption" x="676" y="324">existing</text>
+    <path class="arrow arrow-weak" d="M 836 302 L 836 408"/>
+    <text class="caption" x="844" y="365">+ [traits: AppKitPlus]</text>
+    <path class="arrow arrow-weak" d="M 620 350 L 730 408"/>
+    <text class="caption" x="615" y="398">existing [AppKitPlus]</text>
+    <path class="arrow" d="M 740 302 L 605 408"/>
+    <text class="caption" x="676" y="346">existing</text>
   </svg>
   </div>
-  <p class="figure-caption">四层 target 落点与新增的两条条件依赖边：严格无环 DAG，默认构建零新增依赖。</p>
+  <p class="figure-caption">四层 target 落点与新增的条件依赖边（UIFoundationAppleInternal → AppKitPlus）：严格无环 DAG，UIFoundationAppKit 零私有头依赖。</p>
 
   <div class="figure">
   <svg viewBox="0 0 1000 240" role="img" aria-label="Scroll pocket composition layout">
@@ -333,13 +332,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <table>
     <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
     <tbody>
-      <tr><td><code>Package.swift</code> · <code>Package.resolved</code></td><td><span class="tag tag-changed">修改</span></td><td>补两条 trait 条件依赖边并更新 <code>originHash</code></td><td>维持无环 DAG 与默认零新增依赖</td><td class="numeric">1</td></tr>
+      <tr><td><code>Package.swift</code> · <code>Package.resolved</code></td><td><span class="tag tag-changed">修改</span></td><td>给 <code>UIFoundationAppleInternal</code> 补 <code>AppKitPlus</code> 条件边并更新 <code>originHash</code></td><td>承载 <code>ScrollPocketFilterControlBar</code> 且保持默认零新增依赖</td><td class="numeric">1</td></tr>
       <tr><td><code>UIFoundationUtilities/StackedHeightSharing.swift</code></td><td><span class="tag tag-added">新增</span></td><td>跨平台水位线分高算法</td><td>供多面板视图公平分高</td><td class="numeric">2</td></tr>
-      <tr><td><code>UIFoundationToolbox/AppKit/EventMonitor.swift</code></td><td><span class="tag tag-added">新增</span></td><td>RAII 全局/局部事件监听器（含 <code>invalidate()</code>）</td><td>防止监听泄漏</td><td class="numeric">2</td></tr>
+      <tr><td><code>UIFoundationAppKit/Utilities/EventMonitor.swift</code></td><td><span class="tag tag-added">新增</span></td><td>RAII 全局/局部事件监听器（含 <code>invalidate()</code>）</td><td>防止监听泄漏，经伞包直接导出</td><td class="numeric">2</td></tr>
       <tr><td><code>UIFoundationToolbox/AppKit/NSEvent+.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>.box</code> 新增 <code>isReturnKeyPress</code> / <code>isDeleteKeyPress</code></td><td>避免 <code>.function</code>/<code>.numericPad</code> 误杀</td><td class="numeric">2</td></tr>
       <tr><td><code>UIFoundationToolbox/AppKit/NSAppearance+.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>.box</code> 新增 <code>nonVibrantVariant</code> / <code>vibrantVariant</code></td><td>统一活力外观切换</td><td class="numeric">2</td></tr>
       <tr><td><code>UIFoundationToolbox/AppKit/NSImage+.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>.box</code> 新增 <code>applyingApplicationIconMask()</code></td><td>统一连续曲率超椭圆裁剪</td><td class="numeric">2</td></tr>
-      <tr><td><code>UIFoundationToolbox/AppKit/DeviceGlyph.swift</code></td><td><span class="tag tag-added">新增</span></td><td>Xcode 27 风格实体机/模拟器设备图标渲染</td><td>与同模块 <code>deviceSymbolName</code> 配套</td><td class="numeric">2</td></tr>
+      <tr><td><code>UIFoundationAppKit/Utilities/DeviceGlyph.swift</code></td><td><span class="tag tag-added">新增</span></td><td>Xcode 27 风格实体机/模拟器设备图标渲染</td><td>与 <code>UIFoundationToolbox</code> 的 <code>deviceSymbolName</code> 配套，经伞包直接导出</td><td class="numeric">2</td></tr>
       <tr><td><code>UIFoundationAppKit/Base/Divider.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>orientation</code>（默认 <code>.horizontal</code>）与 <code>intrinsicContentSize</code></td><td>修复零宽首次布局锁死分栏</td><td class="numeric">3</td></tr>
       <tr><td><code>UIFoundationAppKit/Button/LoadingButton.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>PushButton</code> 加载态子类（去 <code>SnapKit</code>）</td><td>复用加载态按钮</td><td class="numeric">3</td></tr>
       <tr><td><code>UIFoundationAppKit/Button/TagButton.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>BadgeButton</code> 子类，非可点击时透传 <code>hitTest</code></td><td>适配 macOS 27 手势路由</td><td class="numeric">3</td></tr>
@@ -353,7 +352,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>UIFoundationAppleInternal/ScrollView/*</code>（4 文件）</td><td><span class="tag tag-added">新增</span></td><td><code>NavigatorScrollViewLayout</code>、<code>ScrollPocketBarView</code>、<code>ScrollPocketFilterControlBar</code>、<code>ToolbarScrollPocketContainerView</code></td><td>开箱即用的滚动口袋组合层</td><td class="numeric">5</td></tr>
       <tr><td><code>UIFoundationAppleInternal/{Toolbar,Menu,Appearance}/*</code>（3 文件）</td><td><span class="tag tag-added">新增</span></td><td><code>NSToolbarItemViewerOverflowFix</code>、<code>SystemAutoFillMenuSuppression</code>、<code>vibrancyCompositingFilter</code></td><td>收敛跨 App 私有系统补丁</td><td class="numeric">5</td></tr>
       <tr><td><code>Tests/UIFoundationTests/...</code></td><td><span class="tag tag-added">新增</span></td><td>迁入并补齐各组件契约与回归测试</td><td>锁死 AppKit / macOS 26/27 行为</td><td class="numeric">2–5</td></tr>
-      <tr><td><code>Documentations/</code> · <code>AGENTS.md</code> · <code>AgentPlugins/uifoundation/</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>StatefulOutlineView.md</code>、扩充 <code>ScrollPockets.md</code>、同步索引、skill 与插件版本</td><td>文档与代码同批次落地</td><td class="numeric">6</td></tr>
+      <tr><td><code>Documentations/</code> · <code>AGENTS.md</code> · <code>AgentPlugins/uifoundation/</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>StatefulOutlineView.md</code>、扩充 <code>ScrollPockets.md</code>、同步 <code>AppKitPlus.md</code> 与索引、skill 及插件版本</td><td>文档与代码同批次落地</td><td class="numeric">6</td></tr>
     </tbody>
   </table>
   </div>
@@ -362,7 +361,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="design">
   <h2>详细设计</h2>
   <details open>
-    <summary>工具与算法签名（UIFoundationUtilities / UIFoundationToolbox）</summary>
+    <summary>工具与算法签名（UIFoundationUtilities / UIFoundationToolbox / UIFoundationAppKit Utilities）</summary>
     <div class="details-body">
 <pre><code><span class="token-keyword">public enum</span> <span class="token-type">StackedHeightSharing</span> {
     <span class="token-keyword">public struct</span> <span class="token-type">Demand</span>: <span class="token-type">Equatable</span>, <span class="token-type">Sendable</span> {
@@ -375,7 +374,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 }
 
 <span class="token-keyword">public final class</span> <span class="token-type">EventMonitor</span> {
-    <span class="token-keyword">public init</span>()
+    <span class="token-keyword">public convenience init</span>()
     <span class="token-keyword">public func</span> addGlobalMonitorForEvents(matching mask: <span class="token-type">NSEvent</span>.<span class="token-type">EventTypeMask</span>, handler block: <span class="token-keyword">@escaping</span> (<span class="token-type">NSEvent</span>) -&gt; <span class="token-type">Void</span>)
     <span class="token-keyword">public func</span> addLocalMonitorForEvents(matching mask: <span class="token-type">NSEvent</span>.<span class="token-type">EventTypeMask</span>, handler block: <span class="token-keyword">@escaping</span> (<span class="token-type">NSEvent</span>) -&gt; <span class="token-type">NSEvent</span>?)
     <span class="token-keyword">public func</span> invalidate()
@@ -451,6 +450,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <span class="token-keyword">public var</span> inheritedTopOverlayViews: [<span class="token-type">NSView</span>]
     <span class="token-keyword">public init</span>(scrollView: <span class="token-type">NSScrollView</span>, topOverlayViews: [<span class="token-type">NSView</span>] = [], bottomOverlayViews: [<span class="token-type">NSView</span>] = [])
     <span class="token-keyword">public func</span> update()
+    <span class="token-keyword">public func</span> invalidate()
 }
 <span class="token-keyword">open class</span> <span class="token-type">ScrollPocketBarView</span>: <span class="token-type">NSView</span>
 <span class="token-comment">// #if AppKitPlus &amp;&amp; canImport(AppKitPlus)</span>
@@ -488,7 +488,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <div class="details-body">
       <ul>
         <li>全量审计 <code>RuntimeViewer</code> <code>next</code>（<code>c0654fc6</code>）26 个候选文件，对照本库 <code>main</code>（<code>7786031</code>）与 <code>AppKitPlus</code>（<code>1f302658</code>）公开头文件：零符号冲突，<code>ChoiceFilterControlBarItem</code> 无属性覆写冲突。</li>
-        <li>查出两条隐藏依赖边界：<code>StatefulOutlineView</code> 的行高估算关闭需 <code>UIFoundationAppleInternalObjC</code> 条件边；<code>ScrollPocketFilterControlBar</code> 需 <code>UIFoundationAppleInternal</code> 对 <code>AppKitPlus</code> 的条件边。</li>
+        <li>查出依赖边界与冲突：<code>StatefulOutlineView</code> 若通过导入 <code>UIFoundationAppleInternalObjC</code> 关行高估算，会因 <code>NSView_Private.h</code> 的 <code>&lt;CALayerDelegate&gt;</code> 与 <code>FilterUI</code> 的 <code>FilterSearchField</code> 报冗余遵循错，故改为 <code>#if AppleInternal</code> 下经 ObjC runtime 动态调用 <code>_setEstimatesRowHeights:</code>；<code>ScrollPocketFilterControlBar</code> 则通过 <code>UIFoundationAppleInternal</code> 对 <code>AppKitPlus</code> 的条件边承载。</li>
         <li>查出两处外部依赖：<code>LoadingButton</code> 与 <code>ToolbarScrollPocketContainerView</code> 引入 <code>SnapKit</code>，替换为原生约束即可清除；<code>CheckboxButton+Title</code> 去除 <code>NSAttributedStringBuilder</code> trait 依赖。</li>
         <li>查出 <code>NSEvent.box.isNoModifierPressed</code> 会误杀带 <code>.numericPad</code> 的小键盘 Enter 与带 <code>.function</code> 的 Forward Delete，必须独立过滤四个常规修饰键。</li>
         <li><code>RuntimeViewerAppUITests</code> 已有 13 份高质量回归测试可直接去业务耦合迁入 <code>UIFoundationTests</code>。</li>
@@ -508,7 +508,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="steps">
   <h2>落地步骤</h2>
   <ol>
-    <li><strong>条件依赖布线与 <code>Package.resolved</code></strong>：补两条 trait 条件边、同步 <code>originHash</code>，验证四组 trait 组合构建。</li>
+    <li><strong>条件依赖布线与 <code>Package.resolved</code></strong>：给 <code>UIFoundationAppleInternal</code> 补 <code>AppKitPlus</code> 条件边、同步 <code>originHash</code>，验证四组 trait 组合构建。</li>
     <li><strong>工具与算法层</strong>：迁入 <code>StackedHeightSharing</code>、<code>EventMonitor</code>、<code>DeviceGlyph</code> 与三组 <code>.box</code> 扩展并补齐测试。</li>
     <li><strong>AppKit 基础控件与 <code>Divider</code> 修复</strong>：更新 <code>Divider</code>、<code>SwitchButton</code>、<code>SelfSizingTableView</code>，新增 <code>LoadingButton</code>、<code>TagButton</code>、<code>FloatingBarSafeAreaLayout</code>、<code>ChoiceFilterControlBarItem</code> 并补齐测试。</li>
     <li><strong>重型视图与滚动基准</strong>：迁入 <code>StatefulOutlineView</code>、<code>LineNumberRulerView</code>、<code>FrameTimingSummary</code> 与 <code>ScrollViewScrollingBenchmark</code>，迁入 6 组大纲回归测试。</li>
@@ -519,7 +519,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <p>在 macOS 27（arm64）上经独立 scratch 路径验证四组 trait 矩阵，原始退出码均为 <code>0</code> 且完整输出 <code>Test run with … tests</code> 汇总行：</p>
+  <ul>
+    <li><strong>默认无 trait</strong>：<code>swift test</code> 退出码 <code>0</code>，共 443 项测试通过（XCTest 9 + <code>UIFoundationWindowedRowsTests</code> 55 + <code>UIFoundationTests</code> 362 + <code>UIFoundationSettingsMacrosTests</code> 17）。</li>
+    <li><strong>仅 <code>AppleInternal</code></strong>：6 个目标套件共 67 项通过（退出码 <code>0</code>，含 <code>TableViewRowHeightEstimationTests</code> 1 项预期 known issue）。</li>
+    <li><strong>仅 <code>AppKitPlus</code></strong>：4 个目标套件共 18 项通过（退出码 <code>0</code>）。</li>
+    <li><strong>全部 13 个可选 trait</strong>：<code>swift build</code> 与 22 个目标套件 <code>swift test</code>（152 项）均退出码 <code>0</code>。</li>
+    <li><strong>未运行项</strong>：<code>UIFoundationExample-macOS</code>、<code>FilterResourcesTests</code>（需 <code>actool</code>）与 Mac Catalyst <code>UIKitNotificationMessageParityTests</code>（本批未改动对应区域）。</li>
+  </ul>
 </section>
 
 <section id="follow-ups">
@@ -534,17 +541,20 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>5 条，最近一条：2026-12-21 Accepted</summary>
+    <summary>8 条，最近一条：2026-12-21 实现完成</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
         <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
         <tbody>
           <tr><td class="numeric">2026-12-21</td><td>Created as Draft</td><td>启动可复用 UI 抽取第一批：将零业务的通用控件、工具与 <code>AppleInternal</code> 滚动口袋布局上移至 <code>UIFoundation</code>，轻量提案，暂不回接 <code>RuntimeViewer</code>。</td></tr>
-          <tr><td class="numeric">2026-12-21</td><td>架构定案</td><td><code>StatefulOutlineView</code> 留在无 trait 的 <code>UIFoundationAppKit</code>，借条件 <code>UIFoundationAppleInternalObjC</code> 边关闭行高估算；<code>UIFoundationAppleInternal</code> 增条件 <code>AppKitPlus</code> 边承载 <code>ScrollPocketFilterControlBar</code>。</td></tr>
+          <tr><td class="numeric">2026-12-21</td><td>架构定案</td><td><code>StatefulOutlineView</code> 留在无 trait 的 <code>UIFoundationAppKit</code>；<code>UIFoundationAppleInternal</code> 增条件 <code>AppKitPlus</code> 边承载 <code>ScrollPocketFilterControlBar</code>。</td></tr>
           <tr><td class="numeric">2026-12-21</td><td>API 命名定案</td><td>去除下游痕迹并贴合 <code>.box</code>：<code>LineNumberRulerView</code>、<code>ScrollPocketFilterControlBar</code>（<code>open</code>）、<code>NSImage.box.applyingApplicationIconMask()</code>、<code>NSEvent</code> / <code>NSAppearance</code> 入 <code>.box</code>、<code>Divider(orientation:)</code> 默认 <code>.horizontal</code>。</td></tr>
           <tr><td class="numeric">2026-12-21</td><td>范围取舍</td><td>延后 <code>WordCloud</code> 与 <code>TabStripView</code>，不导出 <code>Then</code>，不迁入 <code>makeForStackedNavigatorLayout()</code>。</td></tr>
           <tr><td class="numeric">2026-12-21</td><td>Accepted</td><td>用户批准提案，启动 6 步实现。</td></tr>
+          <tr><td class="numeric">2026-12-21</td><td>实测修正</td><td>全 trait 构建实测 <code>UIFoundationAppKit</code> 导入 <code>UIFoundationAppleInternalObjC</code> 会因 <code>NSView_Private.h</code> 的 <code>&lt;CALayerDelegate&gt;</code> 导致 <code>FilterSearchField</code> 报冗余遵循错误；撤回该条件边，改为 <code>StatefulOutlineView</code> 在 <code>#if AppleInternal</code> 下经 ObjC runtime 调用 <code>_setEstimatesRowHeights:</code>。</td></tr>
+          <tr><td class="numeric">2026-12-21</td><td>模块落点与边界完善</td><td>将顶层类型 <code>DeviceGlyph</code> 与 <code>EventMonitor</code> 落位到 <code>UIFoundationAppKit/Utilities/</code> 以经伞包直接导出；补齐大纲过滤、自动保存切换与同轮次版本刷新、<code>LoadingButton</code> 禁用态恢复、<code>LineNumberRulerView</code> 延迟绑定与空文档字号回退、<code>NavigatorScrollViewLayout.invalidate()</code> 与 <code>constrainBoundsRect</code> 滚动钳位、滚动基准负位移折返及 <code>ObjCBool</code> ABI 对齐，并同步 <code>AppKitPlus.md</code>。</td></tr>
+          <tr><td class="numeric">2026-12-21</td><td>实现完成</td><td>实现完成，待用户看过后收尾；同步了指南、索引与插件（<code>1.11.0</code>），无新增术语。</td></tr>
         </tbody>
       </table>
       </div>

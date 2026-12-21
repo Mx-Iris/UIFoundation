@@ -255,6 +255,7 @@ let package = Package(
                 "UIFoundationCarbonInternal",
                 .product(name: "ObjCRuntimeToolbox", package: "FrameworkToolbox"),
                 .product(name: "OSToolbox", package: "FrameworkToolbox"),
+                .product(name: "AppKitPlus", package: "AppKitPlus-Release", condition: .when(platforms: appkitPlatforms, traits: ["AppKitPlus"])),
             ],
             swiftSettings: swiftSettings,
         ),

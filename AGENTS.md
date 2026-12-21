@@ -30,7 +30,7 @@ UIFoundationSettings             `Settings` trait, macOS 14+ / iOS 17+ / tvOS 17
 UIFoundationSettingsUI           `Settings` trait; page building blocks macOS 14+ / iOS 17+ / visionOS 1+, window macOS only, list host iOS / visionOS
 UIFoundationComponent            frame-computing layout system ported from lkzhao/UIComponent
 UIFoundationWindowedRows         data layer for tables of millions of rows; depends on no target here
-AppKitPlus (binary)              linked into UIFoundationAppKit and UIFoundationToolbox under the `AppKitPlus` trait
+AppKitPlus (binary)              linked into UIFoundationAppKit, UIFoundationToolbox and UIFoundationAppleInternal under the `AppKitPlus` trait
 ```
 
 - `UIFoundationAppleInternal` **must not** reach an App Store target (`CABackdropLayer`, `CAFilter`,
@@ -175,6 +175,9 @@ No trait:
   Music's plus-lighter colours need the `AppleInternal` trait; without it the bar blends normally,
   a little darker, and nothing says so. Its tests must not post real clicks: the runner is ended
   with exit status 0.
+- **StatefulOutlineView** — `UIFoundationAppKit/Base/StatefulOutlineView.swift` — [StatefulOutlineView.md](Documentations/StatefulOutlineView.md).
+  Do not remove `mouseDown(with:)` (keeps macOS 27 single-selection drag tracking); disables row-height estimation on every `delegate` assignment under `AppleInternal` and stays App-Store-safe without it.
+- **Divider, LoadingButton, TagButton, LineNumberRulerView, FloatingBarSafeAreaLayout, ScrollViewScrollingBenchmark, EventMonitor, DeviceGlyph** — `UIFoundationAppKit/{Base,Button,Text,Layout,Benchmark,Utilities}/`. `Divider(orientation:)` reports `noIntrinsicMetric` along its spanning axis to prevent locking split views; `SelfSizingTableView.scrollableNavigationListTableView()` sets `selectionHighlightStyle = .none` after `style = .inset`. `ChoiceFilterControlBarItem` lives in `Filter/` under `#if AppKitPlus && canImport(AppKitPlus)`.
 - **Self-sizing row views**, **view DSLs** — blocks below.
 
 Opt-in traits (wiring in the trait block below):
@@ -231,7 +234,8 @@ Opt-in traits (wiring in the trait block below):
   `setDelegate:` — Rx delegate proxies included — turns estimation back on; turn it off in the
   `delegate` setter.
 - **Scroll pockets** — `UIFoundationAppleInternal/ScrollView/` — [ScrollPockets.md](Documentations/ScrollPockets.md).
-  Insetting content only through the clip view leaves the bottom pocket 0 pt tall.
+  Insetting content only through the clip view leaves the bottom pocket 0 pt tall. Includes `NavigatorScrollViewLayout`, `ScrollPocketBarView`, `ScrollPocketFilterControlBar` (`#if AppKitPlus`), and `ToolbarScrollPocketContainerView`.
+- **System fixes & vibrancy filter** — `UIFoundationAppleInternal/{Toolbar,Menu,Appearance}/`. `NSToolbarItemViewerOverflowFix.install()` is `< macOS 26` and idempotent; `SystemAutoFillMenuSuppression.install()` must run before the first `NSApplication.mainMenu` assignment; `NSAppearance.box.vibrancyCompositingFilter` returns `"plusL"` / `"plusD"`.
 - **Toolbar centered item width** — `UIFoundationAppleInternal/Toolbar/` —
   [ToolbarCenteredItemWidth.md](Documentations/ToolbarCenteredItemWidth.md). A ratio whose width falls below the
   item's minimum width is dropped, not raised to it: the item takes its maximum width, as with no ratio.

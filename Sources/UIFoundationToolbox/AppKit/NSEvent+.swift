@@ -60,6 +60,28 @@ extension FrameworkToolbox where Base: NSEvent {
         base.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty
     }
 
+    /// Whether the event is an unmodified Return or numeric-keypad Enter key-down press.
+    ///
+    /// Recognized by virtual key code (36 or 76) rather than characters so the check is
+    /// independent of the active keyboard layout. Excludes `.function` and `.numericPad` from the
+    /// modifier filter because AppKit sets `.numericPad` on keypad Enter itself.
+    public var isReturnKeyPress: Bool {
+        base.type == .keyDown && (base.keyCode == 36 || base.keyCode == 76) && hasNoPrimaryModifierKeys
+    }
+
+    /// Whether the event is an unmodified Delete or Forward Delete key-down press.
+    ///
+    /// Recognized by virtual key code (51 or 117) rather than characters so the check is
+    /// independent of the active keyboard layout. Excludes `.function` and `.numericPad` from the
+    /// modifier filter because AppKit sets `.function` on Forward Delete itself.
+    public var isDeleteKeyPress: Bool {
+        base.type == .keyDown && (base.keyCode == 51 || base.keyCode == 117) && hasNoPrimaryModifierKeys
+    }
+
+    private var hasNoPrimaryModifierKeys: Bool {
+        base.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty
+    }
+
     /// A Boolean value that indicates whether the event type is a right mouse-down event.
     public var isRightMouseDown: Bool {
         base.type == .rightMouseDown || (base.modifierFlags.contains(.control) && base.type == .leftMouseDown)

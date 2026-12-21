@@ -95,6 +95,14 @@ pocket 的几何变化时跟着更新；关掉开关就摘掉 mask。决策记�
 [`Evolutions/0046-scroll-pocket-separators-stop-at-scroller.md`](Evolutions/0046-scroll-pocket-separators-stop-at-scroller.md)，
 逆向依据见报告第 6 节。
 
+### 开箱即用的高阶布局组件
+
+在底层 `NSScrollView.box` 与 `ScrollPocketView` 之上，`UIFoundationAppleInternal` 直接提供四个组合类型，免去每个页面重复维护 inset、登记配对与层序：
+
+- **`NavigatorScrollViewLayout`**：把顶/底悬浮栏的深度同步进 `scrollView.additionalSafeAreaInsets`、关闭 `clipView.automaticallyAdjustsContentInsets` 同时显式开启 `scrollView.automaticallyAdjustsContentInsets = true`、给 `clipView.contentInsets.top` 留出安全区外 8 pt 间距并保持翻转列表的滚动位置；自动登记顶/底/继承顶栏容器（去重与注销，并在 `invalidate()` 或主线程释放时注销）、开启 `scrollPocketSeparatorsStopAtScroller`，并在 macOS 26 设 style 2、macOS 27+ 保持默认 0。`< macOS 26` 时为 no-op。可与无 trait 的 `FloatingBarSafeAreaLayout` 配合处理导航切换栏。
+- **`ScrollPocketBarView`**（`open class : NSView`）与 **`ScrollPocketFilterControlBar`**（`open class : NSFilterControlBar`，需同时开启 `AppKitPlus` trait）：自动覆写 `_scrollPocketElementStyle` 返回 `NSView.barScrollPocketElementStyle`，直接作为 `NavigatorScrollViewLayout` 的悬浮栏使用。
+- **`ToolbarScrollPocketContainerView`**：包装整片延伸到标题栏底下的多窗格内容，按 `[captureView, contentView, toolbarScrollPocketView]` 顺序自动将独立 `ScrollPocketView(edge: .top)` 与其 `captureView` 约束在 `topAnchor .. safeAreaLayoutGuide.topAnchor`。`< macOS 26` 时仅贴边承载 `contentView`。
+
 ## 必须遵守的契约
 
 以下各条都是在 macOS 27.2 上实测的。

@@ -1,13 +1,13 @@
 # Draft - 通用 AppKit 控件、工具与滚动口袋布局
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-21
 - **最后更新**: 2026-12-21
 - **所属愿景**: 无
 - **关联提案**: [`0026`](0026-table-view-row-height-estimation.md)、[`0029`](0029-scroll-view-scroll-pockets.md)、[`0038`](0038-scroll-pockets-across-scroll-views.md)、[`0046`](0046-scroll-pocket-separators-stop-at-scroller.md)
 - **实现分支 / PR**: `feature/reusable-appkit-widgets-and-scroll-pocket-layout`
-- **配套文档**: 待定 —— 落地时登记 `StatefulOutlineView.md` 及 `ScrollPockets.md` 更新
+- **配套文档**: 待定 —— 落地时登记 `StatefulOutlineView.md` 及 `ScrollPockets.md`、`AppKitPlus.md` 更新
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -29,7 +29,7 @@
 
 - **Target 依赖方向约束（`Package.swift`）**：
   - 当前 DAG 为 `UIFoundationAppleInternal -> UIFoundationAppKit -> UIFoundationToolbox`，且 `UIFoundationAppKit` 不依赖 `UIFoundationAppleInternalObjC`，`UIFoundationAppleInternal` 不依赖 `AppKitPlus-Release`。
-  - `StatefulOutlineView` 99% 为纯公开 AppKit API，仅在 `delegate` 的 `didSet` 中需要关掉私有行高估算开关（`_estimatesRowHeights = false`，见提案 `0026`）。若为这一行把整个 `StatefulOutlineView` 塞进 `UIFoundationAppleInternal`，App Store 应用将无法使用它；若让 `UIFoundationAppKit` 在 `traits: ["AppleInternal"]` 条件下依赖纯头文件 target `UIFoundationAppleInternalObjC`，既保持无环 DAG（`UIFoundationAppleInternal -> UIFoundationAppKit -> UIFoundationAppleInternalObjC`），又保证默认构建零私有符号。
+  - `StatefulOutlineView` 99% 为纯公开 AppKit API，仅在 `delegate` 的 `didSet` 中需要关掉私有行高估算开关（`_estimatesRowHeights = false`，见提案 `0026`）。若为这一行把整个 `StatefulOutlineView` 塞进 `UIFoundationAppleInternal`，App Store 应用将无法使用它；若让 `UIFoundationAppKit` 引入 `UIFoundationAppleInternalObjC`，全 trait 构建实测 `NSView_Private.h:73` 的 `@interface NSView () <CALayerDelegate>` 会与 `FilterUI` 中 `FilterSearchField: NSSearchField, CALayerDelegate` 触发冗余遵循编译错误。因此改为保持 `UIFoundationAppKit` 零私有头依赖，仅在 `#if AppleInternal` 下经 `ObjectiveC.runtime` 动态查找并调用 `_setEstimatesRowHeights:`。
   - `NavigatorFilterControlBar`（仅 20 行）继承 `AppKitPlus.NSFilterControlBar` 并覆写 `_scrollPocketElementStyle`，同时依赖 `AppleInternal` 与 `AppKitPlus`。给 `UIFoundationAppleInternal` 增加 `.product(name: "AppKitPlus", package: "AppKitPlus-Release", condition: .when(platforms: appkitPlatforms, traits: ["AppKitPlus"]))` 并以 `#if AppKitPlus && canImport(AppKitPlus)` 包裹，可确保只开 `AppleInternal` 不拉取 `AppKitPlus`，双开时直接可用。
   - 改动 `Package.swift` 会改变 `Package.resolved` 的 `originHash`，按 `AGENTS.md` 规定必须在提交时将 `originHash` 更新为 `shasum -a 256 Package.swift` 并保持 `AppKitPlus-Release` pin 不丢。
 - **外部依赖剥离**：
@@ -49,12 +49,12 @@
 按本库既有四层 target 边界分批迁入，不新增任何 product 或 trait，统一采用 `#if canImport(AppKit) && !targetEnvironment(macCatalyst)` 平台守卫（跨平台算法放 `UIFoundationUtilities`）：
 
 1. **条件依赖布线（`Package.swift`）**：
-   - `UIFoundationAppKit` 在 `traits: ["AppleInternal"]` 下条件依赖 `UIFoundationAppleInternalObjC`。
    - `UIFoundationAppleInternal` 在 `traits: ["AppKitPlus"]` 下条件依赖 `AppKitPlus`。
-   - 同步更新 `Package.resolved` 的 `originHash`，维持现有 pins 不变。
-2. **工具与纯算法层（`UIFoundationUtilities` + `UIFoundationToolbox`）**：
+   - `UIFoundationAppKit` 保持零私有头文件依赖；同步更新 `Package.resolved` 的 `originHash`，维持现有 pins 不变。
+2. **工具与纯算法层（`UIFoundationUtilities` + `UIFoundationToolbox` + `UIFoundationAppKit/Utilities`）**：
    - `UIFoundationUtilities` 新增跨平台水位线分高算法 `StackedHeightSharing`。
-   - `UIFoundationToolbox/AppKit/` 新增 RAII 事件监听 `EventMonitor`（补充显式 `invalidate()`，存非可选 `[Any]`）、设备图标渲染 `DeviceGlyph`（直接复用同模块 `NSWorkspace.shared.box.deviceSymbolName`），并在既有 `.box` 文件中补充 `NSEvent.box.{isReturnKeyPress,isDeleteKeyPress}`、`NSAppearance.box.{nonVibrantVariant,vibrantVariant}` 与 `NSImage.box.applyingApplicationIconMask()`。
+   - `UIFoundationAppKit/Utilities/` 新增 RAII 事件监听 `EventMonitor`（补充显式 `invalidate()`，存非可选 `[Any]`）与设备图标渲染 `DeviceGlyph`（复用 `UIFoundationToolbox` 的 `NSWorkspace.shared.box.deviceSymbolName`，放在 `UIFoundationAppKit` 以确保伞包 `import UIFoundation` 直接暴露顶层类型）。
+   - `UIFoundationToolbox/AppKit/` 既有 `.box` 文件中补充 `NSEvent.box.{isReturnKeyPress,isDeleteKeyPress}`、`NSAppearance.box.{nonVibrantVariant,vibrantVariant}` 与 `NSImage.box.applyingApplicationIconMask()`。
 3. **AppKit 控件与性能层（`UIFoundationAppKit`）**：
    - 修复 `Divider`：新增 `orientation: NSUserInterfaceLayoutOrientation = .horizontal`（默认参数 100% 源码兼容 `Divider()`）并覆写 `intrinsicContentSize` 返回 `(noIntrinsicMetric, 1)` 或 `(1, noIntrinsicMetric)`，根治初次零宽布局锁死分栏问题。
    - 新增 `LoadingButton`（去 `SnapKit` 改原生约束）、`TagButton`（macOS 27 非点击透传 `hitTest`）、`SwitchButton` / `CheckboxButton` 带样式标题构造器（去 `NSAttributedStringBuilder` 依赖）、`SelfSizingTableView.scrollableNavigationListTableView(minimumHeight:)`、`FloatingBarSafeAreaLayout`、以及 `#if AppKitPlus && canImport(AppKitPlus)` 守卫的 `ChoiceFilterControlBarItem`。
@@ -63,7 +63,7 @@
    - 在既有 `ScrollView/` 下新增 `NavigatorScrollViewLayout`、`ScrollPocketBarView`（改为 `open class` 便于直接继承）、`ScrollPocketFilterControlBar`（原 `NavigatorFilterControlBar`，`open class`，受 `AppKitPlus && canImport(AppKitPlus)` 守卫）、`ToolbarScrollPocketContainerView`（去 `SnapKit` 改原生约束）。
    - 在 `Toolbar/`、`Menu/`、`Appearance/` 下新增 `NSToolbarItemViewerOverflowFix`（补幂等 `isInstalled` 守卫）、`SystemAutoFillMenuSuppression` 与 `NSAppearance.box.vibrancyCompositingFilter`。
 5. **文档与插件同步**：
-   - 新增 `Documentations/StatefulOutlineView.md`，扩展 `Documentations/ScrollPockets.md` 纳入新增四个组合类型，更新 `Documentations/README.md`、`AGENTS.md` 索引行，以及 `AgentPlugins/uifoundation/skills/uifoundation-widgets/SKILL.md` 与两份 `plugin.json` 版本号。
+   - 新增 `Documentations/StatefulOutlineView.md`，扩展 `Documentations/ScrollPockets.md` 纳入新增四个组合类型，更新 `Documentations/AppKitPlus.md`、`Documentations/README.md`、`AGENTS.md` 索引行，以及 `AgentPlugins/uifoundation/skills/uifoundation-widgets/SKILL.md` 与两份 `plugin.json` 版本号。
 
 ### 非目标
 
@@ -77,13 +77,13 @@
 
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
-| `Package.swift`、`Package.resolved` | 修改 | 给 `UIFoundationAppKit` 加条件 `UIFoundationAppleInternalObjC` 边、给 `UIFoundationAppleInternal` 加条件 `AppKitPlus` 边，更新 `originHash` | 解除 `StatefulOutlineView` 与 `ScrollPocketFilterControlBar` 的依赖方向约束，同时保持默认构建零新增依赖 | 1 |
+| `Package.swift`、`Package.resolved` | 修改 | 给 `UIFoundationAppleInternal` 加条件 `AppKitPlus` 边，更新 `originHash` | 承载 `ScrollPocketFilterControlBar`，同时保持默认构建零新增依赖与 `UIFoundationAppKit` 零私有头污染 | 1 |
 | `Sources/UIFoundationUtilities/StackedHeightSharing.swift` · `StackedHeightSharing` | 新增 | 跨平台多面板水位线公平分高纯算法 | 供 Inspector / 多列表面板共享高度分配 | 2 |
-| `Sources/UIFoundationToolbox/AppKit/EventMonitor.swift` · `EventMonitor` | 新增 | RAII 封装全局/局部 `NSEvent` 监听，支持 `invalidate()` 与 `deinit` 自动清理 | 避免事件监听器泄漏 | 2 |
+| `Sources/UIFoundationAppKit/Utilities/EventMonitor.swift` · `EventMonitor` | 新增 | RAII 封装全局/局部 `NSEvent` 监听，支持 `invalidate()` 与 `deinit` 自动清理 | 避免事件监听器泄漏，经伞包直接导出 | 2 |
 | `Sources/UIFoundationToolbox/AppKit/NSEvent+.swift` · `.box` | 修改 | 新增 `isReturnKeyPress`、`isDeleteKeyPress` | 统一列表键盘判断，避免 `.function`/`.numericPad` 误判 | 2 |
 | `Sources/UIFoundationToolbox/AppKit/NSAppearance+.swift` · `.box` | 修改 | 新增 `nonVibrantVariant`、`vibrantVariant` | 统一 vibrancy 外观与非活力外观互转 | 2 |
 | `Sources/UIFoundationToolbox/AppKit/NSImage+.swift` · `.box` | 修改 | 新增 `applyingApplicationIconMask()` | 统一连续曲率超椭圆应用图标裁剪 | 2 |
-| `Sources/UIFoundationToolbox/AppKit/DeviceGlyph.swift` · `DeviceGlyph` | 新增 | 复刻 Xcode 27 设备图标与渐变着色渲染 | 与同模块 `deviceSymbolName` 配套提供完整设备图标 | 2 |
+| `Sources/UIFoundationAppKit/Utilities/DeviceGlyph.swift` · `DeviceGlyph` | 新增 | 复刻 Xcode 27 设备图标与渐变着色渲染 | 与 `UIFoundationToolbox` 的 `deviceSymbolName` 配套提供完整设备图标，经伞包直接导出 | 2 |
 | `Sources/UIFoundationAppKit/Base/Divider.swift` · `Divider` | 修改 | 新增 `orientation`（默认 `.horizontal`）与 `intrinsicContentSize` 覆写 | 修复 `NSBoxSeparatorVisualProvider` 零宽首次布局锁死分栏 | 3 |
 | `Sources/UIFoundationAppKit/Button/LoadingButton.swift` · `LoadingButton` | 新增 | `PushButton` 加载态子类，以原生 Auto Layout 居中 spinner | 去 `SnapKit` 上移可复用加载按钮 | 3 |
 | `Sources/UIFoundationAppKit/Button/TagButton.swift` · `TagButton` | 新增 | `BadgeButton` 标签按钮，`isClickable == false` 时 `hitTest` 返回 `nil` | 满足 macOS 27 SDK 手势命中透传与无焦点抢占契约 | 3 |
@@ -97,7 +97,7 @@
 | `Sources/UIFoundationAppleInternal/ScrollView/NavigatorScrollViewLayout.swift`、`ScrollPocketBarView.swift`、`ScrollPocketFilterControlBar.swift`、`ToolbarScrollPocketContainerView.swift` | 新增 | 侧边栏全高滚动口袋布局、bar 样式基类（`NSView` 与 `NSFilterControlBar`）与多窗格独立顶栏容器（去 `SnapKit`） | 将 `0029`/`0038`/`0046` 底层封装提升为开箱即用布局层 | 5 |
 | `Sources/UIFoundationAppleInternal/Toolbar/NSToolbarItemViewerOverflowFix.swift`、`Menu/SystemAutoFillMenuSuppression.swift`、`Appearance/NSAppearance+VibrancyFilter.swift` | 新增 | macOS 15 隐藏工具栏项溢出修复（补幂等守卫）、系统 AutoFill 菜单抑制、`vibrancyCompositingFilter` | 统一收敛跨 App 复用的系统私有补丁 | 5 |
 | `Tests/UIFoundationTests/...` | 新增 | 迁入并补齐上述全部组件的单元测试与回归契约测试 | 锁定每一条 AppKit / macOS 26/27 行为不变式 | 2–5 |
-| `Documentations/StatefulOutlineView.md`、`Documentations/ScrollPockets.md`、`Documentations/README.md`、`AGENTS.md`、`AgentPlugins/uifoundation/...` | 新增 / 修改 | 补齐组件契约文档、更新索引与 `uifoundation-widgets` skill 及插件版本 | 满足仓库文档与插件同步规定 | 6 |
+| `Documentations/StatefulOutlineView.md`、`ScrollPockets.md`、`AppKitPlus.md`、`README.md`、`AGENTS.md`、`AgentPlugins/uifoundation/...` | 新增 / 修改 | 补齐组件契约文档、同步 `AppKitPlus` 影响范围、更新索引与 `uifoundation-widgets` skill 及插件版本 | 满足仓库文档与插件同步规定 | 6 |
 
 ## 架构图
 
@@ -109,18 +109,18 @@ UIFoundation (umbrella)
 │   └── + StackedHeightSharing
 ├── UIFoundationToolbox
 │   └── AppKit/
-│       ├── + EventMonitor
-│       ├── + DeviceGlyph  (uses NSWorkspace.box.deviceSymbolName)
 │       ├── ~ NSEvent+.swift       (+ isReturnKeyPress, isDeleteKeyPress)
 │       ├── ~ NSAppearance+.swift  (+ nonVibrantVariant, vibrantVariant)
 │       └── ~ NSImage+.swift       (+ applyingApplicationIconMask)
 ├── UIFoundationAppKit
-│   ├── + conditional dep [traits: AppleInternal] ──▶ UIFoundationAppleInternalObjC
 │   ├── existing conditional dep [traits: AppKitPlus] ──▶ AppKitPlus
+│   ├── Utilities/
+│   │   ├── + EventMonitor.swift
+│   │   └── + DeviceGlyph.swift    (uses NSWorkspace.box.deviceSymbolName)
 │   ├── Base/
 │   │   ├── ~ Divider.swift               (+ orientation, intrinsicContentSize)
 │   │   ├── ~ TableView.swift             (+ scrollableNavigationListTableView)
-│   │   └── + StatefulOutlineView.swift   (#if AppleInternal: _estimatesRowHeights = false)
+│   │   └── + StatefulOutlineView.swift   (#if AppleInternal: runtime _setEstimatesRowHeights:)
 │   ├── Button/
 │   │   ├── + LoadingButton.swift         (no SnapKit)
 │   │   ├── + TagButton.swift
@@ -184,9 +184,9 @@ public enum StackedHeightSharing {
     public static func heights(for demands: [Demand], spacing: CGFloat, in height: CGFloat) -> [CGFloat]
 }
 
-// Sources/UIFoundationToolbox/AppKit/EventMonitor.swift
+// Sources/UIFoundationAppKit/Utilities/EventMonitor.swift
 public final class EventMonitor {
-    public init()
+    public convenience init()
     public func addGlobalMonitorForEvents(matching mask: NSEvent.EventTypeMask, handler block: @escaping (NSEvent) -> Void)
     public func addLocalMonitorForEvents(matching mask: NSEvent.EventTypeMask, handler block: @escaping (NSEvent) -> NSEvent?)
     public func invalidate()
@@ -209,7 +209,7 @@ extension FrameworkToolbox where Base: NSImage {
     public func applyingApplicationIconMask() -> NSImage
 }
 
-// Sources/UIFoundationToolbox/AppKit/DeviceGlyph.swift
+// Sources/UIFoundationAppKit/Utilities/DeviceGlyph.swift
 public enum DeviceGlyph {
     public static func image(forModelIdentifier modelIdentifier: String, operatingSystemVersion: String, isSimulator: Bool) -> NSImage?
     public static func symbolImage(forModelIdentifier modelIdentifier: String, operatingSystemVersion: String, isSimulator: Bool) -> NSImage?
@@ -340,6 +340,7 @@ public final class NavigatorScrollViewLayout: NSObject {
     public var inheritedTopOverlayViews: [NSView]
     public init(scrollView: NSScrollView, topOverlayViews: [NSView] = [], bottomOverlayViews: [NSView] = [])
     public func update()
+    public func invalidate()
 }
 
 // Sources/UIFoundationAppleInternal/ScrollView/ScrollPocketBarView.swift
@@ -382,7 +383,7 @@ extension FrameworkToolbox where Base: NSAppearance {
 
 - **`StatefulOutlineView`**：
   - 保留 `open override func mouseDown(with event: NSEvent) { super.mouseDown(with: event) }` 以触发 macOS 27 TN3212 单选拖拽与 first-responder 回退。
-  - 在 `delegate` `didSet` 中（`#if AppleInternal`）检查 `Self.instancesRespond(to: #selector(setter: NSTableView._estimatesRowHeights))` 后设 `_estimatesRowHeights = false`。
+  - 在 `delegate` `didSet` 中（`#if AppleInternal`）经 `class_getInstanceMethod` 动态查找并调用 `_setEstimatesRowHeights:` 置 `false`（不导入 `UIFoundationAppleInternalObjC`，避免 `NSView_Private.h` 的 `<CALayerDelegate>` 污染 `FilterUI`）。
   - 保留在屏 cell 跨 `reloadData()` 复用池于 `viewWillDraw()` 清空、`dataStructureVersion` 防止异步换树写回陈旧空展开集、以及 `selectRowBringingIntoView` 先滚动布局再选中的顺序。
 - **`NavigatorScrollViewLayout`**：保持 `scrollView.automaticallyAdjustsContentInsets = true` 且 `contentView.automaticallyAdjustsContentInsets = false`；macOS 26 设 style 2、macOS 27+ 保持默认 0；开启 `scrollPocketSeparatorsStopAtScroller = true`；更新 inset 时按 `bounds.minY + previousContentInsets.top` 保持滚动距离。
 - **`ToolbarScrollPocketContainerView`**：严格维持 `[captureView, contentView, toolbarScrollPocketView]` 的 subview Z-order，前后两层底边均约束到 `safeAreaLayoutGuide.topAnchor`。
@@ -394,7 +395,7 @@ extension FrameworkToolbox where Base: NSAppearance {
 
 ### 源码兼容性（source compatibility）
 
-- **纯新增**：所有新类型、工厂与 `.box` 属性均为新增。`Divider.init(orientation: .horizontal)` 通过默认参数 100% 兼容既有无参 `Divider()`；`Package.swift` 中新增的两条条件边均受既有 opt-in trait（`AppleInternal` / `AppKitPlus`）约束，默认构建无新增依赖。
+- **纯新增**：所有新类型、工厂与 `.box` 属性均为新增。`Divider.init(orientation: .horizontal)` 通过默认参数 100% 兼容既有无参 `Divider()`；`Package.swift` 中新增的 `UIFoundationAppleInternal -> AppKitPlus` 条件边受既有 opt-in trait（`AppKitPlus`）约束，默认构建无新增依赖。
 
 ### 下游影响
 
@@ -409,37 +410,43 @@ extension FrameworkToolbox where Base: NSAppearance {
 
 ## 落地步骤
 
-1. **配置条件依赖并锁定 `Package.resolved`** —— `Package.swift`、`Package.resolved`
+1. **[x] 配置条件依赖并锁定 `Package.resolved`** —— `Package.swift`、`Package.resolved`
    - 行为：`swift build`（默认无 trait）、`swift build --traits AppleInternal`、`swift build --traits AppKitPlus` 与全 trait 组合全部编译通过，且 `Package.resolved` 保留 `AppKitPlus-Release` pin 与匹配的新 `originHash`。
-2. **迁入工具与纯算法层并补齐测试** —— `StackedHeightSharing`、`EventMonitor`、`NSEvent+.swift`、`NSAppearance+.swift`、`NSImage+.swift`、`DeviceGlyph`
+2. **[x] 迁入工具与纯算法层并补齐测试** —— `StackedHeightSharing`、`EventMonitor`、`NSEvent+.swift`、`NSAppearance+.swift`、`NSImage+.swift`、`DeviceGlyph`
    - 行为：`StackedHeightSharing` 覆盖全拟合、溢出均分、固定项与低于最小高度夹紧。
    - 行为：`NSEvent.box.isReturnKeyPress` / `isDeleteKeyPress` 接受带 `.numericPad` 的小键盘 Enter 与带 `.function` 的 Forward Delete，并拒绝带修饰键的按键。
    - 行为：`NSImage.box.applyingApplicationIconMask()` 裁剪正方形图标为连续圆角超椭圆、保留点尺寸且原样返回非正方形图。
    - 行为：`DeviceGlyph` 区分实体机三色渐变与模拟器单色，型号优先于平台且未知 iOS 型号回退到 iPhone。
    - 行为：`EventMonitor` 在 `invalidate()` 与释放时安全撤销监听，`NSAppearance.box` 正确往返活力与非活力外观。
-3. **迁入 AppKit 控件、布局与 `Divider` 修复并补齐测试** —— `Divider`、`LoadingButton`、`TagButton`、`SwitchButton`、`SelfSizingTableView`、`FloatingBarSafeAreaLayout`、`ChoiceFilterControlBarItem`
+3. **[x] 迁入 AppKit 控件、布局与 `Divider` 修复并补齐测试** —— `Divider`、`LoadingButton`、`TagButton`、`SwitchButton`、`SelfSizingTableView`、`FloatingBarSafeAreaLayout`、`ChoiceFilterControlBarItem`
    - 行为：`Divider()` 与 `Divider(orientation: .vertical)` 返回对应轴的固有尺寸，且不再锁死 `NSSplitViewController` 侧栏分隔线。
    - 行为：`LoadingButton` 加载态隐藏文字与图标并禁用点击，恢复后原样还原，零 `SnapKit` 依赖。
    - 行为：`TagButton` 在 `isClickable == false` 时 `hitTest` 返回 `nil` 透传给所在行并切换无障碍角色为 `.staticText`。
    - 行为：`FloatingBarSafeAreaLayout` 在首帧布局与悬浮栏改高时同帧更新 `coveredView.additionalSafeAreaInsets.top`。
    - 行为：`ChoiceFilterControlBarItem` 在开启 `AppKitPlus` 时自动构造空白第 0 项 face item、支持选中与反选且编程赋值不误触发回调。
    - 行为：`SelfSizingTableView.scrollableNavigationListTableView()` 配置 `refusesFirstResponder = true` 且在 `.inset` 后维持 `selectionHighlightStyle == .none`。
-4. **迁入重型视图与滚动基准并迁移回归测试** —— `StatefulOutlineView`、`LineNumberRulerView`、`FrameTimingSummary`、`ScrollViewScrollingBenchmark`
+4. **[x] 迁入重型视图与滚动基准并迁移回归测试** —— `StatefulOutlineView`、`LineNumberRulerView`、`FrameTimingSummary`、`ScrollViewScrollingBenchmark`
    - 行为：`StatefulOutlineView` 通过 6 组核心回归测试（过滤态展开与选中保护、按层批量展开、避开悬浮栏与浮动分组头滚动、`reloadData()` 在屏 cell 复用、防抖展开持久化与版本陈旧保护、`#if AppleInternal` 下重设 `delegate` 自动关行高估算）。
    - 行为：`LineNumberRulerView` 正确解析 TextKit 2 段落首行行号并在内容变化后刷新槽宽。
    - 行为：`FrameTimingSummary` 与 `ScrollViewScrollingBenchmark.originY` 通过帧预算、掉帧比例、百分位与折返计算测试。
-5. **迁入 `UIFoundationAppleInternal` 滚动口袋布局与系统补丁并补齐测试** —— `NavigatorScrollViewLayout`、`ScrollPocketBarView`、`ScrollPocketFilterControlBar`、`ToolbarScrollPocketContainerView`、`NSToolbarItemViewerOverflowFix`、`SystemAutoFillMenuSuppression`、`NSAppearance+VibrancyFilter`
+5. **[x] 迁入 `UIFoundationAppleInternal` 滚动口袋布局与系统补丁并补齐测试** —— `NavigatorScrollViewLayout`、`ScrollPocketBarView`、`ScrollPocketFilterControlBar`、`ToolbarScrollPocketContainerView`、`NSToolbarItemViewerOverflowFix`、`SystemAutoFillMenuSuppression`、`NSAppearance+VibrancyFilter`
    - 行为：`NavigatorScrollViewLayout` 在 macOS 26/27 下正确管理顶/底 overlay、继承 overlay 去重注销、保持滚动偏移、设置 `scrollPocketSeparatorsStopAtScroller` 与区分 26/27 pocket 样式。
    - 行为：`ScrollPocketBarView` 与（开 `AppKitPlus` 时的）`ScrollPocketFilterControlBar` 均返回 `NSView.barScrollPocketElementStyle`。
    - 行为：`ToolbarScrollPocketContainerView` 维持 `[captureView, contentView, toolbarScrollPocketView]` 层序、将前后层约束在顶栏安全区带并拥有独立 backdrop group，且零 `SnapKit` 依赖。
    - 行为：`NSToolbarItemViewerOverflowFix.install()` 具备幂等性且在 macOS 26+ 为 no-op；`SystemAutoFillMenuSuppression.install()` 注册非持久化默认值；`NSAppearance.box.vibrancyCompositingFilter` 按深浅返回 `"plusL"` / `"plusD"`。
-6. **补齐文档与 Agent 插件并执行全矩阵验证** —— `Documentations/StatefulOutlineView.md`、`ScrollPockets.md`、`README.md`、`AGENTS.md`、`AgentPlugins/uifoundation/`
+6. **[x] 补齐文档与 Agent 插件并执行全矩阵验证** —— `Documentations/StatefulOutlineView.md`、`ScrollPockets.md`、`AppKitPlus.md`、`README.md`、`AGENTS.md`、`AgentPlugins/uifoundation/`
    - 行为：新增与更新组件指南，同步 `uifoundation-widgets` skill 并递增两份 `plugin.json` 版本号。
    - 行为：默认无 trait、仅 `AppleInternal`、仅 `AppKitPlus` 与全 trait 构建和测试全部通过，测试输出完整包含 `Test run with … tests` 汇总行。
 
 ## 实测结果
 
-实现后填写。
+在 macOS 27（arm64）上经 `queued-build` 使用独立 scratch 路径验证四组 trait 矩阵，原始退出码均为 `0` 且完整输出 `Test run with … tests` 汇总行：
+
+- **默认无 trait**：`swift test` 退出码 `0` —— 共 **443 项**测试通过（`SelfSizingRowViewsTests` XCTest 9 项 + `UIFoundationWindowedRowsTests` 55 项 + `UIFoundationTests` 362 项 + `UIFoundationSettingsMacrosTests` 17 项）。
+- **仅 `AppleInternal`**：`swift test --traits AppleInternal --filter "NavigatorScrollViewLayoutTests|StatefulOutlineViewRowGeometryTests|ToolbarScrollPocketContainerViewTests|AppleInternalSystemFixesTests|ScrollPocketTests|TableViewRowHeightEstimationTests"` 退出码 `0` —— 6 个套件共 **67 项**通过（含 `TableViewRowHeightEstimationTests` 1 项预期 known issue）。
+- **仅 `AppKitPlus`**：`swift test --traits AppKitPlus --filter "ChoiceFilterControlBarItemTests|LayerBackedViewBaseClassTests|DividerTests|BasicAppKitWidgetsTests"` 退出码 `0` —— 4 个套件共 **18 项**通过。
+- **全部 13 个可选 trait**：`swift build --traits AppKitPlus,AppleInternal,FilterUI,IDEIcons,Navigation,NSAttributedStringBuilder,QuickActionBar,Settings,SpotlightPanel,StatusItemController,SystemHUD,TabBar,WelcomePanel` 退出码 `0`；同组 `swift test` 覆盖全部新增与既有金丝雀套件（22 个套件）退出码 `0`，共 **152 项**通过。
+- **未运行项**：`UIFoundationExample-macOS` 示例工程、依赖 `actool` 的 `FilterResourcesTests` 及 Mac Catalyst `UIKitNotificationMessageParityTests` 未运行（本批次未触及示例工程、`FilterUI` 资源目录或 UIKit 通知消息）。
 
 ## 后续项
 
@@ -457,3 +464,6 @@ extension FrameworkToolbox where Base: NSAppearance {
 | 2026-12-21 | API 命名定案 | 依 `apple-style-api-design` 去除下游痕迹并贴合 `.box` 约定：`ContentLineNumberRulerView` → `LineNumberRulerView`、`NavigatorFilterControlBar` → `ScrollPocketFilterControlBar`（与 `ScrollPocketBarView` 对称且改为 `open`）、`ApplicationIconMask.applied(to:)` → `NSImage.box.applyingApplicationIconMask()`、`NSEvent` 与 `NSAppearance` 扩展进入 `.box`（私有滤镜入 `UIFoundationAppleInternal`）、`Divider` 新增带默认值的 `orientation:` 参数以兼容既有无参调用。 |
 | 2026-12-21 | 范围取舍 | 否决本批迁入 `WordCloudLayout`/`WordCloudView`（`Machina` 无需求）、`TabStripView`（仅 iOS/visionOS）、导出 `Then`（违背本库 internal 约定）与 `makeForStackedNavigatorLayout()`（下游页面专用工厂）。 |
 | 2026-12-21 | Accepted | 用户批准提案，按当前会话模式启动 6 步实现（未启用额外可选工序）。 |
+| 2026-12-21 | 实测修正 | 全 trait 构建实测发现 `UIFoundationAppKit` 导入 `UIFoundationAppleInternalObjC` 会因 `NSView_Private.h` 的 `<CALayerDelegate>` 导致 `FilterSearchField` 报冗余遵循错误；撤回该条件边，改为 `StatefulOutlineView` 在 `#if AppleInternal` 下经 ObjC runtime 动态调用 `_setEstimatesRowHeights:`。 |
+| 2026-12-21 | 模块落点与边界完善 | 核查发现 `UIFoundation` 伞包未 `@_exported import UIFoundationToolbox`，将顶层类型 `DeviceGlyph` 与 `EventMonitor` 落位到 `UIFoundationAppKit/Utilities/` 以确保 `import UIFoundation` 直接可见；同时补齐 `StatefulOutlineView` 过滤态空展开折叠、切换 `expansionAutosaveName` 失效待写与同轮次版本刷新、`LoadingButton` 恢复 `isEnabled`、`LineNumberRulerView` 绑定延迟 `scrollView` 与空文档字号回退、`NavigatorScrollViewLayout.invalidate()` 与 `constrainBoundsRect` 滚动钳位、`ScrollViewScrollingBenchmark` 负位移折返，以及动态 ObjC 方法签名对齐 `ObjCBool`，并同步 `AppKitPlus.md`。 |
+| 2026-12-21 | 实现完成 | 实现完成，待用户看过后收尾；文档同步已覆盖 `StatefulOutlineView.md`、`ScrollPockets.md`、`AppKitPlus.md`、`Documentations/README.md`、`AGENTS.md` 与 `uifoundation-widgets` 插件（`1.11.0`），无新增术语需登记。 |

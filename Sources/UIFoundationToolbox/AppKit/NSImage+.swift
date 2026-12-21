@@ -2,6 +2,7 @@
 
 import AppKit
 import FrameworkToolbox
+import QuartzCore
 
 extension FrameworkToolbox where Base: StringProtocol {
     public var nsImage: NSImage? {
@@ -117,6 +118,44 @@ extension FrameworkToolbox where Base: NSImage {
 
         // 现在 scaledImage 包含了保持宽高比缩放后的图像
         return scaledImage
+    }
+
+    /// Cuts a square icon image to the continuous-curvature superellipse shape used for iOS
+    /// application icons, preserving the original point size.
+    ///
+    /// Non-square images or images without a backing `CGImage` are returned unchanged.
+    public func applyingApplicationIconMask() -> NSImage {
+        guard let squareImage = base.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              squareImage.width == squareImage.height,
+              squareImage.width > 0,
+              let maskedImage = Self.maskApplicationIcon(squareImage)
+        else { return base }
+
+        return NSImage(cgImage: maskedImage, size: base.size)
+    }
+
+    private static func maskApplicationIcon(_ squareImage: CGImage) -> CGImage? {
+        let side = squareImage.width
+        guard let context = CGContext(
+            data: nil,
+            width: side,
+            height: side,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+
+        let layer = CALayer()
+        layer.frame = CGRect(x: 0, y: 0, width: side, height: side)
+        layer.contents = squareImage
+        layer.contentsGravity = .resize
+        layer.cornerRadius = CGFloat(side) * 0.2237
+        layer.cornerCurve = .continuous
+        layer.masksToBounds = true
+        layer.render(in: context)
+
+        return context.makeImage()
     }
 }
 
