@@ -428,7 +428,7 @@ extension FrameworkToolbox where Base: NSAppearance {
    - 行为：`StatefulOutlineView` 通过 6 组核心回归测试（过滤态展开与选中保护、按层批量展开、避开悬浮栏与浮动分组头滚动、`reloadData()` 在屏 cell 复用、防抖展开持久化与版本陈旧保护、`#if AppleInternal` 下重设 `delegate` 自动关行高估算）。
    - 行为：`LineNumberRulerView` 正确解析 TextKit 2 段落首行行号并在内容变化后刷新槽宽。
    - 行为：`FrameTimingSummary` 与 `ScrollViewScrollingBenchmark.originY` 通过帧预算、掉帧比例、百分位与折返计算测试。
-5. **迁入 `UIFoundationAppleInternal` 滚动口袋布局与系统补丁并补齐测试** —— `NavigatorScrollViewLayout`、`ScrollPocketBarView`、`ScrollPocketFilterControlBar`、`ToolbarScrollPocketContainerView`、`NSToolbarItemViewerOverflowFix`、`SystemAutoFillMenuSuppression`、`NSAppearance+VibrancyFilter`
+5. **[x] 迁入 `UIFoundationAppleInternal` 滚动口袋布局与系统补丁并补齐测试** —— `NavigatorScrollViewLayout`、`ScrollPocketBarView`、`ScrollPocketFilterControlBar`、`ToolbarScrollPocketContainerView`、`NSToolbarItemViewerOverflowFix`、`SystemAutoFillMenuSuppression`、`NSAppearance+VibrancyFilter`
    - 行为：`NavigatorScrollViewLayout` 在 macOS 26/27 下正确管理顶/底 overlay、继承 overlay 去重注销、保持滚动偏移、设置 `scrollPocketSeparatorsStopAtScroller` 与区分 26/27 pocket 样式。
    - 行为：`ScrollPocketBarView` 与（开 `AppKitPlus` 时的）`ScrollPocketFilterControlBar` 均返回 `NSView.barScrollPocketElementStyle`。
    - 行为：`ToolbarScrollPocketContainerView` 维持 `[captureView, contentView, toolbarScrollPocketView]` 层序、将前后层约束在顶栏安全区带并拥有独立 backdrop group，且零 `SnapKit` 依赖。
