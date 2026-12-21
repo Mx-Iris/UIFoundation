@@ -411,7 +411,7 @@ extension FrameworkToolbox where Base: NSAppearance {
 
 1. **[x] 配置条件依赖并锁定 `Package.resolved`** —— `Package.swift`、`Package.resolved`
    - 行为：`swift build`（默认无 trait）、`swift build --traits AppleInternal`、`swift build --traits AppKitPlus` 与全 trait 组合全部编译通过，且 `Package.resolved` 保留 `AppKitPlus-Release` pin 与匹配的新 `originHash`。
-2. **迁入工具与纯算法层并补齐测试** —— `StackedHeightSharing`、`EventMonitor`、`NSEvent+.swift`、`NSAppearance+.swift`、`NSImage+.swift`、`DeviceGlyph`
+2. **[x] 迁入工具与纯算法层并补齐测试** —— `StackedHeightSharing`、`EventMonitor`、`NSEvent+.swift`、`NSAppearance+.swift`、`NSImage+.swift`、`DeviceGlyph`
    - 行为：`StackedHeightSharing` 覆盖全拟合、溢出均分、固定项与低于最小高度夹紧。
    - 行为：`NSEvent.box.isReturnKeyPress` / `isDeleteKeyPress` 接受带 `.numericPad` 的小键盘 Enter 与带 `.function` 的 Forward Delete，并拒绝带修饰键的按键。
    - 行为：`NSImage.box.applyingApplicationIconMask()` 裁剪正方形图标为连续圆角超椭圆、保留点尺寸且原样返回非正方形图。
