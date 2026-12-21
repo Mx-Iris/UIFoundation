@@ -180,7 +180,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 通用 AppKit 控件、工具与滚动口袋布局</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-21</dd></div>
     <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
     <div><dt>原文</dt><dd><code>draft-reusable-appkit-widgets-and-scroll-pocket-layout.md</code></dd></div>
@@ -252,7 +252,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <text class="caption" x="362" y="182">ChoiceFilterControlBarItem (#if AppKitPlus)</text>
     <rect class="box-added" x="352" y="200" width="296" height="44" rx="6"/>
     <text x="362" y="218">StatefulOutlineView · LineNumberRuler</text>
-    <text class="caption" x="362" y="234">#if AppleInternal: _estimatesRowHeights = false</text>
+    <text class="caption" x="362" y="234">#if AppleInternal: runtime _setEstimatesRowHeights:</text>
     <rect class="box-added" x="352" y="252" width="296" height="38" rx="6"/>
     <text x="362" y="275">FrameTimingSummary · ScrollingBenchmark</text>
 
@@ -286,8 +286,6 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <!-- Arrows -->
     <path class="arrow" d="M 684 115 L 660 115"/>
     <path class="arrow" d="M 340 115 L 317 115"/>
-    <path class="arrow arrow-weak" d="M 500 302 L 500 356"/>
-    <text class="caption" x="508" y="335">+ [traits: AppleInternal]</text>
     <path class="arrow arrow-weak" d="M 836 302 L 836 356"/>
     <text class="caption" x="844" y="335">+ [traits: AppKitPlus]</text>
     <path class="arrow arrow-weak" d="M 620 302 L 730 356"/>
@@ -296,7 +294,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <text class="caption" x="676" y="324">existing</text>
   </svg>
   </div>
-  <p class="figure-caption">四层 target 落点与新增的两条条件依赖边：严格无环 DAG，默认构建零新增依赖。</p>
+  <p class="figure-caption">四层 target 落点与新增的条件依赖边（UIFoundationAppleInternal → AppKitPlus）：严格无环 DAG，UIFoundationAppKit 零私有头依赖。</p>
 
   <div class="figure">
   <svg viewBox="0 0 1000 240" role="img" aria-label="Scroll pocket composition layout">
@@ -333,7 +331,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <table>
     <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
     <tbody>
-      <tr><td><code>Package.swift</code> · <code>Package.resolved</code></td><td><span class="tag tag-changed">修改</span></td><td>补两条 trait 条件依赖边并更新 <code>originHash</code></td><td>维持无环 DAG 与默认零新增依赖</td><td class="numeric">1</td></tr>
+      <tr><td><code>Package.swift</code> · <code>Package.resolved</code></td><td><span class="tag tag-changed">修改</span></td><td>给 <code>UIFoundationAppleInternal</code> 补 <code>AppKitPlus</code> 条件边并更新 <code>originHash</code></td><td>承载 <code>ScrollPocketFilterControlBar</code> 且保持默认零新增依赖</td><td class="numeric">1</td></tr>
       <tr><td><code>UIFoundationUtilities/StackedHeightSharing.swift</code></td><td><span class="tag tag-added">新增</span></td><td>跨平台水位线分高算法</td><td>供多面板视图公平分高</td><td class="numeric">2</td></tr>
       <tr><td><code>UIFoundationToolbox/AppKit/EventMonitor.swift</code></td><td><span class="tag tag-added">新增</span></td><td>RAII 全局/局部事件监听器（含 <code>invalidate()</code>）</td><td>防止监听泄漏</td><td class="numeric">2</td></tr>
       <tr><td><code>UIFoundationToolbox/AppKit/NSEvent+.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>.box</code> 新增 <code>isReturnKeyPress</code> / <code>isDeleteKeyPress</code></td><td>避免 <code>.function</code>/<code>.numericPad</code> 误杀</td><td class="numeric">2</td></tr>
@@ -534,17 +532,18 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>5 条，最近一条：2026-12-21 Accepted</summary>
+    <summary>6 条，最近一条：2026-12-21 实测修正</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
         <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
         <tbody>
           <tr><td class="numeric">2026-12-21</td><td>Created as Draft</td><td>启动可复用 UI 抽取第一批：将零业务的通用控件、工具与 <code>AppleInternal</code> 滚动口袋布局上移至 <code>UIFoundation</code>，轻量提案，暂不回接 <code>RuntimeViewer</code>。</td></tr>
-          <tr><td class="numeric">2026-12-21</td><td>架构定案</td><td><code>StatefulOutlineView</code> 留在无 trait 的 <code>UIFoundationAppKit</code>，借条件 <code>UIFoundationAppleInternalObjC</code> 边关闭行高估算；<code>UIFoundationAppleInternal</code> 增条件 <code>AppKitPlus</code> 边承载 <code>ScrollPocketFilterControlBar</code>。</td></tr>
+          <tr><td class="numeric">2026-12-21</td><td>架构定案</td><td><code>StatefulOutlineView</code> 留在无 trait 的 <code>UIFoundationAppKit</code>；<code>UIFoundationAppleInternal</code> 增条件 <code>AppKitPlus</code> 边承载 <code>ScrollPocketFilterControlBar</code>。</td></tr>
           <tr><td class="numeric">2026-12-21</td><td>API 命名定案</td><td>去除下游痕迹并贴合 <code>.box</code>：<code>LineNumberRulerView</code>、<code>ScrollPocketFilterControlBar</code>（<code>open</code>）、<code>NSImage.box.applyingApplicationIconMask()</code>、<code>NSEvent</code> / <code>NSAppearance</code> 入 <code>.box</code>、<code>Divider(orientation:)</code> 默认 <code>.horizontal</code>。</td></tr>
           <tr><td class="numeric">2026-12-21</td><td>范围取舍</td><td>延后 <code>WordCloud</code> 与 <code>TabStripView</code>，不导出 <code>Then</code>，不迁入 <code>makeForStackedNavigatorLayout()</code>。</td></tr>
           <tr><td class="numeric">2026-12-21</td><td>Accepted</td><td>用户批准提案，启动 6 步实现。</td></tr>
+          <tr><td class="numeric">2026-12-21</td><td>实测修正</td><td>全 trait 构建实测 <code>UIFoundationAppKit</code> 导入 <code>UIFoundationAppleInternalObjC</code> 会因 <code>NSView_Private.h</code> 的 <code>&lt;CALayerDelegate&gt;</code> 导致 <code>FilterSearchField</code> 报冗余遵循错误；撤回该条件边，改为 <code>StatefulOutlineView</code> 在 <code>#if AppleInternal</code> 下经 ObjC runtime 调用 <code>_setEstimatesRowHeights:</code>。</td></tr>
         </tbody>
       </table>
       </div>

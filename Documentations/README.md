@@ -8,7 +8,7 @@
 
 ## 使用指南
 
-十九篇都是完整指南：怎么用、宿主必须遵守什么契约、有哪些已知偏离，以及维护时看似能简化、实则不能动的实现细节。
+二十篇都是完整指南：怎么用、宿主必须遵守什么契约、有哪些已知偏离，以及维护时看似能简化、实则不能动的实现细节。
 **接入或修改任何一个组件前先读对应那篇。** 根目录的 `AGENTS.md` 只给每个组件留一行指向这里，细节一律写在指南里。
 
 - [MainMenu](MainMenu.md) —— 纯代码构建 MainMenu.xib 等价的标准主菜单，四级粒度自定义，
@@ -48,6 +48,9 @@
 - [TextFinder](TextFinder.md) —— 表格与大纲视图的 ⌘F 查找。**含一条踩了就静默出错的契约**：
   宿主禁止直接调用 `textFinder.performAction(_:)`，必须走 `textFinderClient.performTextFinderAction(_:)`
   —— 索引是惰性的，直接调会搜到空文档且不报错。另有表格的 run-length 快路径与大纲的外部索引机制。
+- [StatefulOutlineView](StatefulOutlineView.md) —— 面向侧栏与导航树的 `OutlineView` 子类：过滤态展开/选中恢复、
+  按层批量展开、避开悬浮栏与浮动分组头滚动、`reloadData()` 在屏 cell 复用、带版本陈旧保护的防抖展开持久化、
+  macOS 27 单选拖拽回退，以及在开启 `AppleInternal` trait 时自动关闭行高估算防叠行。
 - [UIFoundationWindowedRows](WindowedRows.md) —— 上百万行表格的数据层：按需取行的来源、只留可见行附近几个窗口的缓存、
   后台搜索与串起它们的控制器，不依赖本库别的 target，与界面无关的模块可以直接用。七条签名上看不出的契约（`fetch` 必须是
   纯函数、别在主线程读行数、两种事件要转交缓存、扫描全部行时绕开缓存等），以及表格那边的约定。
@@ -88,7 +91,8 @@
   私有方法会在小版本之间消失（27.0 的 `_registeredPocketContainersOnEdge:` 在 27.2 已删）。几个滚动视图并排伸到标题栏底下时，
   除第一个外它们上方的标题栏只剩平的窗口底色：用独立的 `ScrollPocketView` 盖住它们（Xcode 编辑区的做法），或用
   `NSView.box.titlebarBackdropGroupName` 给各自起一个 backdrop 分组。滚动条常显时，`scrollPocketSeparatorsStopAtScroller`
-  让 pocket 的分隔线停在竖滚动条前，不再从滑轨上横穿过去（浮动分组标题下最常见）。
+  让 pocket 的分隔线停在竖滚动条前，不再从滑轨上横穿过去（浮动分组标题下最常见）。另提供 `NavigatorScrollViewLayout`、
+  `ScrollPocketBarView`、`ScrollPocketFilterControlBar`（`AppKitPlus`）与 `ToolbarScrollPocketContainerView` 四个高阶组合类型。
 - [ToolbarCenteredItemWidth](ToolbarCenteredItemWidth.md) —— `AppleInternal` trait 下的
   `toolbar.box.preferredCenteredItemWidthRatio`：让 `centeredItemIdentifiers` 指定的那一项按工具栏宽度的比例取宽、
   随窗口缩放（Xcode 26 的 Activity View 占 40%）。**含一条踩了就整个不生效的契约**：算出的宽度小于项的最小宽度时，

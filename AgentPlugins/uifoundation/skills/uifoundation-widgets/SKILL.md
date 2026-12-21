@@ -25,7 +25,8 @@ Read the package source rather than guessing. SwiftPM checks it out at
 
 | Looking for | Directory |
 |---|---|
-| Widget subclasses (`Button`, `Label`, `TextField`, `ScrollView`, `FlippedClipView`, `TableView`, `OutlineView`, `Divider`, …) and the view bases `LayerBackedView` / `XiblessView` | `Sources/UIFoundationAppKit/Base/`, `…/Text/` |
+| Widget subclasses (`Button`, `LoadingButton`, `TagButton`, `SwitchButton`/`CheckboxButton`, `Label`, `TextField`, `LineNumberRulerView`, `ScrollView`, `FlippedClipView`, `TableView`, `OutlineView`, `StatefulOutlineView`, `Divider`, …) and the view bases `LayerBackedView` / `XiblessView` | `Sources/UIFoundationAppKit/Base/`, `…/Button/`, `…/Text/` |
+| Layout coordinators, benchmark tools & pure algorithms (`FloatingBarSafeAreaLayout`, `StackedHeightSharing`, `ScrollViewScrollingBenchmark`, `FrameTimingSummary`, `EventMonitor`, `DeviceGlyph`) | `Sources/UIFoundationAppKit/{Layout,Benchmark}/`, `Sources/UIFoundationUtilities/`, `Sources/UIFoundationToolbox/AppKit/` |
 | Declarative stacks, `Spacer`, `MaxSpacer` | `Sources/UIFoundationShared/View/StackView/` |
 | Toolbar builder and items | `Sources/UIFoundationAppKit/Toolbar/` |
 | Menu builder | `Sources/UIFoundationAppKit/Menu/` |
@@ -53,13 +54,26 @@ grep -rn "public func" "$CHECKOUT/UIFoundationShared/View/StackView/StackViewNam
 
 ```swift
 // A scroll view + its document view, wired and single-column, in one line.
-private let (scrollView, outlineView): (NSScrollView, OutlineView) =
-    OutlineView.scrollableSingleColumnOutlineView()
+private let (scrollView, outlineView): (NSScrollView, StatefulOutlineView) =
+    StatefulOutlineView.scrollableSingleColumnOutlineView()
 // Also: scrollableOutlineView(), scrollableTableView(), scrollableSingleColumnTableView(),
+//       SelfSizingTableView.scrollableNavigationListTableView(),
 //       scrollableCollectionView(), scrollableGridView(), scrollableDocumentView()
 // Every one sets documentView and hasVerticalScroller; the single-column ones also set
 // headerView = nil and add the column. AppKit makes the first column added the outline
 // column, so do not set outlineTableColumn again.
+// Prefer `StatefulOutlineView` for filterable/persistent navigator trees (handles macOS 27
+// single-selection drag, on-screen cell reuse across reloadData, pinned-content reveal,
+// coalesced expansion autosave, and disables row-height estimation under `AppleInternal`).
+// Prefer `Divider(orientation:)` over a raw separator `NSBox` so split-view dividers never lock.
+
+// Useful `.box` & toolbox helpers:
+// - `event.box.isReturnKeyPress` / `event.box.isDeleteKeyPress` (safe with `.numericPad`/`.function`)
+// - `appearance.box.nonVibrantVariant` / `vibrantVariant` (and `vibrancyCompositingFilter` under `AppleInternal`)
+// - `image.box.applyingApplicationIconMask()` (continuous superellipse mask)
+// - `DeviceGlyph.image(forModelIdentifier:operatingSystemVersion:isSimulator:)`
+// - `EventMonitor` (RAII local/global NSEvent monitor cleanup)
+// - `StackedHeightSharing.heights(for:spacing:in:)` (water-filling multi-pane height split)
 
 // A scroll view whose content starts at the top left, for a document that is not flipped
 // (a stack view, a plain NSView). Works on any scroll view class and returns that class.

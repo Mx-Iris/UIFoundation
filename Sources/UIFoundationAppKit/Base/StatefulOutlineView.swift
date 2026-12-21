@@ -2,7 +2,7 @@
 
 import AppKit
 #if AppleInternal
-import UIFoundationAppleInternalObjC
+import ObjectiveC.runtime
 #endif
 
 /// An ``OutlineView`` subclass for sidebar and navigator trees with state preservation,
@@ -263,12 +263,21 @@ open class StatefulOutlineView: OutlineView {
     open override var delegate: (any NSOutlineViewDelegate)? {
         didSet {
             #if AppleInternal
-            if Self.instancesRespond(to: #selector(setter: NSTableView._estimatesRowHeights)) {
-                _estimatesRowHeights = false
-            }
+            disableRowHeightEstimationIfSupported()
             #endif
         }
     }
+
+    #if AppleInternal
+    private static let setEstimatesRowHeightsSelector = NSSelectorFromString("_setEstimatesRowHeights:")
+
+    private func disableRowHeightEstimationIfSupported() {
+        guard let method = class_getInstanceMethod(type(of: self), Self.setEstimatesRowHeightsSelector) else { return }
+        typealias SetEstimatesRowHeightsIMP = @convention(c) (AnyObject, Selector, Bool) -> Void
+        let setEstimatesRowHeights = unsafeBitCast(method_getImplementation(method), to: SetEstimatesRowHeightsIMP.self)
+        setEstimatesRowHeights(self, Self.setEstimatesRowHeightsSelector, false)
+    }
+    #endif
 
     // MARK: - Mouse Tracking
 
