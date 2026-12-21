@@ -424,7 +424,7 @@ extension FrameworkToolbox where Base: NSAppearance {
    - 行为：`FloatingBarSafeAreaLayout` 在首帧布局与悬浮栏改高时同帧更新 `coveredView.additionalSafeAreaInsets.top`。
    - 行为：`ChoiceFilterControlBarItem` 在开启 `AppKitPlus` 时自动构造空白第 0 项 face item、支持选中与反选且编程赋值不误触发回调。
    - 行为：`SelfSizingTableView.scrollableNavigationListTableView()` 配置 `refusesFirstResponder = true` 且在 `.inset` 后维持 `selectionHighlightStyle == .none`。
-4. **迁入重型视图与滚动基准并迁移回归测试** —— `StatefulOutlineView`、`LineNumberRulerView`、`FrameTimingSummary`、`ScrollViewScrollingBenchmark`
+4. **[x] 迁入重型视图与滚动基准并迁移回归测试** —— `StatefulOutlineView`、`LineNumberRulerView`、`FrameTimingSummary`、`ScrollViewScrollingBenchmark`
    - 行为：`StatefulOutlineView` 通过 6 组核心回归测试（过滤态展开与选中保护、按层批量展开、避开悬浮栏与浮动分组头滚动、`reloadData()` 在屏 cell 复用、防抖展开持久化与版本陈旧保护、`#if AppleInternal` 下重设 `delegate` 自动关行高估算）。
    - 行为：`LineNumberRulerView` 正确解析 TextKit 2 段落首行行号并在内容变化后刷新槽宽。
    - 行为：`FrameTimingSummary` 与 `ScrollViewScrollingBenchmark.originY` 通过帧预算、掉帧比例、百分位与折返计算测试。
