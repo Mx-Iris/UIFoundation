@@ -417,7 +417,7 @@ extension FrameworkToolbox where Base: NSAppearance {
    - 行为：`NSImage.box.applyingApplicationIconMask()` 裁剪正方形图标为连续圆角超椭圆、保留点尺寸且原样返回非正方形图。
    - 行为：`DeviceGlyph` 区分实体机三色渐变与模拟器单色，型号优先于平台且未知 iOS 型号回退到 iPhone。
    - 行为：`EventMonitor` 在 `invalidate()` 与释放时安全撤销监听，`NSAppearance.box` 正确往返活力与非活力外观。
-3. **迁入 AppKit 控件、布局与 `Divider` 修复并补齐测试** —— `Divider`、`LoadingButton`、`TagButton`、`SwitchButton`、`SelfSizingTableView`、`FloatingBarSafeAreaLayout`、`ChoiceFilterControlBarItem`
+3. **[x] 迁入 AppKit 控件、布局与 `Divider` 修复并补齐测试** —— `Divider`、`LoadingButton`、`TagButton`、`SwitchButton`、`SelfSizingTableView`、`FloatingBarSafeAreaLayout`、`ChoiceFilterControlBarItem`
    - 行为：`Divider()` 与 `Divider(orientation: .vertical)` 返回对应轴的固有尺寸，且不再锁死 `NSSplitViewController` 侧栏分隔线。
    - 行为：`LoadingButton` 加载态隐藏文字与图标并禁用点击，恢复后原样还原，零 `SnapKit` 依赖。
    - 行为：`TagButton` 在 `isClickable == false` 时 `hitTest` 返回 `nil` 透传给所在行并切换无障碍角色为 `.staticText`。

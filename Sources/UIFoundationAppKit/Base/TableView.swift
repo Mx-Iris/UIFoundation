@@ -87,6 +87,40 @@ open class SelfSizingTableView: SingleColumnTableView {
         super.noteNumberOfRowsChanged()
         invalidateIntrinsicContentSize()
     }
+
+    /// Builds a navigation list: a ``SelfSizingTableView`` inside a ``SelfSizingScrollView``,
+    /// configured so clicking a row navigates without stealing focus or flashing a selection
+    /// highlight.
+    ///
+    /// - Parameter minimumHeight: Minimum height assigned to the scroll view's
+    ///   `minimumContentSize`. Defaults to `80`.
+    public static func scrollableNavigationListTableView(
+        minimumHeight: CGFloat = 80
+    ) -> (scrollView: SelfSizingScrollView, tableView: SelfSizingTableView) {
+        let (scrollView, tableView): (SelfSizingScrollView, SelfSizingTableView) = SelfSizingTableView.scrollableTableView()
+
+        tableView.do {
+            $0.backgroundColor = .clear
+            $0.headerView = nil
+            $0.allowsMultipleSelection = false
+            $0.allowsEmptySelection = true
+            $0.usesAutomaticRowHeights = true
+            $0.style = .inset
+            $0.refusesFirstResponder = true
+            // Assign after `style`: setting `NSTableView.style` resets `selectionHighlightStyle`.
+            $0.selectionHighlightStyle = .none
+        }
+
+        scrollView.do {
+            $0.hidesVisualEffectView = true
+            $0.autohidesScrollers = true
+            $0.backgroundColor = .clear
+            $0.minimumContentSize.height = minimumHeight
+            $0.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        }
+
+        return (scrollView, tableView)
+    }
 }
 
 public protocol TableViewProtocol: NSTableView {}
