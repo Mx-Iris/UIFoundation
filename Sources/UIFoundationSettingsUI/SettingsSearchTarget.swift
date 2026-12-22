@@ -30,6 +30,7 @@ extension View {
 /// The scroll identity `settingsSearchTarget(_:)` gives its view.
 ///
 /// Only this module creates one, so it never equals an `.id` the host put on its own views.
+@available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
 struct SettingsSearchTargetIdentifier: Hashable {
     let itemID: SettingsSearchItem.ID
 }
