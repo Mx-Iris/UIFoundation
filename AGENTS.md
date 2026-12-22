@@ -582,7 +582,7 @@ the file system, so no project edit is needed to add, move or delete a file.
   used to sit here moved there on 2026-10-29; write new Catalyst research there, not here.
 - `AgentPlugins/uifoundation/skills/` holds `uifoundation-widgets` and `uifoundation-settings-layer`.
   A change to the public API they describe — a widget, a builder, a `.box` helper, the settings types
-  — updates the affected skill in the same commit and bumps `version` in both
-  `AgentPlugins/uifoundation/.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`: Claude Code
-  and Codex update an installed plugin only when that version changes.
+  — updates the affected skill in the same commit and bumps `version` in all three
+  `AgentPlugins/uifoundation/{.claude-plugin,.codex-plugin,.antigravity-plugin}/plugin.json` files:
+  Claude Code and Codex update an installed plugin only when that version changes.
 </important>

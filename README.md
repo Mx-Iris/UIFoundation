@@ -433,10 +433,17 @@ codex plugin marketplace add Mx-Iris/UIFoundation
 codex plugin add uifoundation@uifoundation
 ```
 
+**Antigravity**:
+
+```bash
+agy plugin install https://github.com/Mx-Iris/UIFoundation/tree/main/AgentPlugins/uifoundation
+```
+
 An installed plugin only picks up a new release when its `version` changes. To pull one in:
 `claude plugin marketplace update uifoundation` then
 `claude plugin update uifoundation@uifoundation` for Claude Code,
-`codex plugin marketplace upgrade uifoundation` for Codex.
+`codex plugin marketplace upgrade uifoundation` for Codex, or re-run the `agy plugin install`
+command above for Antigravity.
 
 ## Dependencies
 
