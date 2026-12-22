@@ -118,6 +118,47 @@ struct NavigatorScrollViewLayoutTests {
         #expect(originAfterTopShrink == expectedMaxAfterTopShrink)
     }
 
+    /// What a tab view does to a page: it takes the page's view out of the window while another tab is up. Out there the
+    /// safe area from outside is gone, which is no change of the bars.
+    @available(macOS 26.0, *)
+    @Test("a list scrolled to its end is still there after its view was out of the window")
+    func leavingTheWindowKeepsTheScrollPosition() throws {
+        let fixture = Fixture(bottomOverlayHeight: 44)
+        defer { fixture.tearDown() }
+        let hostView = fixture.moveContainerViewIntoHost(topInset: 80)
+        try #require(fixture.clipView.contentInsets.top == CGFloat(88))
+        let documentHeight = try #require(fixture.scrollView.documentView).frame.height
+        fixture.scroll(toDistanceFromTop: documentHeight - fixture.clipView.bounds.height + fixture.clipView.contentInsets.bottom + fixture.clipView.contentInsets.top)
+        let originAtTheEnd = fixture.clipView.bounds.minY
+        try #require(originAtTheEnd > 1000)
+
+        fixture.containerView.removeFromSuperview()
+        fixture.layoutAndDisplay()
+        fixture.addContainerView(to: hostView)
+        fixture.layoutAndDisplay()
+
+        #expect(fixture.clipView.bounds.minY == originAtTheEnd)
+        #expect(fixture.clipView.contentInsets.top == CGFloat(88))
+    }
+
+    @available(macOS 26.0, *)
+    @Test("a safe area that changed while the view was out of the window is followed once it is back")
+    func safeAreaChangedOutOfTheWindowIsFollowedOnReturn() throws {
+        let fixture = Fixture(bottomOverlayHeight: 44)
+        defer { fixture.tearDown() }
+        let hostView = fixture.moveContainerViewIntoHost(topInset: 80)
+        try #require(fixture.clipView.contentInsets.top == CGFloat(88))
+
+        fixture.containerView.removeFromSuperview()
+        fixture.layoutAndDisplay()
+        hostView.additionalSafeAreaInsets.top = 40
+        fixture.addContainerView(to: hostView)
+        fixture.layoutAndDisplay()
+
+        #expect(fixture.clipView.contentInsets.top == CGFloat(48))
+        #expect(fixture.clipView.contentInsets.bottom == CGFloat(44))
+    }
+
     @available(macOS 26.0, *)
     @Test("explicit invalidate() is idempotent, unregisters top and bottom containers, and stops further layout updates")
     func explicitInvalidateUnregistersContainersAndStopsUpdates() {
@@ -454,7 +495,29 @@ extension NavigatorScrollViewLayoutTests {
             layoutAndDisplay()
         }
 
+        /// Puts the container into a view that stays in the window and has the safe area, as a tab view's page is.
+        func moveContainerViewIntoHost(topInset: CGFloat) -> NSView {
+            let hostView = NSView()
+            window.contentView = hostView
+            hostView.additionalSafeAreaInsets = NSEdgeInsets(top: topInset, left: 0, bottom: 0, right: 0)
+            addContainerView(to: hostView)
+            layoutAndDisplay()
+            return hostView
+        }
+
+        func addContainerView(to hostView: NSView) {
+            containerView.translatesAutoresizingMaskIntoConstraints = false
+            hostView.addSubview(containerView)
+            NSLayoutConstraint.activate([
+                containerView.topAnchor.constraint(equalTo: hostView.topAnchor),
+                containerView.bottomAnchor.constraint(equalTo: hostView.bottomAnchor),
+                containerView.leadingAnchor.constraint(equalTo: hostView.leadingAnchor),
+                containerView.trailingAnchor.constraint(equalTo: hostView.trailingAnchor),
+            ])
+        }
+
         func layoutAndDisplay() {
+            window.contentView?.layoutSubtreeIfNeeded()
             containerView.layoutSubtreeIfNeeded()
             window.displayIfNeeded()
         }
