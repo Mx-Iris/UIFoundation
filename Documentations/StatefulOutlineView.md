@@ -4,7 +4,7 @@
 过滤态展开/选中恢复、按层批量展开、避开悬浮栏与浮动分组头滚动、`reloadData()` 在屏 cell 复用、防抖展开持久化、
 macOS 27 单选拖拽回退，以及在开启 `AppleInternal` trait 时自动关闭行高估算防叠行。
 
-决策记录见 [`Evolutions/draft-reusable-appkit-widgets-and-scroll-pocket-layout.md`](Evolutions/draft-reusable-appkit-widgets-and-scroll-pocket-layout.md)。
+决策记录见 [`Evolutions/0054-reusable-appkit-widgets-and-scroll-pocket-layout.md`](Evolutions/0054-reusable-appkit-widgets-and-scroll-pocket-layout.md)。
 
 ## 用法
 

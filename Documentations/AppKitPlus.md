@@ -316,6 +316,6 @@ The collision survey done at the bump, on 0.24.0's shipped headers
   `.swiftinterface` survey.
 - Evolution [`0044`](Evolutions/0044-appkitplus-owns-layer-backed-view-appearance.md) — the 0.24.0 floor; `LayerBackedView`'s
   appearance under the trait.
-- Evolution [`draft-reusable-appkit-widgets-and-scroll-pocket-layout`](Evolutions/draft-reusable-appkit-widgets-and-scroll-pocket-layout.md) — `ChoiceFilterControlBarItem` and `UIFoundationAppleInternal`'s conditional `AppKitPlus` dependency for `ScrollPocketFilterControlBar`.
+- Evolution [`0054`](Evolutions/0054-reusable-appkit-widgets-and-scroll-pocket-layout.md) — `ChoiceFilterControlBarItem` and `UIFoundationAppleInternal`'s conditional `AppKitPlus` dependency for `ScrollPocketFilterControlBar`.
 - [LayerBackground.md](LayerBackground.md) — the background pipeline `LayerBackedView` is built on
   without the trait.

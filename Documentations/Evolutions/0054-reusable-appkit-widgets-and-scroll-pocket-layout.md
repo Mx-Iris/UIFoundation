@@ -1,13 +1,13 @@
-# Draft - 通用 AppKit 控件、工具与滚动口袋布局
+# 0054 - 通用 AppKit 控件、工具与滚动口袋布局
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-21
-- **最后更新**: 2026-12-21
+- **最后更新**: 2026-12-22
 - **所属愿景**: 无
 - **关联提案**: [`0026`](0026-table-view-row-height-estimation.md)、[`0029`](0029-scroll-view-scroll-pockets.md)、[`0038`](0038-scroll-pockets-across-scroll-views.md)、[`0046`](0046-scroll-pocket-separators-stop-at-scroller.md)
 - **实现分支 / PR**: `feature/reusable-appkit-widgets-and-scroll-pocket-layout`
-- **配套文档**: 待定 —— 落地时登记 `StatefulOutlineView.md` 及 `ScrollPockets.md`、`AppKitPlus.md` 更新
+- **配套文档**: [`StatefulOutlineView.md`](../StatefulOutlineView.md)、[`ScrollPockets.md`](../ScrollPockets.md)、[`AppKitPlus.md`](../AppKitPlus.md)
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -467,3 +467,4 @@ extension FrameworkToolbox where Base: NSAppearance {
 | 2026-12-21 | 实测修正 | 全 trait 构建实测发现 `UIFoundationAppKit` 导入 `UIFoundationAppleInternalObjC` 会因 `NSView_Private.h` 的 `<CALayerDelegate>` 导致 `FilterSearchField` 报冗余遵循错误；撤回该条件边，改为 `StatefulOutlineView` 在 `#if AppleInternal` 下经 ObjC runtime 动态调用 `_setEstimatesRowHeights:`。 |
 | 2026-12-21 | 模块落点与边界完善 | 核查发现 `UIFoundation` 伞包未 `@_exported import UIFoundationToolbox`，将顶层类型 `DeviceGlyph` 与 `EventMonitor` 落位到 `UIFoundationAppKit/Utilities/` 以确保 `import UIFoundation` 直接可见；同时补齐 `StatefulOutlineView` 过滤态空展开折叠、切换 `expansionAutosaveName` 失效待写与同轮次版本刷新、`LoadingButton` 恢复 `isEnabled`、`LineNumberRulerView` 绑定延迟 `scrollView` 与空文档字号回退、`NavigatorScrollViewLayout.invalidate()` 与 `constrainBoundsRect` 滚动钳位、`ScrollViewScrollingBenchmark` 负位移折返，以及动态 ObjC 方法签名对齐 `ObjCBool`，并同步 `AppKitPlus.md`。 |
 | 2026-12-21 | 实现完成 | 实现完成，待用户看过后收尾；文档同步已覆盖 `StatefulOutlineView.md`、`ScrollPockets.md`、`AppKitPlus.md`、`Documentations/README.md`、`AGENTS.md` 与 `uifoundation-widgets` 插件（`1.11.0`），无新增术语需登记。 |
+| 2026-12-22 | Implemented | 正式收尾编号 `0054` 并合入 `main`；配套文档已登记 `StatefulOutlineView.md`、`ScrollPockets.md`、`AppKitPlus.md`，确认无新增本库专有术语需登记。 |

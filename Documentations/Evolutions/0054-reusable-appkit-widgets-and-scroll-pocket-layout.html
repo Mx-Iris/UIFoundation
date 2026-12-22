@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 通用 AppKit 控件、工具与滚动口袋布局</title>
+<title>0054 - 通用 AppKit 控件、工具与滚动口袋布局</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,13 +177,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 通用 AppKit 控件、工具与滚动口袋布局</h1>
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">0054</span></p>
+  <h1><span class="proposal-number">0054</span> 通用 AppKit 控件、工具与滚动口袋布局</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-21</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-22</dd></div>
     <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
-    <div><dt>原文</dt><dd><code>draft-reusable-appkit-widgets-and-scroll-pocket-layout.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0054-reusable-appkit-widgets-and-scroll-pocket-layout.md</code></dd></div>
   </dl>
 </header>
 
@@ -541,7 +541,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>8 条，最近一条：2026-12-21 实现完成</summary>
+    <summary>9 条，最近一条：2026-12-22 Implemented</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -555,6 +555,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-21</td><td>实测修正</td><td>全 trait 构建实测 <code>UIFoundationAppKit</code> 导入 <code>UIFoundationAppleInternalObjC</code> 会因 <code>NSView_Private.h</code> 的 <code>&lt;CALayerDelegate&gt;</code> 导致 <code>FilterSearchField</code> 报冗余遵循错误；撤回该条件边，改为 <code>StatefulOutlineView</code> 在 <code>#if AppleInternal</code> 下经 ObjC runtime 调用 <code>_setEstimatesRowHeights:</code>。</td></tr>
           <tr><td class="numeric">2026-12-21</td><td>模块落点与边界完善</td><td>将顶层类型 <code>DeviceGlyph</code> 与 <code>EventMonitor</code> 落位到 <code>UIFoundationAppKit/Utilities/</code> 以经伞包直接导出；补齐大纲过滤、自动保存切换与同轮次版本刷新、<code>LoadingButton</code> 禁用态恢复、<code>LineNumberRulerView</code> 延迟绑定与空文档字号回退、<code>NavigatorScrollViewLayout.invalidate()</code> 与 <code>constrainBoundsRect</code> 滚动钳位、滚动基准负位移折返及 <code>ObjCBool</code> ABI 对齐，并同步 <code>AppKitPlus.md</code>。</td></tr>
           <tr><td class="numeric">2026-12-21</td><td>实现完成</td><td>实现完成，待用户看过后收尾；同步了指南、索引与插件（<code>1.11.0</code>），无新增术语。</td></tr>
+          <tr><td class="numeric">2026-12-22</td><td>Implemented</td><td>正式收尾编号 <code>0054</code> 并合入 <code>main</code>；配套文档已登记 <code>StatefulOutlineView.md</code>、<code>ScrollPockets.md</code>、<code>AppKitPlus.md</code>，无新增本库专有术语。</td></tr>
         </tbody>
       </table>
       </div>
