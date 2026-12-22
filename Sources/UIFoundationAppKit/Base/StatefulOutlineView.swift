@@ -168,6 +168,12 @@ open class StatefulOutlineView: OutlineView {
 
     // MARK: - Expanding Many Rows
 
+    /// Runs `changes` — expansions and collapses — as one update of the row table. Do not unwrap
+    /// the calls that go through it.
+    ///
+    /// Outside an update every `expandItem(_:)` rebuilds the rows below the item it expands, so
+    /// expanding many rows one by one costs the rows times the expansions: 540 expansions in a
+    /// 20,000-row list took 85 ms one at a time and 9.8 ms inside one update.
     private func performInOneRowUpdate(_ changes: () -> Void) {
         beginUpdates()
         changes()
@@ -355,6 +361,15 @@ open class StatefulOutlineView: OutlineView {
 
     // MARK: - Reusing the Cells on Screen
 
+    /// Hands out a cell kept from the cells on screen when the last `reloadData()` started, ahead
+    /// of AppKit's own reuse queue. Do not remove it, nor the call in `reloadData()` that keeps
+    /// the cells.
+    ///
+    /// AppKit's `reloadData()` throws away the cells on screen and makes a new one for every row
+    /// the next layout shows, whatever the number of rows in the list. In a sidebar reloading on
+    /// every keystroke of its filter that was 37 new cells, each laid out four or five times: about
+    /// 39 ms of a 48 to 74 ms keystroke. Handed back, the same cells are only rebound and laid out
+    /// twice, and a reload takes about half as long.
     open override func makeView(withIdentifier identifier: NSUserInterfaceItemIdentifier, owner: Any?) -> NSView? {
         if let keptCellView = cellViewsKeptAcrossReload[identifier]?.popLast() {
             keptCellView.prepareForReuse()
