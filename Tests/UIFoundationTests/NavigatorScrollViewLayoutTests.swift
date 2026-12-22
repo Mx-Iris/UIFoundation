@@ -127,10 +127,8 @@ struct NavigatorScrollViewLayoutTests {
         defer { fixture.tearDown() }
         let hostView = fixture.moveContainerViewIntoHost(topInset: 80)
         try #require(fixture.clipView.contentInsets.top == CGFloat(88))
-        let documentHeight = try #require(fixture.scrollView.documentView).frame.height
-        fixture.scroll(toDistanceFromTop: documentHeight - fixture.clipView.bounds.height + fixture.clipView.contentInsets.bottom + fixture.clipView.contentInsets.top)
+        try fixture.scrollToEnd()
         let originAtTheEnd = fixture.clipView.bounds.minY
-        try #require(originAtTheEnd > 1000)
 
         fixture.containerView.removeFromSuperview()
         fixture.layoutAndDisplay()
@@ -157,6 +155,63 @@ struct NavigatorScrollViewLayoutTests {
 
         #expect(fixture.clipView.contentInsets.top == CGFloat(48))
         #expect(fixture.clipView.contentInsets.bottom == CGFloat(44))
+    }
+
+    @available(macOS 26.0, *)
+    @Test("a list scrolled to its end under a top overlay is still there after its view was out of the window")
+    func leavingTheWindowKeepsTheScrollPositionUnderATopOverlay() throws {
+        let fixture = Fixture(topOverlayHeight: 72, bottomOverlayHeight: 44)
+        defer { fixture.tearDown() }
+        let hostView = fixture.moveContainerViewIntoHost(topInset: 80)
+        try #require(fixture.clipView.contentInsets.top == CGFloat(160))
+        try fixture.scrollToEnd()
+        let originAtTheEnd = fixture.clipView.bounds.minY
+
+        fixture.containerView.removeFromSuperview()
+        fixture.layoutAndDisplay()
+        fixture.addContainerView(to: hostView)
+        fixture.layoutAndDisplay()
+
+        #expect(fixture.clipView.contentInsets.top == CGFloat(160))
+        #expect(fixture.clipView.bounds.minY == originAtTheEnd)
+    }
+
+    @available(macOS 26.0, *)
+    @Test("a list scrolled to its end is not past it when the safe area shrank while its view was out of the window")
+    func safeAreaShrunkOutOfTheWindowDoesNotLeaveTheListPastItsEnd() throws {
+        let fixture = Fixture(bottomOverlayHeight: 44)
+        defer { fixture.tearDown() }
+        let hostView = fixture.moveContainerViewIntoHost(topInset: 80)
+        try fixture.scrollToEnd()
+        let originAtTheEnd = fixture.clipView.bounds.minY
+
+        fixture.containerView.removeFromSuperview()
+        fixture.layoutAndDisplay()
+        hostView.additionalSafeAreaInsets.top = 40
+        fixture.addContainerView(to: hostView)
+        fixture.layoutAndDisplay()
+
+        #expect(fixture.clipView.contentInsets.top == CGFloat(48))
+        #expect(fixture.clipView.bounds.minY == originAtTheEnd)
+    }
+
+    @available(macOS 26.0, *)
+    @Test("a list scrolled after shrinking insets held it at its end keeps the new position when they grow back")
+    func scrollingAfterBeingHeldAtTheEndIsKept() throws {
+        let fixture = Fixture(outsideTopInset: 80, bottomOverlayHeight: 44)
+        defer { fixture.tearDown() }
+        try fixture.scrollToEnd()
+        let originAtTheEnd = fixture.clipView.bounds.minY
+        fixture.containerView.additionalSafeAreaInsets.top = 40
+        fixture.layoutAndDisplay()
+        try #require(fixture.clipView.bounds.minY == originAtTheEnd)
+
+        fixture.scroll(toDistanceFromTop: 100)
+        fixture.containerView.additionalSafeAreaInsets.top = 80
+        fixture.layoutAndDisplay()
+
+        #expect(fixture.clipView.contentInsets.top == CGFloat(88))
+        #expect(fixture.clipView.bounds.minY + fixture.clipView.contentInsets.top == CGFloat(100))
     }
 
     @available(macOS 26.0, *)
@@ -493,6 +548,13 @@ extension NavigatorScrollViewLayoutTests {
             clipView.scroll(to: NSPoint(x: 0, y: distance - clipView.contentInsets.top))
             scrollView.reflectScrolledClipView(clipView)
             layoutAndDisplay()
+        }
+
+        func scrollToEnd() throws {
+            let documentHeight = try #require(scrollView.documentView).frame.height
+            let originAtTheEnd = documentHeight - clipView.bounds.height + clipView.contentInsets.bottom
+            scroll(toDistanceFromTop: originAtTheEnd + clipView.contentInsets.top)
+            try #require(clipView.bounds.minY == originAtTheEnd)
         }
 
         /// Puts the container into a view that stays in the window and has the safe area, as a tab view's page is.

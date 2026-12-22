@@ -48,6 +48,8 @@ public final class NavigatorScrollViewLayout: NSObject {
     private var registeredBottomPocketContainers: [NSView] = []
     private var safeAreaInsetsObservation: NSKeyValueObservation?
     private var isInvalidated = false
+    /// Set while an inset change left the list at the end of the document instead of where it was scrolled.
+    private var scrollPositionHeldAtEnd: ScrollPositionHeldAtEnd?
 
     public init(scrollView: NSScrollView, topOverlayViews: [NSView] = [], bottomOverlayViews: [NSView] = []) {
         self.scrollView = scrollView
@@ -171,7 +173,16 @@ public final class NavigatorScrollViewLayout: NSObject {
         )
         let previousContentInsets = clipView.contentInsets
         guard !NSEdgeInsetsEqual(previousContentInsets, contentInsets) else { return }
-        let scrolledDistance = clipView.bounds.minY + previousContentInsets.top
+        // A list the last change held at the document's end, and nobody scrolled since, goes by where it
+        // was before that. A tab view takes an unselected tab's page out of the window, which takes the
+        // safe area from outside away and brings it back later: measured from where the list is held, a
+        // list scrolled to its end would come back short of it by the bars' height.
+        let scrolledDistance = if let scrollPositionHeldAtEnd, scrollPositionHeldAtEnd.origin == clipView.bounds.minY {
+            scrollPositionHeldAtEnd.scrolledDistance
+        } else {
+            clipView.bounds.minY + previousContentInsets.top
+        }
+        scrollPositionHeldAtEnd = nil
         clipView.contentInsets = contentInsets
         guard clipView.isFlipped else { return }
         var targetBounds = clipView.bounds
@@ -179,6 +190,16 @@ public final class NavigatorScrollViewLayout: NSObject {
         let constrainedOrigin = clipView.constrainBoundsRect(targetBounds).origin
         clipView.scroll(to: constrainedOrigin)
         scrollView.reflectScrolledClipView(clipView)
+        if constrainedOrigin.y < targetBounds.minY {
+            scrollPositionHeldAtEnd = ScrollPositionHeldAtEnd(scrolledDistance: scrolledDistance, origin: clipView.bounds.minY)
+        }
+    }
+
+    private struct ScrollPositionHeldAtEnd {
+        /// How far the list was scrolled from its top before the change.
+        let scrolledDistance: CGFloat
+        /// Where the change left the clip view's bounds.
+        let origin: CGFloat
     }
 
     private enum Edge {
