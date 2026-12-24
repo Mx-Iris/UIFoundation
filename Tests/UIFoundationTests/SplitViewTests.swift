@@ -8,6 +8,7 @@ import UIFoundation
 @MainActor
 struct SplitViewTests {
     /// Two panes one above the other in a window, the lower of which collapses.
+    @MainActor
     private final class TwoPanes {
         let splitViewController = XiblessSplitViewController()
         let window: NSWindow

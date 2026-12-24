@@ -149,6 +149,7 @@ struct FloatingPlatterViewTests {
 @MainActor
 struct FloatingPlatterContainerViewTests {
     /// A canvas with a container over the bottom of it, which holds two platters side by side.
+    @MainActor
     private final class Canvas {
         let rootView = NSView()
         let canvasView = NSView()

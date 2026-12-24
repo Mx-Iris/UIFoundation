@@ -21,6 +21,7 @@ struct FlexibleColumnLayoutTests {
 
     /// A table with the columns Name, Kind and Path, 100, 60 and 120 points wide, in a scroll view in a
     /// window.
+    @MainActor
     private final class TableWindow {
         let tableView: NSTableView
         let scrollView = NSScrollView()
