@@ -83,6 +83,12 @@ struct FlexibleColumnLayoutTests {
             layout()
         }
 
+        /// For a failure to say what went wrong.
+        var geometry: String {
+            let columnRects = tableView.tableColumns.indices.map { NSStringFromRect(tableView.rect(ofColumn: $0)) }
+            return "table \(tableView.frame), clip view \(scrollView.contentView.bounds), columns \(columnRects), unused \(unusedWidth)"
+        }
+
         /// How far the columns end before the far edge of what is in view, without the margin that the
         /// table's style leaves on both sides.
         var unusedWidth: CGFloat {
@@ -225,9 +231,9 @@ struct FlexibleColumnLayoutTests {
         let columnLayout = FlexibleColumnLayout(tableView: content.tableView)
         columnLayout.setFlexibleColumn(content.nameColumn)
         let widthWithoutScrollBar = content.nameColumn.width
+        content.scrollView.autohidesScrollers = false
         content.scrollView.scrollerStyle = .legacy
-        content.rows.count = 200
-        content.tableView.reloadData()
+        content.scrollView.tile()
         content.layout()
         #expect(content.nameColumn.width < widthWithoutScrollBar)
         #expect((CGFloat(0) ..< 1).contains(content.unusedWidth))
@@ -271,17 +277,21 @@ struct FlexibleColumnLayoutTests {
         content.tableView.userInterfaceLayoutDirection = .rightToLeft
         let columnLayout = FlexibleColumnLayout(tableView: content.tableView)
         columnLayout.setFlexibleColumn(content.nameColumn)
-        #expect((CGFloat(0) ..< 1).contains(content.unusedWidth))
+        #expect((CGFloat(0) ..< 1).contains(content.unusedWidth), "\(content.geometry)")
         content.setWidth(750)
-        #expect((CGFloat(0) ..< 1).contains(content.unusedWidth))
+        #expect((CGFloat(0) ..< 1).contains(content.unusedWidth), "\(content.geometry)")
+        content.setWidth(500)
+        #expect((CGFloat(0) ..< 1).contains(content.unusedWidth), "\(content.geometry)")
     }
 
     @Test("the layout does not keep the table")
     func doesNotKeepTheTable() {
-        var tableView: NSTableView? = NSTableView()
-        let columnLayout = FlexibleColumnLayout(tableView: tableView!)
-        #expect(columnLayout.tableView === tableView)
-        autoreleasepool { tableView = nil }
+        let columnLayout = autoreleasepool {
+            let tableView = NSTableView()
+            let columnLayout = FlexibleColumnLayout(tableView: tableView)
+            #expect(columnLayout.tableView === tableView)
+            return columnLayout
+        }
         #expect(columnLayout.tableView == nil)
         columnLayout.update()
     }
