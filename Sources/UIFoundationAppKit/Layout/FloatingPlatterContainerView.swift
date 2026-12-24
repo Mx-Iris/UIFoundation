@@ -19,8 +19,10 @@ import UIFoundationToolbox
 /// ])
 /// ```
 ///
+/// Subclass it to place the platters by a rule of your own, in `layout()`: give each its `fittingSize`.
+///
 /// From macOS 26 on the glass of all its platters is drawn in one go.
-public final class FloatingPlatterContainerView: XiblessView {
+open class FloatingPlatterContainerView: XiblessView {
     /// The view the platters are in: what the glass container shows, or a plain view before macOS 26.
     private let platterSuperview = NSView()
 
@@ -67,7 +69,7 @@ public final class FloatingPlatterContainerView: XiblessView {
 
     /// Only the platters take the mouse. An event goes to the view it hits and up from there, so one this
     /// view kept would never reach the canvas, which is beside it and not above it.
-    public override func hitTest(_ point: NSPoint) -> NSView? {
+    open override func hitTest(_ point: NSPoint) -> NSView? {
         let locationInView = superview.map { convert(point, from: $0) } ?? point
         let isOnPlatter = platterViews.contains { platterView in
             !platterView.isHidden && convert(platterView.bounds, from: platterView).contains(locationInView)
