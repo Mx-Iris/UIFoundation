@@ -22,7 +22,7 @@ struct FlexibleColumnLayoutTests {
     /// A table with the columns Name, Kind and Path, 100, 60 and 120 points wide, in a scroll view in a
     /// window.
     @MainActor
-    private final class TableWindow {
+    private final class TableWindow: NSObject {
         let tableView: NSTableView
         let scrollView = NSScrollView()
         let window: NSWindow
@@ -32,6 +32,8 @@ struct FlexibleColumnLayoutTests {
         let pathColumn = TableWindow.column("Path", width: 120)
         /// What the table's style leaves on either side of the columns, read before a layout touches them.
         private var margin: CGFloat = 0
+        /// Every width the clip view had since `recordClipViewWidths()`.
+        private(set) var clipViewWidths: [CGFloat] = []
 
         init(kind: TableKind, width: CGFloat = 600, style: NSTableView.Style = .inset, isInScrollView: Bool = true) {
             switch kind {
@@ -55,6 +57,7 @@ struct FlexibleColumnLayoutTests {
             window = NSWindow(
                 contentRect: NSRect(x: -6000, y: -6000, width: width, height: 300), styleMask: [.titled, .resizable], backing: .buffered, defer: false
             )
+            super.init()
             window.isReleasedWhenClosed = false
             window.contentView = scrollView
             if isInScrollView { putTableInScrollView() }
@@ -99,6 +102,19 @@ struct FlexibleColumnLayoutTests {
 
         func layout() {
             scrollView.layoutSubtreeIfNeeded()
+        }
+
+        /// Notes the widths of the clip view from now on, to tell that a scroll bar came and went.
+        func recordClipViewWidths() {
+            clipViewWidths = []
+            scrollView.contentView.postsFrameChangedNotifications = true
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(clipViewFrameDidChange(_:)), name: NSView.frameDidChangeNotification, object: scrollView.contentView
+            )
+        }
+
+        @objc private func clipViewFrameDidChange(_ notification: Notification) {
+            clipViewWidths.append(scrollView.contentView.frame.width)
         }
 
         func setWidth(_ width: CGFloat) {
@@ -290,9 +306,12 @@ struct FlexibleColumnLayoutTests {
         try content.makeRowsJustFitWithScrollBarsThatTakeRoom()
         #expect((CGFloat(0) ..< 1).contains(content.unusedWidth), "\(content.geometry)")
         // Wider than there is room for: the horizontal scroll bar comes, and with it the vertical one.
+        let clipViewWidth = content.scrollView.contentView.frame.width
+        content.recordClipViewWidths()
         content.kindColumn.width += 60
         content.scrollView.tile()
         content.layout()
+        #expect(content.clipViewWidths.contains { $0 < clipViewWidth }, "no scroll bar came: \(content.clipViewWidths)")
         #expect((CGFloat(0) ..< 1).contains(content.unusedWidth), "\(content.geometry)")
         #expect(content.kindColumn.width == CGFloat(120))
     }
@@ -305,8 +324,13 @@ struct FlexibleColumnLayoutTests {
         columnLayout.setFlexibleColumn(content.nameColumn, defaultWidth: 520)
         try content.makeRowsJustFitWithScrollBarsThatTakeRoom()
         #expect(content.nameColumn.width < CGFloat(520))
+        let clipViewWidth = content.scrollView.contentView.frame.width
+        content.recordClipViewWidths()
         columnLayout.setFlexibleColumn(content.pathColumn)
         #expect(content.nameColumn.width == CGFloat(520))
+        content.layout()
+        #expect(content.nameColumn.width == CGFloat(520))
+        #expect(content.clipViewWidths.contains { $0 < clipViewWidth }, "no scroll bar came: \(content.clipViewWidths)")
     }
 
     @Test("the table may get its scroll view later", arguments: TableKind.allCases)

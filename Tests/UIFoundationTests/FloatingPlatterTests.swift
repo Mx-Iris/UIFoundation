@@ -96,7 +96,7 @@ struct FloatingPlatterViewTests {
         #expect(platterView.frame.size == NSSize(width: 140, height: 40))
         if #available(macOS 26.0, *) {
             let glassView = try #require(descendants(of: platterView).compactMap { $0 as? NSGlassEffectView }.first)
-            #expect(glassView.contentView === secondContentView)
+            #expect(secondContentView.isDescendant(of: try #require(glassView.contentView)))
         }
         platterView.contentView = nil
         #expect(!secondContentView.isDescendant(of: platterView))

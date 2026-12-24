@@ -9,6 +9,7 @@ import AppKit
 ///
 /// ```swift
 /// let splitView = SplitView()
+/// splitView.isVertical = true   // side by side; a new split view has its panes one above the other
 /// splitView.dividerThickness = 8
 /// splitView.dividerColor = .clear
 /// splitViewController.splitView = splitView

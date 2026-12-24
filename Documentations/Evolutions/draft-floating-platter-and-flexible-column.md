@@ -195,7 +195,7 @@ open class FloatingPlatterContainerView: XiblessView {
   columnLayout.setFlexibleColumn(nameColumn)
 
   splitViewController.splitView = SplitView()
-  splitViewController.splitView.dividerThickness = 8
+  splitView.dividerThickness = 8
   ```
 
 - **胶囊的圆角**在 `layout()` 里按高度的一半设，高度变了就跟着变。

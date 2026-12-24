@@ -11,11 +11,13 @@ import UIFoundationToolbox
 /// ```
 ///
 /// The plate is as large as its content, which reaches its edges; leave a margin inside the content.
-/// Give it a place with constraints or by setting its frame. Of several plates over one canvas, put each
-/// in a ``FloatingPlatterContainerView``.
+/// Give it a place with constraints or by setting its frame. One placed by its frame takes the size of
+/// the content when it gets it; set its size to `fittingSize` again when the content's changes. Of
+/// several plates over one canvas, put each in a ``FloatingPlatterContainerView``.
 ///
 /// The plate keeps every click on it, also one between two controls, which would otherwise go on to the
-/// views the plate is in. Only an app linked against the macOS 26 SDK or later gets the glass.
+/// views the plate is in: with any mouse button, from the press to the release. Scrolling goes on. Only
+/// an app linked against the macOS 26 SDK or later gets the glass.
 public final class FloatingPlatterView: XiblessView {
     /// How round the corners of a plate are.
     public struct CornerStyle: Hashable, Sendable {
@@ -68,6 +70,10 @@ public final class FloatingPlatterView: XiblessView {
     /// The glass, or the material before macOS 26.
     private let plateView: NSView
 
+    /// What the content is in: a view of its own in the glass, or the material itself. Not the glass's
+    /// `contentView`, which the glass takes out of whatever superview it has by then when it gets another.
+    private let contentSuperview: NSView
+
     /// Makes a plate.
     ///
     /// - Parameters:
@@ -82,7 +88,12 @@ public final class FloatingPlatterView: XiblessView {
         self.cornerStyle = cornerStyle
         self.contentView = contentView
         if #available(macOS 26.0, *) {
-            plateView = NSGlassEffectView()
+            // Only its content view is certain to be in the glass rather than under it. The glass pins it to
+            // its edges.
+            let glassView = NSGlassEffectView()
+            contentSuperview = NSView()
+            glassView.contentView = contentSuperview
+            plateView = glassView
         } else {
             let materialView = NSVisualEffectView()
             materialView.material = fallbackMaterial
@@ -92,6 +103,7 @@ public final class FloatingPlatterView: XiblessView {
             materialView.layer?.cornerCurve = .continuous
             materialView.layer?.masksToBounds = true
             plateView = materialView
+            contentSuperview = materialView
         }
         super.init(frame: .zero)
         box.addSubview(plateView, fill: true)
@@ -104,15 +116,12 @@ public final class FloatingPlatterView: XiblessView {
             // First, so that the content's constraints have room from the start.
             setFrameSize(contentView.fittingSize)
         }
-        if #available(macOS 26.0, *), let glassView = plateView as? NSGlassEffectView {
-            // Only the content view is certain to be in the glass rather than under it. The glass pins it
-            // to its edges.
-            glassView.contentView = contentView
-        } else {
-            previousContentView?.removeFromSuperview()
-            if let contentView {
-                plateView.box.addSubview(contentView, fill: true)
-            }
+        // Content that another plate shows by now is not this one's to take away.
+        if let previousContentView, previousContentView.superview === contentSuperview {
+            previousContentView.removeFromSuperview()
+        }
+        if let contentView {
+            contentSuperview.box.addSubview(contentView, fill: true)
         }
     }
 
@@ -131,8 +140,22 @@ public final class FloatingPlatterView: XiblessView {
         }
     }
 
-    /// A click that no control on the plate took ends here.
+    // A click that no control on the plate took ends here. `NSView` hands on each of its events, so a canvas
+    // behind would be dragged by a press it never saw.
     public override func mouseDown(with event: NSEvent) {}
+    public override func mouseDragged(with event: NSEvent) {}
+    public override func mouseUp(with event: NSEvent) {}
+    public override func rightMouseDragged(with event: NSEvent) {}
+    public override func rightMouseUp(with event: NSEvent) {}
+    public override func otherMouseDown(with event: NSEvent) {}
+    public override func otherMouseDragged(with event: NSEvent) {}
+    public override func otherMouseUp(with event: NSEvent) {}
+
+    /// Shows the menu of the plate, if it was given one.
+    public override func rightMouseDown(with event: NSEvent) {
+        guard menu != nil else { return }
+        super.rightMouseDown(with: event)
+    }
 
     /// Nor does it drag a window that is movable by its background.
     public override var mouseDownCanMoveWindow: Bool { false }
