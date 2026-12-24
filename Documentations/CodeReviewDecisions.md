@@ -31,3 +31,9 @@
 | 2026-12-16 | 同步分支的使用指南与插件 skill 没有和 `@CloudSynchronized`、`SettingsCloudSynchronization` 放在同一个提交（同上，第 2 轮） | 不修 | 理由同本表 2026-12-16 外部改动回读分支的同类条目：功能分支整体经合并提交进入 `main`，行为与指南在共享分支上同时出现，已推送历史不改写 | 同那一条 |
 | 2026-12-16 | 设置搜索的查询只按空白切词，候选按非字母数字切词，带连字符的查询（对「Show Line Numbers」搜「line-numbers」）没有结果（分支 `feature/settings-search` 自审第 3 轮） | 不修 | 与提案定下的规则一致；把查询也按标点切开，会让「c++」「1.2」这类查询失去意义。已记为提案后续项 | 有宿主反馈带标点的查询搜不到时 |
 | 2026-12-17 | 设备上的 iCloud 同步选择只在 store 创建时读一次：同一进程里同一模型有两个 store、或别的进程改了 `UserDefaults` 时，一个 store 拨了开关，另一个不知道（分支 `feature/settings-icloud-sync-toggle` 自审第 1 轮） | 不修 | `PersistentSettings` 的约定是每个模型一个静态 store，开关也只经 `Model.store` 读写；要让多个 store 互相知道，得再监听 `UserDefaults`，收益不抵复杂度。下次启动时每个 store 都读到最新的选择 | 有宿主为同一模型建多个 store、并都放上开关时 |
+| 2026-12-24 | `FlexibleColumnLayout` 的边距取两侧里较小的非负值：另一列变宽不到一个边距、表格还没布局就调 `update()` 时，会把边距算小、富余列过宽（分支 `feature/floating-platter-and-flexible-column` 自审第 1 轮） | 误报 | 新测试 `updatesBeforeTheTableIsLaidOut` 照这个次序连做三次、两种书写方向、两种表格，宽度都对：改列宽时表格的 `frame` 当场就跟上了 | 改边距的算法时 |
+| 2026-12-24 | 富余列调整途中滚动条出现又消失时，通知拿旧的可用宽度比较，会漏掉一次重算，右侧留一条滚动条宽的空白（同上） | 误报 | 新测试 `settlesAfterScrollBarsWent` 让占位的滚动条确实出现又消失（断言裁剪视图变窄过），最后没有空白 | 改 `clipViewFrameDidChange(_:)` 或 `fit()` 时 |
+| 2026-12-24 | 换富余列时先把旧列改回默认宽度、后换 `flexible`，改宽带出滚动条时旧列会被再调一次，得不到完整的默认宽度（同上） | 误报 | 新测试 `givesAWideDefaultWidthBack` 让滚动条在这一步出现，旧列仍拿回完整的默认宽度 | 改 `setFlexibleColumn(_:defaultWidth:)` 时 |
+| 2026-12-24 | 设过粗细后 `shouldHideDividerAt` 对每一条分栏条都返回 `true`，三格里收起中间一格时，外侧两格之间可能没有空隙（同上） | 误报 | 新测试 `oneDividerStaysWithAPaneCollapsedInTheMiddle` 实测 1、8、20 点三种粗细都正好留一条；这个返回值只是允许 AppKit 藏起靠边的条 | AppKit 改变收起一格时的排布时 |
+| 2026-12-24 | 板直接加在画布里时，画布（及更上层视图）上的手势识别器照样收到板上的点击（同上，第 2 轮） | 不修 | AppKit 会问命中视图每一层父视图的识别器，板这一层拦不住；类注释与 `FloatingPlatter.md` 写明把板放在画布旁边，用容器时画布与它是兄弟，不受影响 | AppKit 提供按视图拦下识别器的办法时 |
+| 2026-12-24 | 按 `frame` 摆的板直接用 `fittingSize`，不像 MachOKitUI 原来那样把宽度向上取整，宽度带小数时玻璃边缘可能不在整像素上（同上，第 3 轮） | 不修 | 内容钉在板的四边，板比内容宽一截会与内容自己的固定宽度冲突；没有出现过带小数的宽度，MachOKitUI 换用后的几何测试全过 | 有宿主看到边缘发虚时 |

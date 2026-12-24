@@ -114,6 +114,18 @@ enum DemoCatalog {
             makeViewController: { ToolbarNavigationDemoViewController() }
         ),
         Demo(
+            title: "Floating Platter",
+            category: "Controls",
+            summary: "Two capsules of controls over a canvas: Liquid Glass from macOS 26 on. The canvas is dragged, scrolled and clicked everywhere else, between them too.",
+            makeViewController: { FloatingPlatterDemoViewController() }
+        ),
+        Demo(
+            title: "Flexible Column",
+            category: "Layout",
+            summary: "FlexibleColumnLayout giving one column of a table the width the others leave, over a SplitView with a clear divider 8 points thick.",
+            makeViewController: { FlexibleColumnDemoViewController() }
+        ),
+        Demo(
             title: "Component Layout",
             category: "Layout",
             summary: "The declarative layout system, chapter by chapter \u{2014} every sample shown beside the source that produced it, captured at compile time so the two cannot drift.",

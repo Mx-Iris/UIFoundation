@@ -58,7 +58,7 @@ final class DemoBrowserSplitViewController: NSSplitViewController {
         super.viewDidAppear()
         guard !didSelectInitialDemo else { return }
         didSelectInitialDemo = true
-        sidebarViewController.selectFirstAvailableDemo()
+        sidebarViewController.selectInitialDemo()
     }
 }
 

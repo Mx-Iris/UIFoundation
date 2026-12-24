@@ -178,6 +178,14 @@ No trait:
 - **StatefulOutlineView** — `UIFoundationAppKit/Base/StatefulOutlineView.swift` — [StatefulOutlineView.md](Documentations/StatefulOutlineView.md).
   Do not remove `mouseDown(with:)` (keeps macOS 27 single-selection drag tracking); disables row-height estimation on every `delegate` assignment under `AppleInternal` and stays App-Store-safe without it.
 - **Divider, LoadingButton, TagButton, LineNumberRulerView, FloatingBarSafeAreaLayout, ScrollViewScrollingBenchmark, EventMonitor, DeviceGlyph** — `UIFoundationAppKit/{Base,Button,Text,Layout,Benchmark,Utilities}/`. `Divider(orientation:)` reports `noIntrinsicMetric` along its spanning axis to prevent locking split views; `SelfSizingTableView.scrollableNavigationListTableView()` sets `selectionHighlightStyle = .none` after `style = .inset`. `ChoiceFilterControlBarItem` lives in `Filter/` under `#if AppKitPlus && canImport(AppKitPlus)`.
+- **FloatingPlatterView, FloatingPlatterContainerView** — `UIFoundationAppKit/Layout/` —
+  [FloatingPlatter.md](Documentations/FloatingPlatter.md). The container's `hitTest(_:)` returns `nil` off its
+  platters; kept there, a click never reaches the canvas, which is its sibling.
+- **FlexibleColumnLayout** — `UIFoundationAppKit/Layout/` — [FlexibleColumnLayout.md](Documentations/FlexibleColumnLayout.md).
+  Any width it did not set counts as the user's, so AppKit's three ways of resizing columns must stay off.
+- **SplitView** — `UIFoundationAppKit/Base/SplitView.swift`: `dividerThickness` and `dividerColor` can be set. A
+  divider over 2 points stays behind a collapsed pane unless the delegate says otherwise, as
+  `XiblessSplitViewController` does.
 - **Self-sizing row views**, **view DSLs** — blocks below.
 
 Opt-in traits (wiring in the trait block below):
@@ -541,7 +549,9 @@ The project file is `UIFoundationExample-macOS.xcodeproj/project.xcproj`, Xcode'
 (the iOS example uses it too); opening or building it needs Xcode 27.1 or later.
 
 **To add a demo**, drop an `NSViewController` file under `Demos/` and append one `Demo` to
-`DemoCatalog.all`. The app's sources are a `"kind": "folder"` entry under `files`, synchronized with
+`DemoCatalog.all`. The launch argument `-demo <title>` opens the browser with it, behind
+other windows and without taking the focus, for a screenshot; `-appearance light` or `dark` overrides
+the system's. The app's sources are a `"kind": "folder"` entry under `files`, synchronized with
 the file system, so no project edit is needed to add, move or delete a file.
 
 - **To demo a trait-gated feature, add its trait** to the `traits` list of the `"kind": "local"`

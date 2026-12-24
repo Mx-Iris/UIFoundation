@@ -64,17 +64,17 @@ final class DemoSidebarViewController: NSViewController {
         outlineView.expandItem(nil, expandChildren: true)
     }
 
-    /// Selects the first selectable (available) demo, firing ``onSelectDemo``.
-    func selectFirstAvailableDemo() {
+    /// Selects the demo named by the launch argument `-demo <title>`, or the first
+    /// one that is available, firing ``onSelectDemo``.
+    func selectInitialDemo() {
         _ = view  // force the outline view to load (loadViewIfNeeded() is macOS 14+)
-        for categoryNode in rootNodes {
-            for demoNode in categoryNode.children where demoNode.demo?.isAvailable == true {
-                let row = outlineView.row(forItem: demoNode)
-                guard row >= 0 else { continue }
-                outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-                return
-            }
-        }
+        let availableDemoNodes = rootNodes.flatMap(\.children).filter { $0.demo?.isAvailable == true }
+        let requestedTitle = UserDefaults.standard.string(forKey: "demo")
+        guard let demoNode = availableDemoNodes.first(where: { $0.title == requestedTitle }) ?? availableDemoNodes.first else { return }
+        let row = outlineView.row(forItem: demoNode)
+        guard row >= 0 else { return }
+        outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        outlineView.scrollRowToVisible(row)
     }
 }
 

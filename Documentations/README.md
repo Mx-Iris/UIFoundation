@@ -48,6 +48,8 @@
 - [TextFinder](TextFinder.md) —— 表格与大纲视图的 ⌘F 查找。**含一条踩了就静默出错的契约**：
   宿主禁止直接调用 `textFinder.performAction(_:)`，必须走 `textFinderClient.performTextFinderAction(_:)`
   —— 索引是惰性的，直接调会搜到空文档且不报错。另有表格的 run-length 快路径与大纲的外部索引机制。
+- [FloatingPlatter](FloatingPlatter.md) —— 浮在画布上的控件板（macOS 26 起是玻璃）与装几块板的容器：板以外的点击归画布。
+- [FlexibleColumnLayout](FlexibleColumnLayout.md) —— 把表格富余的宽度交给指定的一列，跟随滚动视图与用户拖动。
 - [StatefulOutlineView](StatefulOutlineView.md) —— 面向侧栏与导航树的 `OutlineView` 子类：过滤态展开/选中恢复、
   按层批量展开、避开悬浮栏与浮动分组头滚动、`reloadData()` 在屏 cell 复用、带版本陈旧保护的防抖展开持久化、
   macOS 27 单选拖拽回退，以及在开启 `AppleInternal` trait 时自动关闭行高估算防叠行。

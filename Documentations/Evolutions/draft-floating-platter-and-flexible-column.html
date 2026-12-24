@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 浮动玻璃胶囊、富余列宽与可设粗细的分栏条</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+<!-- Page-specific rules (only for elements ProposalPage.css lacks, e.g. UI mockups) go in a separate <style> block here. -->
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 浮动玻璃胶囊、富余列宽与可设粗细的分栏条</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-24</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-floating-platter-and-flexible-column.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>把几个应用各自手写的三样 AppKit 组件收进本库：浮在画布上的玻璃胶囊（含装几个胶囊、空白处放行点击的容器）、把表格富余宽度交给指定一列的列宽布局、能直接设粗细和颜色的分栏视图。macOS 26 起胶囊是系统玻璃，更早的系统是半透明材质。纯新增，已有接口与行为不变。</p>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 420" role="img" aria-label="Components and where they go">
+    <rect class="group" x="10" y="10" width="980" height="400" rx="10"/><text class="group-label" x="22" y="30">UIFoundationAppKit</text>
+    <rect class="box-added" x="30" y="45" width="300" height="62" rx="6"/><text x="40" y="63">SplitView</text><text class="caption" x="40" y="80">: NSSplitView</text><text class="caption" x="40" y="97">dividerThickness, dividerColor settable</text>
+    <rect class="box-changed" x="30" y="130" width="300" height="62" rx="6"/><text x="40" y="148">XiblessSplitViewController</text><text class="caption" x="40" y="165">hides a thick divider</text><text class="caption" x="40" y="182">with a collapsed pane</text>
+    <path class="arrow" d="M 180 130 L 180 109"/>
+    <rect class="box-added" x="30" y="230" width="300" height="45" rx="6"/><text x="40" y="248">FlexibleColumnLayout</text><text class="caption" x="40" y="265">one column takes the spare width</text>
+    <rect class="box-kept" x="30" y="320" width="300" height="45" rx="6"/><text x="40" y="338">NSTableView</text><text class="caption" x="40" y="355">its columns and its clip view</text>
+    <path class="arrow" d="M 180 275 L 180 318"/>
+    <rect class="box-added" x="400" y="45" width="560" height="45" rx="6"/><text x="410" y="63">FloatingPlatterContainerView : XiblessView</text><text class="caption" x="410" y="80">clicks and scrolls off the platters go to the canvas behind</text>
+    <path class="arrow" d="M 680 90 L 680 118"/>
+    <rect class="box-kept" x="400" y="120" width="560" height="45" rx="6"/><text x="410" y="138">NSGlassEffectContainerView, from macOS 26 on</text><text class="caption" x="410" y="155">a plain NSView before</text>
+    <path class="arrow" d="M 680 165 L 680 193"/>
+    <rect class="box-added" x="400" y="195" width="560" height="45" rx="6"/><text x="410" y="213">FloatingPlatterView : XiblessView   (any number)</text><text class="caption" x="410" y="230">fixed corners, or a capsule; keeps the clicks on it</text>
+    <path class="arrow" d="M 535 240 L 535 268"/>
+    <path class="arrow" d="M 825 240 L 825 268"/>
+    <rect class="box-kept" x="400" y="270" width="270" height="45" rx="6"/><text x="410" y="288">NSGlassEffectView</text><text class="caption" x="410" y="305">from macOS 26 on</text>
+    <rect class="box-kept" x="690" y="270" width="270" height="45" rx="6"/><text x="700" y="288">NSVisualEffectView</text><text class="caption" x="700" y="305">before</text>
+    <path class="arrow" d="M 535 315 L 640 343"/>
+    <path class="arrow" d="M 825 315 L 720 343"/>
+    <rect class="box-kept" x="545" y="345" width="270" height="34" rx="6"/><text x="555" y="363">contentView: your controls</text>
+  </svg>
+  </div>
+  <div class="figure">
+  <svg viewBox="0 0 1000 190" role="img" aria-label="Where a click goes">
+    <rect class="box-kept" x="20" y="20" width="270" height="45" rx="6"/><text x="30" y="38">A click over the canvas</text><text class="caption" x="30" y="55">or a scroll, or a drag</text>
+    <rect class="box-added" x="360" y="20" width="270" height="45" rx="6"/><text x="370" y="38">FloatingPlatterContainerView</text><text class="caption" x="370" y="55">hitTest(_:)</text>
+    <path class="arrow" d="M 290 42 L 358 42"/>
+    <rect class="box-added" x="700" y="20" width="280" height="62" rx="6"/><text x="710" y="38">On a platter</text><text class="caption" x="710" y="55">the control under the pointer,</text><text class="caption" x="710" y="72">or the platter, which keeps the click</text>
+    <path class="arrow" d="M 630 42 L 698 42"/>
+    <rect class="box-kept" x="700" y="115" width="280" height="62" rx="6"/><text x="710" y="133">Anywhere else: nil</text><text class="caption" x="710" y="150">the canvas behind gets it</text>
+    <path class="arrow" d="M 495 65 L 495 146 L 698 146"/>
+  </svg>
+  </div>
+  <p class="figure-caption">落在板外的点击、拖动与滚动都归后面的画布。</p>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <p>两页示例程序；组件本身没有固定布局。</p>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 330" role="img" aria-label="The two demo pages">
+    <rect class="group" x="10" y="10" width="480" height="310" rx="10"/><text class="group-label" x="22" y="30">Floating Platter demo</text>
+    <rect class="box-added" x="25" y="42" width="450" height="262" rx="6"/><text x="35" y="60">CanvasView : NSView</text><text class="caption" x="35" y="77">drag to pan</text>
+    <rect class="box-added" x="40" y="215" width="420" height="75" rx="6"/><text x="50" y="233">FloatingPlatterContainerView</text>
+    <rect class="box-added" x="55" y="242" width="165" height="36" rx="18"/><text x="86" y="265">Tiles | Dots</text>
+    <rect class="box-added" x="250" y="242" width="195" height="36" rx="18"/><text x="280" y="265">-   Fit   +</text>
+    <rect class="group" x="510" y="10" width="480" height="310" rx="10"/><text class="group-label" x="522" y="30">Flexible Column demo</text>
+    <rect class="box-kept" x="525" y="42" width="220" height="30" rx="6"/><text x="535" y="60">NSPopUpButton</text>
+    <rect class="box-kept" x="525" y="80" width="450" height="115" rx="6"/><text x="535" y="98">NSTableView</text><text class="caption" x="535" y="115">Name | Kind | Path; the chosen one flexes</text>
+    <text class="caption" x="660" y="211">8 pt clear divider of SplitView</text>
+    <rect class="box-kept" x="525" y="220" width="450" height="84" rx="6"/><text x="535" y="238">NSTextView</text><text class="caption" x="535" y="255">collapsible</text>
+  </svg>
+  </div>
+  <div class="tree">
+  <ul>
+<li><span class="node node-added">FloatingPlatterDemoViewController <span class="type">: NSViewController</span></span>
+<ul>
+<li><span class="node node-added">CanvasView <span class="type">: NSView</span></span><span class="note">drag to pan, counts the clicks, shows both</span></li>
+<li><span class="node node-added">FloatingPlatterContainerView</span>
+<ul>
+<li><span class="node node-added">FloatingPlatterView (capsule)</span><span class="note">NSSegmentedControl, action: changeShape(_:)</span></li>
+<li><span class="node node-added">FloatingPlatterView (capsule)</span><span class="note">three NSButtons, action: zoom(_:)</span></li>
+</ul>
+</li>
+</ul>
+</li>
+<li><span class="node node-added">FlexibleColumnDemoViewController <span class="type">: XiblessSplitViewController</span></span>
+<ul>
+<li><span class="node node-added">SplitView</span><span class="note">dividerThickness 8, dividerColor clear</span>
+<ul>
+<li><span class="node node-added">FlexibleColumnTableViewController <span class="type">: NSViewController</span></span>
+<ul>
+<li><span class="node">NSPopUpButton</span><span class="note">action: changeFlexibleColumn(_:)</span></li>
+<li><span class="node">NSTableView</span><span class="note">dataSource, delegate: FlexibleColumnTableViewController</span></li>
+</ul>
+</li>
+<li><span class="node node-added">FlexibleColumnNotesViewController <span class="type">: NSViewController</span></span>
+<ul>
+<li><span class="node">NSTextView</span><span class="note">collapsible</span></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+  </ul>
+  </div>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Base/SplitView.swift</code> · <code>SplitView</code></td><td><span class="tag tag-added">新增</span></td><td>可设粗细与颜色的 <code>NSSplitView</code></td><td>免去每个应用各写子类</td><td class="numeric">1</td></tr>
+      <tr><td><code>Controller/XiblessSplitViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>覆写 <code>splitView(_:shouldHideDividerAt:)</code>，只对设过粗细的 <code>SplitView</code> 返回 <code>true</code></td><td>粗条在收起后不留空隙</td><td class="numeric">1</td></tr>
+      <tr><td><code>Layout/FlexibleColumnLayout.swift</code> · <code>FlexibleColumnLayout</code></td><td><span class="tag tag-added">新增</span></td><td>从 MachOKitUI 移来，改为自己关掉自动调宽、不要求先放进滚动视图</td><td>137 行、坑多，只该写一次</td><td class="numeric">2</td></tr>
+      <tr><td><code>Layout/FloatingPlatterView.swift</code> · <code>FloatingPlatterView</code>、<code>FloatingPlatterView.CornerStyle</code></td><td><span class="tag tag-added">新增</span></td><td>一块板：玻璃或材质、固定圆角或胶囊</td><td>合并四处重复</td><td class="numeric">3</td></tr>
+      <tr><td><code>Layout/FloatingPlatterContainerView.swift</code> · <code>FloatingPlatterContainerView</code></td><td><span class="tag tag-added">新增</span></td><td>装几块板，空白处放行</td><td>只有一处写对过</td><td class="numeric">4</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/</code> · <code>SplitViewTests</code>、<code>FlexibleColumnLayoutTests</code>、<code>FloatingPlatterViewTests</code>、<code>FloatingPlatterContainerViewTests</code></td><td><span class="tag tag-added">新增</span></td><td>每条行为一个测试</td><td>钉住行为</td><td class="numeric">1–4</td></tr>
+      <tr><td>示例程序 <code>Demos/FloatingPlatterDemoViewController.swift</code>、<code>FlexibleColumnDemoViewController.swift</code>，<code>Catalog/DemoCatalog.swift</code>，<code>AppDelegate.swift</code> 与 <code>Browser/</code> 的两个控制器（启动参数 <code>-demo</code>）</td><td><span class="tag tag-added">新增</span> <span class="tag tag-changed">修改</span></td><td>两页示例：一块能拖动的画布上浮着两块板；一张能换富余列、下面带粗分栏条的表</td><td>玻璃只有真窗口里才看得见</td><td class="numeric">5</td></tr>
+      <tr><td><code>Documentations/FloatingPlatter.md</code>、<code>FlexibleColumnLayout.md</code>、<code>Documentations/README.md</code>、<code>AGENTS.md</code></td><td><span class="tag tag-added">新增</span> <span class="tag tag-changed">修改</span></td><td>两份使用指南与索引各一行</td><td>仓库规定</td><td class="numeric">1–5</td></tr>
+      <tr><td><code>uifoundation-widgets/SKILL.md</code>、三份 <code>plugin.json</code></td><td><span class="tag tag-changed">修改</span></td><td>写进这三样组件，版本升到 1.12.0</td><td>改公开接口要同步 skill</td><td class="numeric">5</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>源文件都在 <code>Sources/UIFoundationAppKit/</code> 下。</p>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <p>同样的代码在几个应用里各有一份，而且每份都漏了别人踩过的坑：</p>
+  <ul>
+    <li><strong>浮动胶囊有四份</strong>：RuntimeViewer 的 <code>FloatingPlatterView</code>（两处在用）、MachOKitUI 的 <code>MachOGlassPlatterView</code>、LookInside 的 <code>FloatingGlassBackgroundView</code>，以及本库 <code>QuickActionBar</code> 内部专用的那份。前三份的内容、圆角、旧系统的材质各写各的；只有 MachOKitUI 那份处理了「胶囊之间的空白要让画布收到点击和滚动」。</li>
+    <li><strong>把富余宽度给一列</strong>：MachOKitUI 写了 137 行才写对（用户拖过的宽度要保留、滚动条出现会改变可用宽度、AppKit 自己的三处自动调宽要关掉）。Machina、swift-disassembler、RunningApplicationKit 都用 <code>sizeLastColumnToFit()</code>，只能给最后一列，窗口变宽后也不会再调。</li>
+    <li><strong>分栏条的粗细和颜色</strong>：<code>NSSplitView</code> 只能靠子类改。MachOKitUI 与 LookInside 各写了一个子类。条加粗到 2 点以上时，收起一格之后 AppKit 仍留着那道空隙，这一条只有 MachOKitUI 补了。</li>
+  </ul>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <ul>
+    <li><strong><code>FloatingPlatterView</code></strong>：一块浮在内容上的板。macOS 26 起是玻璃，更早是材质。圆角有两种：固定值，或胶囊（随高度变，两端总是半圆）。大小由内容决定。落在板上的点击不会漏到后面。</li>
+    <li><strong><code>FloatingPlatterContainerView</code></strong>：盖在画布上，里面放几块板。板以外的地方，点击和滚动都归画布；几块玻璃一次画完，默认互不相融。板摆在哪由使用方用约束或 <code>frame</code> 决定，也可以继承它、在 <code>layout()</code> 里摆。</li>
+    <li><strong><code>FlexibleColumnLayout</code></strong>：给一张表指定一列，窗口、滚动条或列变化时，富余的宽度都归它，其余列不动。用户拖过这一列之后，从用户给的宽度起增减。装不下最小宽度时表格横向滚动。它自己关掉 AppKit 的三处自动调宽，使用方不用记。</li>
+    <li><strong><code>SplitView</code></strong>：<code>dividerThickness</code>、<code>dividerColor</code> 直接赋值。配本库的 <code>XiblessSplitViewController</code> 时，设过粗细的条随收起的一格一起消失。</li>
+  </ul>
+  <h3>非目标</h3>
+  <ul>
+    <li><strong>胶囊的排布规则</strong>（并排放不下就上下叠）：只有 MachOKitUI 的依赖图在用，留在那里。</li>
+    <li><strong><code>QuickActionBar</code> 内部的玻璃不换</strong>：它的玻璃要逐帧变形、分出按钮，与静态的板不是一回事。</li>
+    <li><strong>「挂分栏附件」的小工具与占位灰条</strong>：目前只有 MachOKitUI 在用，等第二个使用方出现再定形状。</li>
+    <li><strong>改 RuntimeViewer、LookInside、Machina 的代码</strong>：发版后由各自决定何时换用。MachOKitUI 由同一次盘点的后续步骤换。</li>
+  </ul>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details>
+    <summary>公开接口</summary>
+    <div class="details-body">
+<pre><code><span class="token-comment">/// A split view whose dividers can be given a thickness and a colour.</span>
+<span class="token-keyword">open</span> <span class="token-keyword">class</span> SplitView: NSSplitView {
+    <span class="token-comment">/// Until it is set, the thickness of the divider style.</span>
+    <span class="token-keyword">open</span> <span class="token-keyword">override</span> <span class="token-keyword">var</span> dividerThickness: CGFloat { <span class="token-keyword">get</span> <span class="token-keyword">set</span> }
+    <span class="token-comment">/// Until it is set, the colour of the divider style.</span>
+    <span class="token-keyword">open</span> <span class="token-keyword">override</span> <span class="token-keyword">var</span> dividerColor: NSColor { <span class="token-keyword">get</span> <span class="token-keyword">set</span> }
+}
+
+<span class="token-comment">/// Gives one column of a table the width the others leave.</span>
+<span class="token-keyword">@MainActor</span>
+<span class="token-keyword">public</span> <span class="token-keyword">final</span> <span class="token-keyword">class</span> FlexibleColumnLayout: NSObject {
+    <span class="token-comment">/// Turns off the ways AppKit resizes the table's columns by itself.</span>
+    <span class="token-keyword">public</span> <span class="token-keyword">init</span>(tableView: NSTableView)
+
+    <span class="token-keyword">public</span> <span class="token-keyword">private</span>(<span class="token-keyword">set</span>) <span class="token-keyword">weak</span> <span class="token-keyword">var</span> tableView: NSTableView?
+    <span class="token-keyword">public</span> <span class="token-keyword">var</span> flexibleColumn: NSTableColumn? { <span class="token-keyword">get</span> }
+
+    <span class="token-comment">/// Makes `column` the flexible one. The one before it goes back to its default width,</span>
+    <span class="token-comment">/// unless the user gave it another.</span>
+    <span class="token-comment">///</span>
+    <span class="token-comment">/// - Parameter defaultWidth: The width of `column` when it is not the flexible one;</span>
+    <span class="token-comment">///   `nil` for the width it has now. Has it another by now, that is the user's, and stays.</span>
+    <span class="token-keyword">public</span> <span class="token-keyword">func</span> setFlexibleColumn(_ column: NSTableColumn?, defaultWidth: CGFloat? = <span class="token-keyword">nil</span>)
+
+    <span class="token-comment">/// Fits the flexible column again, after columns were added, removed, shown or hidden, or</span>
+    <span class="token-comment">/// after the table was put in a scroll view or in another one.</span>
+    <span class="token-keyword">public</span> <span class="token-keyword">func</span> update()
+}
+
+<span class="token-comment">/// A plate that controls or text float on over a canvas, as the controls of a map do.</span>
+<span class="token-keyword">public</span> <span class="token-keyword">final</span> <span class="token-keyword">class</span> FloatingPlatterView: XiblessView {
+    <span class="token-keyword">public</span> <span class="token-keyword">struct</span> CornerStyle: Hashable, Sendable {
+        <span class="token-keyword">public</span> <span class="token-keyword">static</span> <span class="token-keyword">func</span> fixed(_ radius: CGFloat) -&gt; CornerStyle
+        <span class="token-comment">/// Half circles at both ends, whatever the height.</span>
+        <span class="token-keyword">public</span> <span class="token-keyword">static</span> <span class="token-keyword">let</span> capsule: CornerStyle
+    }
+
+    <span class="token-comment">/// - Parameter fallbackMaterial: What the plate is made of before macOS 26.</span>
+    <span class="token-keyword">public</span> <span class="token-keyword">init</span>(
+        cornerStyle: CornerStyle = .fixed(8),
+        contentView: NSView? = <span class="token-keyword">nil</span>,
+        fallbackMaterial: NSVisualEffectView.Material = .hudWindow
+    )
+
+    <span class="token-keyword">public</span> <span class="token-keyword">let</span> cornerStyle: CornerStyle
+    <span class="token-keyword">public</span> <span class="token-keyword">var</span> contentView: NSView?
+    <span class="token-comment">/// Whether the glass answers the pointer, from macOS 27 on. `false` by default.</span>
+    <span class="token-keyword">public</span> <span class="token-keyword">var</span> isInteractive: Bool
+}
+
+<span class="token-comment">/// Holds platters over a canvas, which gets every click and scroll that is not on one of them.</span>
+<span class="token-keyword">open</span> <span class="token-keyword">class</span> FloatingPlatterContainerView: XiblessView {
+    <span class="token-keyword">public</span> <span class="token-keyword">private</span>(<span class="token-keyword">set</span>) <span class="token-keyword">var</span> platterViews: [FloatingPlatterView]
+    <span class="token-keyword">public</span> <span class="token-keyword">func</span> addPlatterView(_ platterView: FloatingPlatterView)
+    <span class="token-keyword">public</span> <span class="token-keyword">func</span> removePlatterView(_ platterView: FloatingPlatterView)
+
+    <span class="token-comment">/// How near two platters melt into one, from macOS 26 on. 0, never, by default.</span>
+    <span class="token-keyword">public</span> <span class="token-keyword">var</span> meltingDistance: CGFloat
+}</code></pre>
+    </div>
+  </details>
+  <h3>调用点</h3>
+<pre><code><span class="token-keyword">let</span> zoomPlatter = FloatingPlatterView(cornerStyle: .capsule, contentView: zoomControls)
+<span class="token-keyword">let</span> controls = FloatingPlatterContainerView()
+controls.addPlatterView(zoomPlatter)
+
+<span class="token-keyword">let</span> columnLayout = FlexibleColumnLayout(tableView: tableView)
+columnLayout.setFlexibleColumn(nameColumn)
+
+<span class="token-keyword">let</span> splitView = SplitView()
+splitView.dividerThickness = 8
+splitViewController.splitView = splitView</code></pre>
+  <ul>
+    <li><strong>胶囊的圆角</strong>在 <code>layout()</code> 里按高度的一半设，高度变了就跟着变。</li>
+    <li><strong>富余宽度的算法</strong>照 MachOKitUI 现有的：可用宽度取裁剪视图的宽度减去内缩与样式留的两侧边距；宽度与上次算出的不同，就当作用户拖过，记下那时的宽度与可用宽度，之后按差值增减；调整途中滚动条出现或消失会再算，最多三次。</li>
+    <li><strong>滚动视图晚到</strong>：建对象时表格还不在滚动视图里，就在下一次 <code>setFlexibleColumn</code> 或 <code>update()</code> 时再找。不像 <code>WindowedTableViewDataSource</code> 那样悄悄不起作用。</li>
+    <li><strong>先例</strong>：<code>FlexibleColumnLayout</code> 与本库的 <code>FloatingBarSafeAreaLayout</code> 同形（建好、由使用方持有）；<code>addPlatterView</code> 照 <code>NSStackView.addArrangedSubview</code>；<code>CornerStyle.capsule</code> 照 <code>UIButton.Configuration.CornerStyle</code>。</li>
+  </ul>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <ul>
+    <li><strong>现状代码</strong>  <ul>
+    <li>RuntimeViewer <code>next</code>：<code>RuntimeViewerUI/AppKit/FloatingPlatterView.swift</code>，<code>init(cornerRadius: CGFloat = 8)</code> 加 <code>contentView</code>；26 前用 <code>.hudWindow</code> 材质。用在词云的状态条与内容区的搜索结果，单独一块、由 Auto Layout 摆放，不需要容器。</li>
+    <li>MachOKitUI：<code>AppKitMachOGlassPlatterView.swift</code>（40 行）、<code>AppKitMachODependencyGraphControlsView.swift</code>（115 行，其中约一半是它自己的排布规则）、<code>AppKitMachOFlexibleColumnLayout.swift</code>（137 行）、<code>AppKitMachOHexCardView.swift:128</code>（分栏视图与控制器）。都有测试。</li>
+    <li>LookInside <code>main</code>：<code>FloatingInspectorPanel.swift</code> 的 <code>FloatingGlassBackgroundView</code>（<code>.popover</code> 材质、只作背景、不接点击）；<code>Base/SplitView.swift</code>（条粗 0，另有首次布局回调）。</li>
+  </ul>
+</li>
+    <li><strong>系统接口</strong>（macOS 27.2 SDK）  <ul>
+    <li><code>NSGlassEffectView</code>：<code>contentView</code>、<code>cornerRadius</code>、<code>tintColor</code>、<code>style</code>，macOS 27 起有 <code>effectIsInteractive</code>。没有胶囊形状，圆角要自己按高度算。只有 <code>contentView</code> 里的内容保证画在玻璃里，由玻璃钉在四边。</li>
+    <li><code>NSGlassEffectContainerView</code>：把几块玻璃一次画完；<code>spacing</code> 大于 0 时，离得近的会融在一起。</li>
+    <li><code>NSSplitView.dividerThickness</code>、<code>dividerColor</code> 是只读属性，头文件写明「可以覆写来改变粗细」。Swift 允许子类把只读属性覆写成可读写。</li>
+  </ul>
+</li>
+    <li><strong>AppKit 的三处自动调宽</strong>（MachOKitUI 实测，macOS 27.2）：表格的 <code>columnAutoresizingStyle</code>、列的 <code>.autoresizingMask</code>（inset 样式的表格不论哪种方式都会收窄一次这样的列）、大纲视图的 <code>autoresizesOutlineColumn</code>。有一处开着，它改的宽度就会被当成用户拖的。</li>
+    <li><strong>收起时的分栏条</strong>：AppKit 只在条不超过 2 点时随收起的一格藏起它（MachOKitUI 实测，macOS 27.2）；更粗的要在 <code>splitView(_:shouldHideDividerAt:)</code> 里返回 <code>true</code>。</li>
+    <li><strong>胶囊外的点击</strong>：事件发给命中的视图，再沿父视图往上走，不会转给旁边的视图。容器盖在画布上面、与画布是兄弟，所以空白处必须让命中测试返回 <code>nil</code>；胶囊自己则要吃掉落在控件之间的点击，不然会漏给后面。</li>
+    <li><strong>命名</strong>：三个新名字在本库、AppKitPlus 与各下游里都不撞；RuntimeViewer 与 LookInside 的同名类在自己的模块里，会遮住本库的，不会编不过。</li>
+  </ul>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <h3>源码兼容性</h3>
+  <p>纯新增。<code>XiblessSplitViewController</code> 多了一个 <code>open override</code>，子类自己覆写了同一个方法的不受影响；用普通 <code>NSSplitView</code> 的行为不变。</p>
+  <h3>下游影响</h3>
+  <ul>
+    <li><strong>MachOKitUI</strong>：发版后换用，删掉约 230 行。它现在锁在 0.46.0，要一并升到新版本。</li>
+    <li><strong>RuntimeViewer</strong>：可以删掉自己的 <code>FloatingPlatterView</code>，两处改成 <code>cornerStyle: .fixed(…)</code>。</li>
+    <li><strong>LookInside</strong>：<code>FloatingGlassBackgroundView</code> 与 <code>SplitView</code> 可以换用；它的 <code>SplitView</code> 另有首次布局回调，要自己留着。</li>
+    <li><strong>Machina、swift-disassembler、RunningApplicationKit</strong>：<code>sizeLastColumnToFit()</code> 可以换成 <code>FlexibleColumnLayout</code>，不换也照旧。</li>
+  </ul>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <ol>
+    <li><strong><code>SplitView</code> 与收起时的分栏条</strong>（已完成） —— 改动地图第 1、2 行
+    <ul>
+      <li>依赖：无</li>
+      <li>行为
+        <ul><li>没设过时粗细与颜色同 <code>dividerStyle</code></li><li>设了粗细，两格之间空出那么宽</li><li>设了颜色就用那个颜色</li><li>显示着的时候改粗细与颜色，立即生效</li><li>收起一格后粗条不留空隙，收起中间一格时只留一条</li><li>普通 <code>NSSplitView</code> 与以前相同</li></ul></li>
+      <li>验收：<code>swift test --filter SplitViewTests</code> → 全部通过；把 <code>shouldHideDividerAt</code> 的覆写去掉再跑，「收起后不留空隙」一条变红</li>
+      <li>证据：<code>swift test --filter SplitViewTests</code> 退出码 0；去掉 <code>shouldHideDividerAt</code> 的覆写再跑，「收起后不留空隙」的 8、20 点两组变红。显示中换颜色一条在旧代码上变红。</li>
+    </ul></li>
+    <li><strong><code>FlexibleColumnLayout</code></strong>（已完成） —— 改动地图第 3 行
+    <ul>
+      <li>依赖：无</li>
+      <li>行为
+        <ul><li>指定的列占满其余列剩下的宽度</li><li>窗口变宽变窄都跟着</li><li>用户拖过后从拖到的宽度起增减</li><li>换一列时原来那列回到默认宽度</li><li>成为富余列之前就被用户拖过的宽度保留</li><li>隐藏或显示列之后 <code>update()</code> 重新分配</li><li>装不下最小宽度时其余列不变、表格横向滚动</li><li>占位的滚动条出现时重新分配</li><li>建好之后才放进滚动视图也生效</li><li>三处自动调宽都被关掉</li><li>藏起或移走的富余列不动</li><li>从右到左的界面里同样成立</li></ul></li>
+      <li>验收：<code>swift test --filter FlexibleColumnLayoutTests</code> → 全部通过，<code>NSTableView</code> 与 <code>NSOutlineView</code> 各跑一遍</li>
+      <li>证据：<code>swift test --filter FlexibleColumnLayoutTests</code> 退出码 0，每条在 <code>NSTableView</code> 与 <code>NSOutlineView</code> 上各跑一遍；滚动条两条另断言滚动条确实出现过。</li>
+    </ul></li>
+    <li><strong><code>FloatingPlatterView</code></strong>（已完成） —— 改动地图第 4 行
+    <ul>
+      <li>依赖：无</li>
+      <li>行为
+        <ul><li>板和内容一样大</li><li>换内容时旧内容被移走</li><li>固定圆角不随高度变</li><li>胶囊的圆角总是高度的一半</li><li>macOS 26 起内容在玻璃的 <code>contentView</code> 里</li><li>点在控件之间的空白处，三个鼠标键从按下到松开都不传给后面的视图</li><li>内容换到另一块板上后，原来那块不再动它</li><li>板有自己的菜单时，右键与 Control 点按弹出它</li></ul></li>
+      <li>验收：<code>swift test --filter FloatingPlatterViewTests</code> → 全部通过</li>
+      <li>证据：<code>swift test --filter FloatingPlatterViewTests</code> 退出码 0；拖动与松开漏到画布、内容换板后被摘掉、Control 点按不弹菜单三条在旧代码上变红。</li>
+    </ul></li>
+    <li><strong><code>FloatingPlatterContainerView</code></strong>（已完成） —— 改动地图第 5 行
+    <ul>
+      <li>依赖：步骤 3</li>
+      <li>行为
+        <ul><li>板上的点命中板里的控件</li><li>板以外的点命中后面的画布</li><li>藏起来的板不挡点击</li><li>移走的板不再占位</li><li>两块挨着的板默认不相融</li><li>子类可以在 <code>layout()</code> 里自己摆板</li><li>也可以在 <code>setup()</code> 里加板</li><li>子类翻转坐标系时板的 <code>frame</code> 跟着翻转</li></ul></li>
+      <li>验收：<code>swift test --filter FloatingPlatterContainerViewTests</code> → 全部通过</li>
+      <li>证据：<code>swift test --filter FloatingPlatterContainerViewTests</code> 退出码 0；在子类的 <code>setup()</code> 里加板一条，在旧代码上抛 <code>NSGenericException</code>。</li>
+    </ul></li>
+    <li><strong>示例、指南与 skill</strong>（已完成） —— 改动地图第 7–9 行
+    <ul>
+      <li>依赖：步骤 1–4</li>
+      <li>行为
+        <ul><li>示例程序多出两页，指南与索引写到这三样组件</li></ul></li>
+      <li>验收：编译示例程序 → 退出码 0；后台打开「Floating Platter」一页截图，亮、暗外观各一张 → 两块胶囊是玻璃，后面的画布透得出来；<code>git grep -c '"version": "1.12.0"' -- AgentPlugins</code> → 三份都是。要你看：在画布上拖动、点胶囊之间的空白，画布都有反应</li>
+      <li>证据：示例程序编译退出码 0；「Floating Platter」页的深色截图：两块胶囊是玻璃，后面的彩色方块透得出来；三份 <code>plugin.json</code> 都是 1.12.0。浅色一张因本机锁屏没截到。要你看：浅色外观（启动参数 <code>-demo "Floating Platter" -appearance light</code>），在画布上拖动，点两块胶囊之间的空白。</li>
+    </ul></li>
+  </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">C1 检查点：接口够不够用（已完成） —— 依赖步骤 1–4</p>
+  <p>验收：在 MachOKitUI 的临时分支上用本地依赖换掉它自己的三份实现，跑全部界面测试 → 失败的只有它 <code>main</code> 上本来就有的三条。这个分支只用来验证，不合并。证据：MachOKitUI 的临时分支删掉自己的三份实现（少约 280 行），338 条界面测试只有它 <code>main</code> 上本来就失败的 3 条失败。最终代码上再跑时测试机的显示器已休眠，多出几条时有时无的画面测试失败，其中反复失败的两条在 <code>main</code> 的代码上同样失败。</p>
+  </div>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <ul>
+    <li>默认特性：402 + 55 + 17 = 474 条测试全过。</li>
+    <li>打开全部可选特性：能编过，这三样组件的 40 条测试单独跑全过；整包跑不完，见后续项。</li>
+    <li>自审三轮，每轮换新的审查者：第二轮查出子类在 <code>setup()</code> 里加板会崩，已改并留了测试；误报与不修的记在 <code>CodeReviewDecisions.md</code>。</li>
+    <li>没在真窗口里试的：点击与拖动画布、macOS 14 与 15 上的材质外观（只有 macOS 27.2 的机器）。</li>
+  </ul>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li>上游删掉了 <code>tree-sitter/swift-tree-sitter</code> 的 0.25.0 标签，示例程序的 <code>ComponentLayoutExample/Package.swift</code> 在全新检出里解析不了；这次在一份副本里改用提交号编译，仓库里没动。</li>
+    <li>打开全部可选特性跑测试时，主测试包会提前退出：退出码是 0，却没有「Test run with」那一行总结，后面的测试没有跑。<code>main</code> 上一样，多半是某条测试另开了事件循环。</li>
+    <li>「挂分栏附件」的小工具与占位灰条，等第二个使用方出现再定形状。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td class="numeric">2026-12-24</td><td>Created as Draft</td><td>起因是盘点 MachOKitUI 的 macOS 界面：手写的几样组件在别的应用里也各有一份</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>抽三样</td><td>用户选定先抽重复最多、最难写对的三样；只有一个使用方的两样（分栏附件工具、占位灰条）不抽</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>可选工序</td><td>用了带验收；没用独立方案对比、做小实验</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>圆角写成 <code>CornerStyle</code>，不用 <code>cornerRadius</code> 参数</td><td>胶囊的圆角随高度变，一个数表达不了</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>三处自动调宽由 <code>FlexibleColumnLayout</code> 自己关</td><td>原来靠注释提醒使用方，漏一处就会把 AppKit 改的宽度当成用户拖的</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>分栏视图把两个只读属性覆写成可写</td><td>调用点与系统的名字一致，不用另记一套</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>用户批准，开始实现</td><td>在当前会话里逐步实现，不另开 agent</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>容器改成 <code>open</code></td><td>在 MachOKitUI 上换用时发现：它的两块板并排放不下就上下叠，要继承容器、在 <code>layout()</code> 里摆</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>富余列的边距不看书写方向</td><td>测试发现刚切换方向时列还在原处，按方向取会取错边；改取两侧里较小的非负值</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>示例程序加启动参数 <code>-demo &lt;页名&gt;</code></td><td>不点击就能打开某一页截图，排在别的窗口后面、不抢焦点</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>富余列默认宽度与现在不同就当作用户拖过</td><td>从 MachOKitUI 移来时丢过这条行为，审查指出后恢复</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>板上的手势识别器不拦</td><td>AppKit 会问每一层父视图的识别器，板拦不住；写进注释与指南，建议把板放在画布旁边</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>实现完成，待用户看过后收尾</td><td>配了两份使用指南；没有新术语</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+</main>
+</div>
+</body>
+</html>
