@@ -43,6 +43,7 @@ final class MapControlsView: FloatingPlatterContainerView {
 ## 要注意
 
 - **内容贴着板的边**，板不留边距；边距留在内容里（例如 `NSStackView.edgeInsets`）。
+- **用 `frame` 摆的板，内容变大后要自己再设一次大小**（设成 `fittingSize`）：板只在拿到内容时量一次。用约束摆的会自己跟着变。
 - **板摆放的约束对着容器**，不要对着板的 `superview`：macOS 26 起中间隔着一层玻璃容器，它按低于 required 的优先级排布自己的
   内容。
 - **看不到玻璃，先看程序是用哪个 SDK 链接的**：低于 macOS 26 SDK 链接的程序拿不到。`swift test`、`swift run` 出来的程序记的是
@@ -53,7 +54,9 @@ final class MapControlsView: FloatingPlatterContainerView {
 
 - **`FloatingPlatterContainerView.hitTest(_:)` 在板以外返回 `nil`。** 事件发给命中的视图，再沿父视图往上走；画布与容器是兄弟，
   容器一旦留下事件，画布永远收不到。
-- **`FloatingPlatterView.mouseDown(with:)` 是空的。** 点在两个控件之间的空白处时，`NSView` 的默认实现会把事件交给下一个响应者，
-  也就是板所在的视图。
-- **内容放进玻璃的 `contentView`**，不是加成玻璃的子视图：只有前者保证画在玻璃里。
+- **`FloatingPlatterView` 把鼠标三个键的按下、拖动、松开都覆写成空的。** 点在两个控件之间的空白处时，`NSView` 的默认实现会把
+  每个事件交给下一个响应者，也就是板所在的视图；只截按下的话，画布会跟着一次它没见过开头的拖动平移。右键按下只在板有自己的
+  `menu` 时才照常处理。滚动照旧往上传。
+- **内容放在玻璃 `contentView` 里的一个固定容器中**：只有 `contentView` 里的东西保证画在玻璃里，加成玻璃的子视图不行。内容
+  本身不做 `contentView`：玻璃换 `contentView` 时，会把旧的那个从它当时所在的父视图里摘掉，内容已经搬到另一块板上也照摘。
 - **胶囊的圆角在 `layout()` 里按高度算**：`NSGlassEffectView` 没有胶囊形状。

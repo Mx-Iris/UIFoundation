@@ -425,8 +425,9 @@ controls.addPlatterView(zoomPlatter)
 <span class="token-keyword">let</span> columnLayout = FlexibleColumnLayout(tableView: tableView)
 columnLayout.setFlexibleColumn(nameColumn)
 
-splitViewController.splitView = SplitView()
-splitViewController.splitView.dividerThickness = 8</code></pre>
+<span class="token-keyword">let</span> splitView = SplitView()
+splitView.dividerThickness = 8
+splitViewController.splitView = splitView</code></pre>
   <ul>
     <li><strong>胶囊的圆角</strong>在 <code>layout()</code> 里按高度的一半设，高度变了就跟着变。</li>
     <li><strong>富余宽度的算法</strong>照 MachOKitUI 现有的：可用宽度取裁剪视图的宽度减去内缩与样式留的两侧边距；宽度与上次算出的不同，就当作用户拖过，记下那时的宽度与可用宽度，之后按差值增减；调整途中滚动条出现或消失会再算，最多三次。</li>
@@ -477,7 +478,7 @@ splitViewController.splitView.dividerThickness = 8</code></pre>
     <ul>
       <li>依赖：无</li>
       <li>行为
-        <ul><li>没设过时粗细与颜色同 <code>dividerStyle</code></li><li>设了粗细，两格之间空出那么宽</li><li>设了颜色就用那个颜色</li><li>收起一格后粗条不留空隙</li><li>普通 <code>NSSplitView</code> 与以前相同</li></ul></li>
+        <ul><li>没设过时粗细与颜色同 <code>dividerStyle</code></li><li>设了粗细，两格之间空出那么宽</li><li>设了颜色就用那个颜色</li><li>收起一格后粗条不留空隙，收起中间一格时只留一条</li><li>普通 <code>NSSplitView</code> 与以前相同</li></ul></li>
       <li>验收：<code>swift test --filter SplitViewTests</code> → 全部通过；把 <code>shouldHideDividerAt</code> 的覆写去掉再跑，「收起后不留空隙」一条变红</li>
       <li>证据：（实现时填）</li>
     </ul></li>
@@ -493,7 +494,7 @@ splitViewController.splitView.dividerThickness = 8</code></pre>
     <ul>
       <li>依赖：无</li>
       <li>行为
-        <ul><li>板和内容一样大</li><li>换内容时旧内容被移走</li><li>固定圆角不随高度变</li><li>胶囊的圆角总是高度的一半</li><li>macOS 26 起内容在玻璃的 <code>contentView</code> 里</li><li>点在控件之间的空白处，事件不传给后面的视图</li></ul></li>
+        <ul><li>板和内容一样大</li><li>换内容时旧内容被移走</li><li>固定圆角不随高度变</li><li>胶囊的圆角总是高度的一半</li><li>macOS 26 起内容在玻璃的 <code>contentView</code> 里</li><li>点在控件之间的空白处，三个鼠标键从按下到松开都不传给后面的视图</li><li>内容换到另一块板上后，原来那块不再动它</li></ul></li>
       <li>验收：<code>swift test --filter FloatingPlatterViewTests</code> → 全部通过</li>
       <li>证据：（实现时填）</li>
     </ul></li>
@@ -501,7 +502,7 @@ splitViewController.splitView.dividerThickness = 8</code></pre>
     <ul>
       <li>依赖：步骤 3</li>
       <li>行为
-        <ul><li>板上的点命中板里的控件</li><li>板以外的点命中后面的画布</li><li>藏起来的板不挡点击</li><li>移走的板不再占位</li><li>两块挨着的板默认不相融</li></ul></li>
+        <ul><li>板上的点命中板里的控件</li><li>板以外的点命中后面的画布</li><li>藏起来的板不挡点击</li><li>移走的板不再占位</li><li>两块挨着的板默认不相融</li><li>子类可以在 <code>layout()</code> 里自己摆板</li></ul></li>
       <li>验收：<code>swift test --filter FloatingPlatterContainerViewTests</code> → 全部通过</li>
       <li>证据：（实现时填）</li>
     </ul></li>

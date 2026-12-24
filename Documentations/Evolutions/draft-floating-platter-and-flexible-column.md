@@ -194,8 +194,9 @@ open class FloatingPlatterContainerView: XiblessView {
   let columnLayout = FlexibleColumnLayout(tableView: tableView)
   columnLayout.setFlexibleColumn(nameColumn)
 
-  splitViewController.splitView = SplitView()
+  let splitView = SplitView()
   splitView.dividerThickness = 8
+  splitViewController.splitView = splitView
   ```
 
 - **胶囊的圆角**在 `layout()` 里按高度的一半设，高度变了就跟着变。
@@ -220,7 +221,7 @@ open class FloatingPlatterContainerView: XiblessView {
 
 1. **`SplitView` 与收起时的分栏条** —— 改动地图第 1、2 行
    - 依赖：无
-   - 行为：没设过时粗细与颜色同 `dividerStyle`；设了粗细，两格之间空出那么宽；设了颜色就用那个颜色；收起一格后粗条不留空隙；普通 `NSSplitView` 与以前相同
+   - 行为：没设过时粗细与颜色同 `dividerStyle`；设了粗细，两格之间空出那么宽；设了颜色就用那个颜色；收起一格后粗条不留空隙，收起中间一格时只留一条；普通 `NSSplitView` 与以前相同
    - 验收：`swift test --filter SplitViewTests` → 全部通过；把 `shouldHideDividerAt` 的覆写去掉再跑，「收起后不留空隙」一条变红
    - 证据：（实现时填）
 2. **`FlexibleColumnLayout`** —— 改动地图第 3 行
@@ -230,12 +231,12 @@ open class FloatingPlatterContainerView: XiblessView {
    - 证据：（实现时填）
 3. **`FloatingPlatterView`** —— 改动地图第 4 行
    - 依赖：无
-   - 行为：板和内容一样大；换内容时旧内容被移走；固定圆角不随高度变；胶囊的圆角总是高度的一半；macOS 26 起内容在玻璃的 `contentView` 里；点在控件之间的空白处，事件不传给后面的视图
+   - 行为：板和内容一样大；换内容时旧内容被移走；固定圆角不随高度变；胶囊的圆角总是高度的一半；macOS 26 起内容在玻璃的 `contentView` 里；点在控件之间的空白处，三个鼠标键从按下到松开都不传给后面的视图；内容换到另一块板上后，原来那块不再动它
    - 验收：`swift test --filter FloatingPlatterViewTests` → 全部通过
    - 证据：（实现时填）
 4. **`FloatingPlatterContainerView`** —— 改动地图第 5 行
    - 依赖：步骤 3
-   - 行为：板上的点命中板里的控件；板以外的点命中后面的画布；藏起来的板不挡点击；移走的板不再占位；两块挨着的板默认不相融
+   - 行为：板上的点命中板里的控件；板以外的点命中后面的画布；藏起来的板不挡点击；移走的板不再占位；两块挨着的板默认不相融；子类可以在 `layout()` 里自己摆板
    - 验收：`swift test --filter FloatingPlatterContainerViewTests` → 全部通过
    - 证据：（实现时填）
 5. **示例、指南与 skill** —— 改动地图第 7–9 行
