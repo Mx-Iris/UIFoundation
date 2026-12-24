@@ -136,7 +136,6 @@ public final class FloatingPlatterView: XiblessView {
 
     // A click that no control on the plate took ends here. `NSView` hands on each of its events, so a canvas
     // behind would be dragged by a press it never saw.
-    public override func mouseDown(with event: NSEvent) {}
     public override func mouseDragged(with event: NSEvent) {}
     public override func mouseUp(with event: NSEvent) {}
     public override func rightMouseDragged(with event: NSEvent) {}
@@ -144,6 +143,14 @@ public final class FloatingPlatterView: XiblessView {
     public override func otherMouseDown(with event: NSEvent) {}
     public override func otherMouseDragged(with event: NSEvent) {}
     public override func otherMouseUp(with event: NSEvent) {}
+
+
+    /// Shows the menu of the plate, if it was given one, on a Control-click. AppKit asks only the view that
+    /// was hit for a menu, and `NSView` asks its own here.
+    public override func mouseDown(with event: NSEvent) {
+        guard menu != nil, event.modifierFlags.contains(.control) else { return }
+        super.mouseDown(with: event)
+    }
 
     /// Shows the menu of the plate, if it was given one.
     public override func rightMouseDown(with event: NSEvent) {
