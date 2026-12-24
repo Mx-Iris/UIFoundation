@@ -42,7 +42,7 @@
 ## 提议方案
 
 - **`FloatingPlatterView`**：一块浮在内容上的板。macOS 26 起是玻璃，更早是材质。圆角有两种：固定值，或胶囊（随高度变，两端总是半圆）。大小由内容决定。落在板上的点击不会漏到后面。
-- **`FloatingPlatterContainerView`**：盖在画布上，里面放几块板。板以外的地方，点击和滚动都归画布；几块玻璃一次画完，默认互不相融。板摆在哪由使用方用约束或 `frame` 决定。
+- **`FloatingPlatterContainerView`**：盖在画布上，里面放几块板。板以外的地方，点击和滚动都归画布；几块玻璃一次画完，默认互不相融。板摆在哪由使用方用约束或 `frame` 决定，也可以继承它、在 `layout()` 里摆。
 - **`FlexibleColumnLayout`**：给一张表指定一列，窗口、滚动条或列变化时，富余的宽度都归它，其余列不动。用户拖过这一列之后，从用户给的宽度起增减。装不下最小宽度时表格横向滚动。它自己关掉 AppKit 的三处自动调宽，使用方不用记。
 - **`SplitView`**：`dividerThickness`、`dividerColor` 直接赋值。配本库的 `XiblessSplitViewController` 时，设过粗细的条随收起的一格一起消失。
 
@@ -174,7 +174,7 @@ public final class FloatingPlatterView: XiblessView {
 }
 
 /// Holds platters over a canvas, which gets every click and scroll that is not on one of them.
-public final class FloatingPlatterContainerView: XiblessView {
+open class FloatingPlatterContainerView: XiblessView {
     public private(set) var platterViews: [FloatingPlatterView]
     public func addPlatterView(_ platterView: FloatingPlatterView)
     public func removePlatterView(_ platterView: FloatingPlatterView)
@@ -263,3 +263,6 @@ C1. **检查点：接口够不够用** —— 依赖：步骤 1–4
 | 2026-12-24 | 三处自动调宽由 `FlexibleColumnLayout` 自己关 | 原来靠注释提醒使用方，漏一处就会把 AppKit 改的宽度当成用户拖的 |
 | 2026-12-24 | 分栏视图把两个只读属性覆写成可写 | 调用点与系统的名字一致，不用另记一套 |
 | 2026-12-24 | 用户批准，开始实现 | 在当前会话里逐步实现，不另开 agent |
+| 2026-12-24 | 容器改成 `open` | 在 MachOKitUI 上换用时发现：它的两块板并排放不下就上下叠，要继承容器、在 `layout()` 里摆 |
+| 2026-12-24 | 富余列的边距不看书写方向 | 测试发现刚切换方向时列还在原处，按方向取会取错边；改取两侧里较小的非负值 |
+| 2026-12-24 | 示例程序加启动参数 `-demo <页名>` | 不点击就能打开某一页截图，排在别的窗口后面、不抢焦点 |

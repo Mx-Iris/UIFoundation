@@ -29,6 +29,17 @@ NSLayoutConstraint.activate([
 ])
 ```
 
+板的位置有自己的一套规则（例如放不下就上下叠）时，继承容器，在 `layout()` 里按每块板的 `fittingSize` 设 `frame`：
+
+```swift
+final class MapControlsView: FloatingPlatterContainerView {
+    override func layout() {
+        super.layout()
+        zoomPlatter.frame = NSRect(origin: NSPoint(x: 12, y: 12), size: zoomPlatter.fittingSize)
+    }
+}
+```
+
 ## 要注意
 
 - **内容贴着板的边**，板不留边距；边距留在内容里（例如 `NSStackView.edgeInsets`）。

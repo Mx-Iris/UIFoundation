@@ -339,7 +339,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h2>提议方案</h2>
   <ul>
     <li><strong><code>FloatingPlatterView</code></strong>：一块浮在内容上的板。macOS 26 起是玻璃，更早是材质。圆角有两种：固定值，或胶囊（随高度变，两端总是半圆）。大小由内容决定。落在板上的点击不会漏到后面。</li>
-    <li><strong><code>FloatingPlatterContainerView</code></strong>：盖在画布上，里面放几块板。板以外的地方，点击和滚动都归画布；几块玻璃一次画完，默认互不相融。板摆在哪由使用方用约束或 <code>frame</code> 决定。</li>
+    <li><strong><code>FloatingPlatterContainerView</code></strong>：盖在画布上，里面放几块板。板以外的地方，点击和滚动都归画布；几块玻璃一次画完，默认互不相融。板摆在哪由使用方用约束或 <code>frame</code> 决定，也可以继承它、在 <code>layout()</code> 里摆。</li>
     <li><strong><code>FlexibleColumnLayout</code></strong>：给一张表指定一列，窗口、滚动条或列变化时，富余的宽度都归它，其余列不动。用户拖过这一列之后，从用户给的宽度起增减。装不下最小宽度时表格横向滚动。它自己关掉 AppKit 的三处自动调宽，使用方不用记。</li>
     <li><strong><code>SplitView</code></strong>：<code>dividerThickness</code>、<code>dividerColor</code> 直接赋值。配本库的 <code>XiblessSplitViewController</code> 时，设过粗细的条随收起的一格一起消失。</li>
   </ul>
@@ -407,7 +407,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 }
 
 <span class="token-comment">/// Holds platters over a canvas, which gets every click and scroll that is not on one of them.</span>
-<span class="token-keyword">public</span> <span class="token-keyword">final</span> <span class="token-keyword">class</span> FloatingPlatterContainerView: XiblessView {
+<span class="token-keyword">open</span> <span class="token-keyword">class</span> FloatingPlatterContainerView: XiblessView {
     <span class="token-keyword">public</span> <span class="token-keyword">private</span>(<span class="token-keyword">set</span>) <span class="token-keyword">var</span> platterViews: [FloatingPlatterView]
     <span class="token-keyword">public</span> <span class="token-keyword">func</span> addPlatterView(_ platterView: FloatingPlatterView)
     <span class="token-keyword">public</span> <span class="token-keyword">func</span> removePlatterView(_ platterView: FloatingPlatterView)
@@ -538,6 +538,9 @@ splitViewController.splitView.dividerThickness = 8</code></pre>
       <tr><td class="numeric">2026-12-24</td><td>三处自动调宽由 <code>FlexibleColumnLayout</code> 自己关</td><td>原来靠注释提醒使用方，漏一处就会把 AppKit 改的宽度当成用户拖的</td></tr>
       <tr><td class="numeric">2026-12-24</td><td>分栏视图把两个只读属性覆写成可写</td><td>调用点与系统的名字一致，不用另记一套</td></tr>
       <tr><td class="numeric">2026-12-24</td><td>用户批准，开始实现</td><td>在当前会话里逐步实现，不另开 agent</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>容器改成 <code>open</code></td><td>在 MachOKitUI 上换用时发现：它的两块板并排放不下就上下叠，要继承容器、在 <code>layout()</code> 里摆</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>富余列的边距不看书写方向</td><td>测试发现刚切换方向时列还在原处，按方向取会取错边；改取两侧里较小的非负值</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>示例程序加启动参数 <code>-demo &lt;页名&gt;</code></td><td>不点击就能打开某一页截图，排在别的窗口后面、不抢焦点</td></tr>
     </tbody>
   </table>
   </div>
