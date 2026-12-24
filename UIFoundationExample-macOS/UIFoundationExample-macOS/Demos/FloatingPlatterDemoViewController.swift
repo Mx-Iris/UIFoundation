@@ -93,11 +93,22 @@ private final class CanvasView: NSView {
     private var clickCount = 0 { didSet { needsDisplay = true } }
     private var hasDragged = false
 
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        clipsToBounds = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
+        // Not all of `dirtyRect`, which can reach past the bounds of a view that does not clip.
         NSColor.textBackgroundColor.setFill()
-        dirtyRect.fill()
+        bounds.fill()
         let colors: [NSColor] = [.systemBlue, .systemPurple, .systemPink, .systemOrange, .systemGreen, .systemTeal]
         let pitch = 90 * scale
         let firstColumn = Int((-offset.x / pitch).rounded(.down)), firstRow = Int((-offset.y / pitch).rounded(.down))
