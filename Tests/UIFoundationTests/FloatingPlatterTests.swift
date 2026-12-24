@@ -1,0 +1,255 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+
+import AppKit
+import Testing
+import UIFoundation
+
+/// Notes the presses that reach it.
+private final class PressCountingView: NSView {
+    private(set) var pressCount = 0
+    override func mouseDown(with event: NSEvent) { pressCount += 1 }
+}
+
+/// Content of a size of its own with a button at its leading end, so there is a place beside it.
+private final class ControlsView: NSView {
+    let button = NSButton(title: "Fit", target: nil, action: nil)
+
+    init(size: NSSize) {
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        button.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(button)
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: size.width),
+            heightAnchor.constraint(equalToConstant: size.height),
+            button.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            button.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+@MainActor
+private func makeWindow(contentView: NSView) -> NSWindow {
+    let window = NSWindow(
+        contentRect: NSRect(x: -6000, y: -6000, width: 500, height: 300), styleMask: [.titled], backing: .buffered, defer: false
+    )
+    window.isReleasedWhenClosed = false
+    window.contentView = contentView
+    window.orderFrontRegardless()
+    contentView.layoutSubtreeIfNeeded()
+    return window
+}
+
+@MainActor
+private func descendants(of view: NSView) -> [NSView] {
+    view.subviews.flatMap { [$0] + descendants(of: $0) }
+}
+
+@Suite("FloatingPlatterView", .serialized)
+@MainActor
+struct FloatingPlatterViewTests {
+    /// The radius of the glass, or before macOS 26 of the material.
+    private func cornerRadius(of platterView: FloatingPlatterView) throws -> CGFloat {
+        if #available(macOS 26.0, *) {
+            return try #require(descendants(of: platterView).compactMap { $0 as? NSGlassEffectView }.first).cornerRadius
+        }
+        return try #require(descendants(of: platterView).compactMap { $0 as? NSVisualEffectView }.first?.layer).cornerRadius
+    }
+
+    @Test("is as large as its content")
+    func hasTheSizeOfItsContent() {
+        let platterView = FloatingPlatterView(contentView: ControlsView(size: NSSize(width: 180, height: 36)))
+        #expect(platterView.frame.size == NSSize(width: 180, height: 36))
+
+        let rootView = NSView()
+        platterView.translatesAutoresizingMaskIntoConstraints = false
+        rootView.addSubview(platterView)
+        NSLayoutConstraint.activate([
+            platterView.centerXAnchor.constraint(equalTo: rootView.centerXAnchor),
+            platterView.centerYAnchor.constraint(equalTo: rootView.centerYAnchor),
+        ])
+        let window = makeWindow(contentView: rootView)
+        defer { window.close() }
+        #expect(platterView.frame.size == NSSize(width: 180, height: 36))
+    }
+
+    @Test("shows the content it is given last, in the glass")
+    func exchangesItsContent() throws {
+        let firstContentView = ControlsView(size: NSSize(width: 100, height: 30))
+        let secondContentView = ControlsView(size: NSSize(width: 140, height: 40))
+        let platterView = FloatingPlatterView(contentView: firstContentView)
+        #expect(firstContentView.isDescendant(of: platterView))
+        platterView.contentView = secondContentView
+        #expect(!firstContentView.isDescendant(of: platterView))
+        #expect(secondContentView.isDescendant(of: platterView))
+        #expect(platterView.frame.size == NSSize(width: 140, height: 40))
+        if #available(macOS 26.0, *) {
+            let glassView = try #require(descendants(of: platterView).compactMap { $0 as? NSGlassEffectView }.first)
+            #expect(glassView.contentView === secondContentView)
+        }
+        platterView.contentView = nil
+        #expect(!secondContentView.isDescendant(of: platterView))
+    }
+
+    @Test("a fixed radius stays, a capsule's is half the height", arguments: [24, 36, 60] as [CGFloat])
+    func roundsItsCorners(height: CGFloat) throws {
+        for (cornerStyle, expectedRadius) in [(.fixed(8), CGFloat(8)), (.capsule, height / 2)] as [(FloatingPlatterView.CornerStyle, CGFloat)] {
+            let platterView = FloatingPlatterView(cornerStyle: cornerStyle)
+            platterView.frame = NSRect(x: 0, y: 0, width: 200, height: height)
+            platterView.layoutSubtreeIfNeeded()
+            #expect(try cornerRadius(of: platterView) == expectedRadius)
+        }
+    }
+
+    @Test("a capsule is one before it is laid out")
+    func isACapsuleFromTheStart() throws {
+        let platterView = FloatingPlatterView(cornerStyle: .capsule, contentView: ControlsView(size: NSSize(width: 100, height: 30)))
+        #expect(try cornerRadius(of: platterView) == CGFloat(15))
+    }
+
+    @Test("a press beside its controls ends on the plate")
+    func keepsThePressesOnIt() throws {
+        let canvasView = PressCountingView()
+        let platterView = FloatingPlatterView(contentView: ControlsView(size: NSSize(width: 200, height: 40)))
+        platterView.setFrameOrigin(NSPoint(x: 50, y: 50))
+        canvasView.addSubview(platterView)
+        let window = makeWindow(contentView: canvasView)
+        defer { window.close() }
+        let location = NSPoint(x: 240, y: 70)
+        let hitView = try #require(canvasView.hitTest(location))
+        #expect(hitView.isDescendant(of: platterView))
+        let press = try #require(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: location, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        // As the window hands it on, without going through the event loop.
+        hitView.mouseDown(with: press)
+        #expect(canvasView.pressCount == 0)
+        #expect(!platterView.mouseDownCanMoveWindow)
+    }
+
+    @Test("the glass answers the pointer only when told to")
+    func isInteractive() throws {
+        let platterView = FloatingPlatterView()
+        #expect(!platterView.isInteractive)
+        platterView.isInteractive = true
+        #if compiler(>=6.4)
+        if #available(macOS 27.0, *) {
+            let glassView = try #require(descendants(of: platterView).compactMap { $0 as? NSGlassEffectView }.first)
+            #expect(glassView.effectIsInteractive)
+        }
+        #endif
+    }
+}
+
+@Suite("FloatingPlatterContainerView", .serialized)
+@MainActor
+struct FloatingPlatterContainerViewTests {
+    /// A canvas with a container over the bottom of it, which holds two platters side by side.
+    private final class Canvas {
+        let rootView = NSView()
+        let canvasView = NSView()
+        let containerView = FloatingPlatterContainerView()
+        let leadingContentView = ControlsView(size: NSSize(width: 120, height: 36))
+        let trailingContentView = ControlsView(size: NSSize(width: 160, height: 36))
+        let leadingPlatterView: FloatingPlatterView
+        let trailingPlatterView: FloatingPlatterView
+        let window: NSWindow
+
+        init() {
+            leadingPlatterView = FloatingPlatterView(cornerStyle: .capsule, contentView: leadingContentView)
+            trailingPlatterView = FloatingPlatterView(cornerStyle: .capsule, contentView: trailingContentView)
+            for view in [canvasView, containerView, leadingPlatterView, trailingPlatterView] {
+                view.translatesAutoresizingMaskIntoConstraints = false
+            }
+            rootView.addSubview(canvasView)
+            rootView.addSubview(containerView)
+            containerView.addPlatterView(leadingPlatterView)
+            containerView.addPlatterView(trailingPlatterView)
+            NSLayoutConstraint.activate([
+                canvasView.topAnchor.constraint(equalTo: rootView.topAnchor),
+                canvasView.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
+                canvasView.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
+                canvasView.bottomAnchor.constraint(equalTo: rootView.bottomAnchor),
+                containerView.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
+                containerView.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
+                containerView.bottomAnchor.constraint(equalTo: rootView.bottomAnchor),
+                containerView.heightAnchor.constraint(equalToConstant: 60),
+                leadingPlatterView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 12),
+                leadingPlatterView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor, constant: -12),
+                trailingPlatterView.leadingAnchor.constraint(equalTo: leadingPlatterView.trailingAnchor, constant: 20),
+                trailingPlatterView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor, constant: -12),
+            ])
+            window = makeWindow(contentView: rootView)
+        }
+
+        func hitView(at point: NSPoint) -> NSView? { rootView.hitTest(point) }
+
+        func frame(of view: NSView) -> NSRect { rootView.convert(view.bounds, from: view) }
+    }
+
+    @Test("its platters are where the constraints put them")
+    func placesItsPlatters() {
+        let canvas = Canvas()
+        defer { canvas.window.close() }
+        #expect(canvas.containerView.platterViews == [canvas.leadingPlatterView, canvas.trailingPlatterView])
+        #expect(canvas.frame(of: canvas.leadingPlatterView) == NSRect(x: 12, y: 12, width: 120, height: 36))
+        #expect(canvas.frame(of: canvas.trailingPlatterView) == NSRect(x: 152, y: 12, width: 160, height: 36))
+    }
+
+    @Test("a point on a platter hits what is there, any other the canvas")
+    func letsTheCanvasHaveTheRest() throws {
+        let canvas = Canvas()
+        defer { canvas.window.close() }
+        for contentView in [canvas.leadingContentView, canvas.trailingContentView] {
+            let buttonFrame = canvas.frame(of: contentView.button)
+            let hitView = try #require(canvas.hitView(at: NSPoint(x: buttonFrame.midX, y: buttonFrame.midY)))
+            #expect(hitView === contentView.button || hitView.isDescendant(of: contentView.button))
+        }
+        let platterFrame = canvas.frame(of: canvas.leadingPlatterView)
+        let besideTheButton = try #require(canvas.hitView(at: NSPoint(x: platterFrame.maxX - 20, y: platterFrame.midY)))
+        #expect(besideTheButton.isDescendant(of: canvas.leadingPlatterView))
+        for point in [
+            NSPoint(x: platterFrame.maxX + 10, y: platterFrame.midY), NSPoint(x: platterFrame.midX, y: platterFrame.minY - 5),
+            NSPoint(x: platterFrame.midX, y: platterFrame.maxY + 5), NSPoint(x: 450, y: 30),
+        ] {
+            #expect(canvas.hitView(at: point) === canvas.canvasView, "\(point)")
+        }
+    }
+
+    @Test("a platter that is hidden or taken out does not cover the canvas")
+    func hiddenPlattersCoverNothing() {
+        let canvas = Canvas()
+        defer { canvas.window.close() }
+        let platterFrame = canvas.frame(of: canvas.trailingPlatterView)
+        let center = NSPoint(x: platterFrame.midX, y: platterFrame.midY)
+        #expect(canvas.hitView(at: center) !== canvas.canvasView)
+        canvas.trailingPlatterView.isHidden = true
+        #expect(canvas.hitView(at: center) === canvas.canvasView)
+        canvas.trailingPlatterView.isHidden = false
+        canvas.containerView.removePlatterView(canvas.trailingPlatterView)
+        #expect(canvas.hitView(at: center) === canvas.canvasView)
+        #expect(canvas.containerView.platterViews == [canvas.leadingPlatterView])
+        // One that is not in it stays where it is.
+        let otherContainerView = FloatingPlatterContainerView()
+        otherContainerView.removePlatterView(canvas.leadingPlatterView)
+        #expect(canvas.containerView.platterViews == [canvas.leadingPlatterView])
+    }
+
+    @Test("two platters melt into one only when told how near")
+    @available(macOS 26.0, *)
+    func meltingDistance() throws {
+        let canvas = Canvas()
+        defer { canvas.window.close() }
+        let glassContainerView = try #require(descendants(of: canvas.containerView).compactMap { $0 as? NSGlassEffectContainerView }.first)
+        #expect(canvas.containerView.meltingDistance == 0)
+        #expect(glassContainerView.spacing == 0)
+        canvas.containerView.meltingDistance = 24
+        #expect(glassContainerView.spacing == CGFloat(24))
+    }
+}
+
+#endif
