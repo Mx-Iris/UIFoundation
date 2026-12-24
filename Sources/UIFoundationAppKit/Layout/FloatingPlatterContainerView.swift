@@ -20,11 +20,12 @@ import UIFoundationToolbox
 /// ```
 ///
 /// Subclass it to place the platters by a rule of your own, in `layout()`: give each its `fittingSize`.
+/// Their frames are in the coordinates of this view, and flipped if the subclass is.
 ///
 /// From macOS 26 on the glass of all its platters is drawn in one go.
 open class FloatingPlatterContainerView: XiblessView {
     /// The view the platters are in: what the glass container shows, or a plain view before macOS 26.
-    private let platterSuperview = NSView()
+    private let platterSuperview = PlatterSuperview()
 
     /// An `NSGlassEffectContainerView`; `nil` before macOS 26.
     private var glassContainerView: NSView?
@@ -43,8 +44,10 @@ open class FloatingPlatterContainerView: XiblessView {
         }
     }
 
-    public override init(frame frameRect: CGRect) {
-        super.init(frame: frameRect)
+    /// Here and not in the initializer, so that a subclass finds it done in its own `setup()`.
+    open override func setup() {
+        super.setup()
+        platterSuperview.containerView = self
         if #available(macOS 26.0, *) {
             let glassContainerView = NSGlassEffectContainerView()
             glassContainerView.spacing = meltingDistance
@@ -76,6 +79,13 @@ open class FloatingPlatterContainerView: XiblessView {
         }
         return isOnPlatter ? super.hitTest(point) : nil
     }
+}
+
+/// Counts from the same edge as the container, so that a platter's frame means what it says there.
+private final class PlatterSuperview: NSView {
+    weak var containerView: FloatingPlatterContainerView?
+
+    override var isFlipped: Bool { containerView?.isFlipped ?? false }
 }
 
 #endif

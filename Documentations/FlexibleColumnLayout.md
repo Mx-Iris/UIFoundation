@@ -11,11 +11,11 @@
 private lazy var columnLayout = FlexibleColumnLayout(tableView: tableView)
 
 columnLayout.setFlexibleColumn(nameColumn)                      // 换成别的列时，它回到现在的宽度
-columnLayout.setFlexibleColumn(pathColumn, defaultWidth: 200)   // 或者写明回到多宽
+columnLayout.setFlexibleColumn(pathColumn, defaultWidth: 200)   // 或者写明回到多宽；现在的宽度不是 200，就当作用户拖过
 columnLayout.setFlexibleColumn(nil)                             // 不再有富余列
 ```
 
-增删列、隐藏或显示列之后调一次 `update()`：表格不会为这些发通知。
+增删列、隐藏或显示列之后，以及把表格放进或换了滚动视图之后，调一次 `update()`：表格不会为这些发通知。
 
 ## 要注意
 

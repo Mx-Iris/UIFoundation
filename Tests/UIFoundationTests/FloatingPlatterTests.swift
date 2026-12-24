@@ -134,6 +134,10 @@ struct FloatingPlatterViewTests {
         #expect(firstPlatterView.contentView === contentView)
         #expect(secondPlatterView.contentView == nil)
         #expect(firstPlatterView.frame.size == NSSize(width: 100, height: 30))
+        // And there and back without a word to either in between.
+        secondPlatterView.contentView = contentView
+        firstPlatterView.contentView = contentView
+        #expect(contentView.isDescendant(of: firstPlatterView))
     }
 
     @Test("a click beside its controls ends on the plate, from the press to the release", arguments: [

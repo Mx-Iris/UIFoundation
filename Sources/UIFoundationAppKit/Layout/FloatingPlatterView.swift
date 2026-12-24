@@ -16,8 +16,11 @@ import UIFoundationToolbox
 /// several plates over one canvas, put each in a ``FloatingPlatterContainerView``.
 ///
 /// The plate keeps every click on it, also one between two controls, which would otherwise go on to the
-/// views the plate is in: with any mouse button, from the press to the release. Scrolling goes on. Only
-/// an app linked against the macOS 26 SDK or later gets the glass.
+/// views the plate is in: with any mouse button, from the press to the release. Scrolling goes on, and a
+/// gesture recognizer of a view the plate is in gets the clicks as well, as AppKit asks those of every
+/// superview. So put plates beside a canvas that has some, not in it.
+///
+/// Only an app linked against the macOS 26 SDK or later gets the glass.
 public final class FloatingPlatterView: XiblessView {
     /// How round the corners of a plate are.
     public struct CornerStyle: Hashable, Sendable {
@@ -45,11 +48,18 @@ public final class FloatingPlatterView: XiblessView {
     /// How round the corners are.
     public let cornerStyle: CornerStyle
 
-    /// What the plate holds, from edge to edge.
+    /// What the plate holds, from edge to edge; `nil` again once the view was put somewhere else.
     public var contentView: NSView? {
-        didSet {
-            guard contentView !== oldValue else { return }
-            showContentView(replacing: oldValue)
+        get { contentSuperview.subviews.first }
+        set {
+            guard newValue !== contentView else { return }
+            contentView?.removeFromSuperview()
+            guard let newValue else { return }
+            if translatesAutoresizingMaskIntoConstraints {
+                // First, so that the content's constraints have room from the start.
+                setFrameSize(newValue.fittingSize)
+            }
+            contentSuperview.box.addSubview(newValue, fill: true)
         }
     }
 
@@ -70,9 +80,10 @@ public final class FloatingPlatterView: XiblessView {
     /// The glass, or the material before macOS 26.
     private let plateView: NSView
 
-    /// What the content is in: a view of its own in the glass, or the material itself. Not the glass's
-    /// `contentView`, which the glass takes out of whatever superview it has by then when it gets another.
-    private let contentSuperview: NSView
+    /// What the content is in. It is the glass's `contentView`, as only that is certain to be in the glass
+    /// rather than under it. The content is not: the glass would take it out of whatever superview it has
+    /// by then when it gets another.
+    private let contentSuperview = NSView()
 
     /// Makes a plate.
     ///
@@ -86,12 +97,9 @@ public final class FloatingPlatterView: XiblessView {
         fallbackMaterial: NSVisualEffectView.Material = .hudWindow
     ) {
         self.cornerStyle = cornerStyle
-        self.contentView = contentView
         if #available(macOS 26.0, *) {
-            // Only its content view is certain to be in the glass rather than under it. The glass pins it to
-            // its edges.
+            // Pins it to its edges.
             let glassView = NSGlassEffectView()
-            contentSuperview = NSView()
             glassView.contentView = contentSuperview
             plateView = glassView
         } else {
@@ -102,27 +110,13 @@ public final class FloatingPlatterView: XiblessView {
             materialView.wantsLayer = true
             materialView.layer?.cornerCurve = .continuous
             materialView.layer?.masksToBounds = true
+            materialView.box.addSubview(contentSuperview, fill: true)
             plateView = materialView
-            contentSuperview = materialView
         }
         super.init(frame: .zero)
         box.addSubview(plateView, fill: true)
-        showContentView(replacing: nil)
+        self.contentView = contentView
         roundCorners()
-    }
-
-    private func showContentView(replacing previousContentView: NSView?) {
-        if let contentView, translatesAutoresizingMaskIntoConstraints {
-            // First, so that the content's constraints have room from the start.
-            setFrameSize(contentView.fittingSize)
-        }
-        // Content that another plate shows by now is not this one's to take away.
-        if let previousContentView, previousContentView.superview === contentSuperview {
-            previousContentView.removeFromSuperview()
-        }
-        if let contentView {
-            contentSuperview.box.addSubview(contentView, fill: true)
-        }
     }
 
     public override func layout() {

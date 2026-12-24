@@ -104,21 +104,24 @@ UIFoundationAppKit
 │                                         │  │ ┌ NSScrollView ───────────────────────┐ │
 │                                         │  │ │ NSTableView   Name | Kind | Path    │ │
 │ ┌ + FloatingPlatterContainerView ─────┐ │  │ └─────────────────────────────────────┘ │
-│ │ (Compact|Wide)     (-) (Fit) (+)    │ │  │   8 pt clear divider of + SplitView     │
+│ │ (Tiles|Dots)       (-) (Fit) (+)    │ │  │   8 pt clear divider of + SplitView     │
 │ └─────────────────────────────────────┘ │  │ ┌ NSTextView ─────────────────────────┐ │
 └─────────────────────────────────────────┘  └─────────────────────────────────────────┘
 ```
 
 ```text
 + FloatingPlatterDemoViewController : NSViewController
-+   CanvasView : NSView                         counts drags and clicks, shows them
++   CanvasView : NSView                         drag to pan, counts the clicks, shows both
 +   FloatingPlatterContainerView
-+     FloatingPlatterView (capsule)             NSSegmentedControl   action: changeLayout(_:)
++     FloatingPlatterView (capsule)             NSSegmentedControl   action: changeShape(_:)
 +     FloatingPlatterView (capsule)             three NSButtons      action: zoom(_:)
 + FlexibleColumnDemoViewController : XiblessSplitViewController
 +   SplitView                                   dividerThickness 8, dividerColor clear
-+     NSTableView                               dataSource, delegate: the controller
-+     NSTextView                                collapsible
++     FlexibleColumnTableViewController : NSViewController
++       NSPopUpButton                           action: changeFlexibleColumn(_:)
++       NSTableView                             dataSource, delegate: FlexibleColumnTableViewController
++     FlexibleColumnNotesViewController : NSViewController
++       NSTextView                              collapsible
 ```
 
 ## 详细设计

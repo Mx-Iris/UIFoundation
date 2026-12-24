@@ -11,7 +11,8 @@ import AppKit
 /// ```
 ///
 /// Keep the layout for as long as the table is to follow it, and call ``update()`` after columns were
-/// added, removed, shown or hidden, which a table tells nobody.
+/// added, removed, shown or hidden, and after the table was put in a scroll view or in another one: a
+/// table tells nobody of either.
 ///
 /// A flexible column the user made wider or narrower grows and shrinks from the width they gave it, and
 /// no longer makes room for columns that appear. Where even its `minWidth` does not fit, the table
@@ -59,13 +60,14 @@ public final class FlexibleColumnLayout: NSObject {
     /// - Parameters:
     ///   - column: A column of the table, or `nil` for none.
     ///   - defaultWidth: The width `column` goes back to once another column is the flexible one. `nil`,
-    ///     the default, stands for the width it has now.
+    ///     the default, stands for the width it has now. A column that has another width by now has it
+    ///     from the user, and is treated so.
     public func setFlexibleColumn(_ column: NSTableColumn?, defaultWidth: CGFloat? = nil) {
         if flexible?.column !== column {
             if let previous = flexible, previous.userChoice == nil, previous.column.width == previous.fittedWidth {
                 previous.column.width = previous.defaultWidth
             }
-            flexible = column.map { Flexible(column: $0, defaultWidth: defaultWidth ?? $0.width, fittedWidth: $0.width) }
+            flexible = column.map { Flexible(column: $0, defaultWidth: defaultWidth ?? $0.width, fittedWidth: defaultWidth ?? $0.width) }
         } else if let defaultWidth {
             flexible?.defaultWidth = defaultWidth
         }
@@ -90,7 +92,7 @@ public final class FlexibleColumnLayout: NSObject {
     }
 
     /// The clip view's frame changes with the scroll view's and also when a scroll bar that takes room of
-    /// its own comes and goes. A table may be put in a scroll view, or in another one, at any time.
+    /// its own comes and goes. Looked for again in every update, as the table may be in another scroll view.
     private func observeClipView() {
         let clipView = tableView?.enclosingScrollView?.contentView
         guard clipView !== observedClipView else { return }

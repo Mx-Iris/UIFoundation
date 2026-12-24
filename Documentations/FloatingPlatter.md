@@ -48,6 +48,8 @@ final class MapControlsView: FloatingPlatterContainerView {
   内容。
 - **看不到玻璃，先看程序是用哪个 SDK 链接的**：低于 macOS 26 SDK 链接的程序拿不到。`swift test`、`swift run` 出来的程序记的是
   部署目标，所以也没有。
+- **画布上挂着手势识别器时，板不要加进画布里**，放在旁边：AppKit 会问命中视图的每一层父视图，板拦不住它们。用容器时，画布与
+  容器是兄弟，不受影响；挂在两者共同父视图上的识别器仍会收到。
 - **两块板默认互不相融**，挨得再近也是两块；要融成一块，设 `meltingDistance`。
 
 ## 实现要点（不要去掉）
@@ -57,6 +59,9 @@ final class MapControlsView: FloatingPlatterContainerView {
 - **`FloatingPlatterView` 把鼠标三个键的按下、拖动、松开都覆写成空的。** 点在两个控件之间的空白处时，`NSView` 的默认实现会把
   每个事件交给下一个响应者，也就是板所在的视图；只截按下的话，画布会跟着一次它没见过开头的拖动平移。右键按下只在板有自己的
   `menu` 时才照常处理。滚动照旧往上传。
+- **容器的层级在 `setup()` 里搭**，不在初始化方法里：子类照本库的约定在自己的 `setup()` 里加板、激活对容器的约束时，板必须已经
+  在容器里，否则没有共同的祖先，直接抛异常。
+- **装板的那层视图跟着容器翻转**：子类把 `isFlipped` 覆写成 `true` 时，板的 `frame` 才与容器同一个坐标系。
 - **内容放在玻璃 `contentView` 里的一个固定容器中**：只有 `contentView` 里的东西保证画在玻璃里，加成玻璃的子视图不行。内容
   本身不做 `contentView`：玻璃换 `contentView` 时，会把旧的那个从它当时所在的父视图里摘掉，内容已经搬到另一块板上也照摘。
 - **胶囊的圆角在 `layout()` 里按高度算**：`NSGlassEffectView` 没有胶囊形状。
