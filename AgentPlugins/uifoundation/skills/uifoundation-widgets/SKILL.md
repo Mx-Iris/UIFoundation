@@ -25,8 +25,8 @@ Read the package source rather than guessing. SwiftPM checks it out at
 
 | Looking for | Directory |
 |---|---|
-| Widget subclasses (`Button`, `LoadingButton`, `TagButton`, `SwitchButton`/`CheckboxButton`, `Label`, `TextField`, `LineNumberRulerView`, `ScrollView`, `FlippedClipView`, `TableView`, `OutlineView`, `StatefulOutlineView`, `Divider`, …) and the view bases `LayerBackedView` / `XiblessView` | `Sources/UIFoundationAppKit/Base/`, `…/Button/`, `…/Text/` |
-| Layout coordinators, benchmark tools & helpers (`FloatingBarSafeAreaLayout`, `StackedHeightSharing`, `ScrollViewScrollingBenchmark`, `FrameTimingSummary`, `EventMonitor`, `DeviceGlyph`) | `Sources/UIFoundationAppKit/{Layout,Benchmark,Utilities}/`, `Sources/UIFoundationUtilities/` |
+| Widget subclasses (`Button`, `LoadingButton`, `TagButton`, `SwitchButton`/`CheckboxButton`, `Label`, `TextField`, `LineNumberRulerView`, `ScrollView`, `FlippedClipView`, `TableView`, `OutlineView`, `StatefulOutlineView`, `Divider`, `SplitView`, …) and the view bases `LayerBackedView` / `XiblessView` | `Sources/UIFoundationAppKit/Base/`, `…/Button/`, `…/Text/` |
+| Layout coordinators, benchmark tools & helpers (`FloatingPlatterView`, `FloatingPlatterContainerView`, `FlexibleColumnLayout`, `FloatingBarSafeAreaLayout`, `StackedHeightSharing`, `ScrollViewScrollingBenchmark`, `FrameTimingSummary`, `EventMonitor`, `DeviceGlyph`) | `Sources/UIFoundationAppKit/{Layout,Benchmark,Utilities}/`, `Sources/UIFoundationUtilities/` |
 | Declarative stacks, `Spacer`, `MaxSpacer` | `Sources/UIFoundationShared/View/StackView/` |
 | Toolbar builder and items | `Sources/UIFoundationAppKit/Toolbar/` |
 | Menu builder | `Sources/UIFoundationAppKit/Menu/` |
@@ -110,6 +110,26 @@ NSMenu {
     NSMenuItem("Open", action: #selector(open)).target(self)
     NSMenuItem.separator()
 }
+```
+
+Controls floating over a canvas, one column of a table that takes the spare width, and a gap between
+two panes that can be dragged:
+
+```swift
+// Liquid Glass from macOS 26 on, a material before. The container lets the canvas behind it have every
+// click and scroll that is not on a platter, also between two of them.
+let controls = FloatingPlatterContainerView()
+controls.addPlatterView(FloatingPlatterView(cornerStyle: .capsule, contentView: zoomControls))
+
+// Not sizeLastColumnToFit(): any column, and it follows the scroll view. Keep the object; call update()
+// after hiding, showing or adding columns.
+columnLayout = FlexibleColumnLayout(tableView: tableView)
+columnLayout.setFlexibleColumn(nameColumn)
+
+// In an XiblessSplitViewController the gap also goes with a collapsed pane.
+let splitView = SplitView()
+splitView.dividerThickness = 8
+splitView.dividerColor = .clear
 ```
 
 ## Traps, each one paid for
