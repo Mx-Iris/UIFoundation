@@ -161,17 +161,14 @@ public final class FlexibleColumnLayout: NSObject {
         guard let tableView, let clipView = tableView.enclosingScrollView?.contentView,
               let firstColumnIndex = tableView.tableColumns.firstIndex(where: { !$0.isHidden }),
               let lastColumnIndex = tableView.tableColumns.lastIndex(where: { !$0.isHidden }) else { return nil }
-        let firstColumnRect = tableView.rect(ofColumn: firstColumnIndex)
-        let lastColumnRect = tableView.rect(ofColumn: lastColumnIndex)
-        // The table's style leaves the same margin on both sides; the one before the first column is there
-        // however wide the columns are.
-        let margin = tableView.userInterfaceLayoutDirection == .rightToLeft
-            ? tableView.bounds.maxX - firstColumnRect.maxX
-            : firstColumnRect.minX
+        let columnsRect = tableView.rect(ofColumn: firstColumnIndex).union(tableView.rect(ofColumn: lastColumnIndex))
+        // The table's style leaves the same margin on both sides, and what the columns do not fill is at the
+        // end, on the left or on the right. Not told from the table's direction: the columns stay where they
+        // are until it is laid out, and stick out of its frame after they grew.
+        let margin = [columnsRect.minX, tableView.bounds.maxX - columnsRect.maxX].filter { $0 >= 0 }.min() ?? 0
         let room = clipView.bounds.width - clipView.contentInsets.left - clipView.contentInsets.right - 2 * margin
         guard room > 0 else { return nil }
-        let occupiedWidth = max(firstColumnRect.maxX, lastColumnRect.maxX) - min(firstColumnRect.minX, lastColumnRect.minX)
-        return (room, occupiedWidth)
+        return (room, columnsRect.width)
     }
 }
 

@@ -96,8 +96,7 @@ struct FlexibleColumnLayoutTests {
             let columnRects = shownColumns.map { tableView.rect(ofColumn: $0) }
             let columnsRect = columnRects.dropFirst().reduce(columnRects[0]) { $0.union($1) }
             let clipView = scrollView.contentView
-            let isRightToLeft = tableView.userInterfaceLayoutDirection == .rightToLeft
-            let margin = isRightToLeft ? tableView.bounds.maxX - columnsRect.maxX : columnsRect.minX
+            let margin = [columnsRect.minX, tableView.bounds.maxX - columnsRect.maxX].filter { $0 >= 0 }.min() ?? 0
             return clipView.bounds.width - columnsRect.width - 2 * margin
         }
     }
@@ -110,6 +109,9 @@ struct FlexibleColumnLayoutTests {
         columnLayout.setFlexibleColumn(content.nameColumn)
         #expect(columnLayout.flexibleColumn === content.nameColumn)
         #expect((CGFloat(0) ..< 1).contains(content.unusedWidth))
+        // As much room on the right as on the left, whatever the style leaves.
+        let columnsRect = content.tableView.rect(ofColumn: 0).union(content.tableView.rect(ofColumn: 2))
+        #expect(abs(columnsRect.minX - (content.scrollView.contentView.bounds.width - columnsRect.maxX)) <= CGFloat(1), "\(content.geometry)")
         #expect(content.kindColumn.width == CGFloat(60))
         #expect(content.pathColumn.width == CGFloat(120))
     }
