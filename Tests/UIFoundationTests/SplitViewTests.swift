@@ -7,18 +7,18 @@ import UIFoundation
 @Suite("SplitView", .serialized)
 @MainActor
 struct SplitViewTests {
-    /// Two panes one above the other in a window, the lower of which collapses.
+    /// Panes one above the other in a window, each of which collapses.
     @MainActor
-    private final class TwoPanes {
+    private final class Panes {
         let splitViewController = XiblessSplitViewController()
         let window: NSWindow
         var upperView: NSView { splitViewController.splitViewItems[0].viewController.view }
-        var lowerView: NSView { splitViewController.splitViewItems[1].viewController.view }
+        var lowerView: NSView { splitViewController.splitViewItems[splitViewController.splitViewItems.count - 1].viewController.view }
 
-        init(splitView: NSSplitView) {
+        init(splitView: NSSplitView, count: Int = 2) {
             splitView.isVertical = false
             splitViewController.splitView = splitView
-            for _ in 0 ..< 2 {
+            for _ in 0 ..< count {
                 let paneViewController = NSViewController()
                 paneViewController.view = NSView()
                 let item = NSSplitViewItem(viewController: paneViewController)
@@ -40,7 +40,7 @@ struct SplitViewTests {
             splitViewController.view.layoutSubtreeIfNeeded()
         }
 
-        /// The space between the two panes.
+        /// The space between the first pane and the last.
         var gap: CGFloat {
             let upperFrame = upperView.convert(upperView.bounds, to: nil)
             let lowerFrame = lowerView.convert(lowerView.bounds, to: nil)
@@ -62,7 +62,7 @@ struct SplitViewTests {
     func dividerThicknessIsTheGap() {
         let splitView = SplitView()
         splitView.dividerThickness = 8
-        let panes = TwoPanes(splitView: splitView)
+        let panes = Panes(splitView: splitView)
         defer { panes.window.close() }
         #expect(panes.gap == CGFloat(8))
         #expect(splitView.dividerStyle == NSSplitView().dividerStyle)
@@ -72,7 +72,7 @@ struct SplitViewTests {
     func dividerThicknessChangesWhileShown() {
         let splitView = SplitView()
         splitView.dividerStyle = .thin
-        let panes = TwoPanes(splitView: splitView)
+        let panes = Panes(splitView: splitView)
         defer { panes.window.close() }
         #expect(panes.gap == CGFloat(1))
         splitView.dividerThickness = 12
@@ -92,7 +92,7 @@ struct SplitViewTests {
     func thickDividerGoesWithACollapsedPane(dividerThickness: CGFloat) {
         let splitView = SplitView()
         splitView.dividerThickness = dividerThickness
-        let panes = TwoPanes(splitView: splitView)
+        let panes = Panes(splitView: splitView)
         defer { panes.window.close() }
         panes.splitViewController.splitViewItems[1].isCollapsed = true
         panes.layout()
@@ -103,11 +103,22 @@ struct SplitViewTests {
         #expect(panes.gap == dividerThickness)
     }
 
+    @Test("of the two dividers of a collapsed pane in the middle one stays", arguments: [1, 8, 20] as [CGFloat])
+    func oneDividerStaysWithAPaneCollapsedInTheMiddle(dividerThickness: CGFloat) {
+        let splitView = SplitView()
+        splitView.dividerThickness = dividerThickness
+        let panes = Panes(splitView: splitView, count: 3)
+        defer { panes.window.close() }
+        panes.splitViewController.splitViewItems[1].isCollapsed = true
+        panes.layout()
+        #expect(panes.gap == dividerThickness)
+    }
+
     @Test("the controller answers for other split views as NSSplitViewController does", arguments: [NSSplitView.DividerStyle.thin, .thick])
     func otherSplitViewsAreLeftAlone(dividerStyle: NSSplitView.DividerStyle) {
         for splitView in [NSSplitView(), SplitView()] {
             splitView.dividerStyle = dividerStyle
-            let panes = TwoPanes(splitView: splitView)
+            let panes = Panes(splitView: splitView)
             defer { panes.window.close() }
             let systemController = NSSplitViewController()
             let systemSplitView = NSSplitView()

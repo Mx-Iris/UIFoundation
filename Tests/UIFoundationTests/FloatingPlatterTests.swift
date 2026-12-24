@@ -4,10 +4,18 @@ import AppKit
 import Testing
 import UIFoundation
 
-/// Notes the presses that reach it.
-private final class PressCountingView: NSView {
-    private(set) var pressCount = 0
-    override func mouseDown(with event: NSEvent) { pressCount += 1 }
+/// Notes what the mouse buttons do that reaches it.
+private final class ClickRecordingView: NSView {
+    private(set) var eventTypes: [NSEvent.EventType] = []
+    override func mouseDown(with event: NSEvent) { eventTypes.append(event.type) }
+    override func mouseDragged(with event: NSEvent) { eventTypes.append(event.type) }
+    override func mouseUp(with event: NSEvent) { eventTypes.append(event.type) }
+    override func rightMouseDown(with event: NSEvent) { eventTypes.append(event.type) }
+    override func rightMouseDragged(with event: NSEvent) { eventTypes.append(event.type) }
+    override func rightMouseUp(with event: NSEvent) { eventTypes.append(event.type) }
+    override func otherMouseDown(with event: NSEvent) { eventTypes.append(event.type) }
+    override func otherMouseDragged(with event: NSEvent) { eventTypes.append(event.type) }
+    override func otherMouseUp(with event: NSEvent) { eventTypes.append(event.type) }
 }
 
 /// Content of a size of its own with a button at its leading end, so there is a place beside it.
@@ -110,9 +118,22 @@ struct FloatingPlatterViewTests {
         #expect(try cornerRadius(of: platterView) == CGFloat(15))
     }
 
-    @Test("a press beside its controls ends on the plate")
-    func keepsThePressesOnIt() throws {
-        let canvasView = PressCountingView()
+    @Test("content that has moved to another plate stays there")
+    func leavesContentThatMovedOnAlone() {
+        let contentView = ControlsView(size: NSSize(width: 100, height: 30))
+        let firstPlatterView = FloatingPlatterView(contentView: contentView)
+        let secondPlatterView = FloatingPlatterView()
+        secondPlatterView.contentView = contentView
+        firstPlatterView.contentView = nil
+        #expect(contentView.isDescendant(of: secondPlatterView))
+    }
+
+    @Test("a click beside its controls ends on the plate, from the press to the release", arguments: [
+        [.leftMouseDown, .leftMouseDragged, .leftMouseUp], [.rightMouseDown, .rightMouseDragged, .rightMouseUp],
+        [.otherMouseDown, .otherMouseDragged, .otherMouseUp],
+    ] as [[NSEvent.EventType]])
+    func keepsTheClicksOnIt(eventTypes: [NSEvent.EventType]) throws {
+        let canvasView = ClickRecordingView()
         let platterView = FloatingPlatterView(contentView: ControlsView(size: NSSize(width: 200, height: 40)))
         platterView.setFrameOrigin(NSPoint(x: 50, y: 50))
         canvasView.addSubview(platterView)
@@ -121,13 +142,25 @@ struct FloatingPlatterViewTests {
         let location = NSPoint(x: 240, y: 70)
         let hitView = try #require(canvasView.hitTest(location))
         #expect(hitView.isDescendant(of: platterView))
-        let press = try #require(NSEvent.mouseEvent(
-            with: .leftMouseDown, location: location, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
-            context: nil, eventNumber: 0, clickCount: 1, pressure: 1
-        ))
-        // As the window hands it on, without going through the event loop.
-        hitView.mouseDown(with: press)
-        #expect(canvasView.pressCount == 0)
+        for eventType in eventTypes {
+            let event = try #require(NSEvent.mouseEvent(
+                with: eventType, location: location, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            ))
+            // As the window hands it on, without going through the event loop.
+            switch eventType {
+            case .leftMouseDown: hitView.mouseDown(with: event)
+            case .leftMouseDragged: hitView.mouseDragged(with: event)
+            case .leftMouseUp: hitView.mouseUp(with: event)
+            case .rightMouseDown: hitView.rightMouseDown(with: event)
+            case .rightMouseDragged: hitView.rightMouseDragged(with: event)
+            case .rightMouseUp: hitView.rightMouseUp(with: event)
+            case .otherMouseDown: hitView.otherMouseDown(with: event)
+            case .otherMouseDragged: hitView.otherMouseDragged(with: event)
+            default: hitView.otherMouseUp(with: event)
+            }
+        }
+        #expect(canvasView.eventTypes == [])
         #expect(!platterView.mouseDownCanMoveWindow)
     }
 
@@ -238,6 +271,43 @@ struct FloatingPlatterContainerViewTests {
         let otherContainerView = FloatingPlatterContainerView()
         otherContainerView.removePlatterView(canvas.leadingPlatterView)
         #expect(canvas.containerView.platterViews == [canvas.leadingPlatterView])
+    }
+
+    /// Puts its platters at its two ends, by frame.
+    private final class EndsContainerView: FloatingPlatterContainerView {
+        override func layout() {
+            super.layout()
+            guard let first = platterViews.first, let last = platterViews.last else { return }
+            first.frame = NSRect(origin: NSPoint(x: 10, y: 10), size: first.fittingSize)
+            let size = last.fittingSize
+            last.frame = NSRect(origin: NSPoint(x: bounds.maxX - 10 - size.width, y: 10), size: size)
+        }
+    }
+
+    @Test("a subclass may place the platters itself, in its layout")
+    func aSubclassPlacesItsPlatters() throws {
+        let rootView = NSView()
+        let containerView = EndsContainerView()
+        let contentViews = [ControlsView(size: NSSize(width: 120, height: 36)), ControlsView(size: NSSize(width: 160, height: 36))]
+        let platterViews = contentViews.map { FloatingPlatterView(cornerStyle: .capsule, contentView: $0) }
+        platterViews.forEach(containerView.addPlatterView(_:))
+        containerView.frame = NSRect(x: 0, y: 20, width: 500, height: 56)
+        rootView.addSubview(containerView)
+        let window = makeWindow(contentView: rootView)
+        defer { window.close() }
+        for width in [500, 360] as [CGFloat] {
+            containerView.setFrameSize(NSSize(width: width, height: 56))
+            containerView.needsLayout = true
+            rootView.layoutSubtreeIfNeeded()
+            let frames = platterViews.map { rootView.convert($0.bounds, from: $0) }
+            #expect(frames == [NSRect(x: 10, y: 30, width: 120, height: 36), NSRect(x: width - 170, y: 30, width: 160, height: 36)])
+            for (contentView, frame) in zip(contentViews, frames) {
+                #expect(rootView.convert(contentView.bounds, from: contentView) == frame)
+                let hitView = try #require(rootView.hitTest(NSPoint(x: frame.maxX - 20, y: frame.midY)))
+                #expect(hitView.isDescendant(of: containerView))
+            }
+            #expect(rootView.hitTest(NSPoint(x: frames[0].maxX + 5, y: frames[0].midY)) === rootView)
+        }
     }
 
     @Test("two platters melt into one only when told how near")

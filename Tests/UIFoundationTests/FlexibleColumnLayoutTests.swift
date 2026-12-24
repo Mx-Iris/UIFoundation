@@ -12,7 +12,7 @@ struct FlexibleColumnLayoutTests {
     }
 
     private final class Rows: NSObject, NSTableViewDataSource, NSOutlineViewDataSource {
-        var count = 3
+        let count = 3
         func numberOfRows(in tableView: NSTableView) -> Int { count }
         func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int { item == nil ? count : 0 }
         func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any { NSNumber(value: index) }
@@ -30,6 +30,8 @@ struct FlexibleColumnLayoutTests {
         let nameColumn = TableWindow.column("Name", width: 100)
         let kindColumn = TableWindow.column("Kind", width: 60)
         let pathColumn = TableWindow.column("Path", width: 120)
+        /// What the table's style leaves on either side of the columns, read before a layout touches them.
+        private var margin: CGFloat = 0
 
         init(kind: TableKind, width: CGFloat = 600, style: NSTableView.Style = .inset, isInScrollView: Bool = true) {
             switch kind {
@@ -72,6 +74,27 @@ struct FlexibleColumnLayoutTests {
         func putTableInScrollView() {
             scrollView.documentView = tableView
             tableView.reloadData()
+            layout()
+            margin = tableView.rect(ofColumn: 0).minX
+        }
+
+        /// Makes the scroll bars ones that take room, and the rows as high as they can be without a
+        /// vertical one: a horizontal one brings it.
+        func makeRowsJustFitWithScrollBarsThatTakeRoom() throws {
+            scrollView.scrollerStyle = .legacy
+            let verticalScroller = try #require(scrollView.verticalScroller)
+            var highestRow: CGFloat?
+            for rowHeight in stride(from: CGFloat(40), to: 120, by: 1) {
+                tableView.rowHeight = rowHeight
+                scrollView.tile()
+                layout()
+                guard verticalScroller.isHidden else { break }
+                highestRow = rowHeight
+            }
+            tableView.rowHeight = try #require(highestRow)
+            scrollView.tile()
+            layout()
+            try #require(verticalScroller.isHidden)
         }
 
         func layout() {
@@ -89,15 +112,13 @@ struct FlexibleColumnLayoutTests {
             return "table \(tableView.frame), clip view \(scrollView.contentView.bounds), columns \(columnRects), unused \(unusedWidth)"
         }
 
-        /// How far the columns end before the far edge of what is in view, without the margin that the
-        /// table's style leaves on both sides.
+        /// How far the columns end before the far edge of what is in view, less the margin that the table's
+        /// style leaves on both sides.
         var unusedWidth: CGFloat {
             let shownColumns = tableView.tableColumns.indices.filter { !tableView.tableColumns[$0].isHidden }
             let columnRects = shownColumns.map { tableView.rect(ofColumn: $0) }
             let columnsRect = columnRects.dropFirst().reduce(columnRects[0]) { $0.union($1) }
-            let clipView = scrollView.contentView
-            let margin = [columnsRect.minX, tableView.bounds.maxX - columnsRect.maxX].filter { $0 >= 0 }.min() ?? 0
-            return clipView.bounds.width - columnsRect.width - 2 * margin
+            return scrollView.contentView.bounds.width - columnsRect.width - 2 * margin
         }
     }
 
@@ -239,6 +260,53 @@ struct FlexibleColumnLayoutTests {
         content.layout()
         #expect(content.nameColumn.width < widthWithoutScrollBar)
         #expect((CGFloat(0) ..< 1).contains(content.unusedWidth))
+    }
+
+    @Test("an update right after another column got a little wider does not mistake where the columns are", arguments: TableKind.allCases, [
+        NSUserInterfaceLayoutDirection.leftToRight, .rightToLeft,
+    ])
+    func updatesBeforeTheTableIsLaidOut(kind: TableKind, direction: NSUserInterfaceLayoutDirection) {
+        let content = TableWindow(kind: kind)
+        defer { content.window.close() }
+        content.tableView.userInterfaceLayoutDirection = direction
+        let columnLayout = FlexibleColumnLayout(tableView: content.tableView)
+        columnLayout.setFlexibleColumn(content.nameColumn)
+        content.layout()
+        for _ in 0 ..< 3 {
+            content.kindColumn.width += 6
+            columnLayout.update()
+            #expect((CGFloat(0) ..< 1).contains(content.unusedWidth), "\(content.geometry)")
+        }
+        content.layout()
+        #expect(content.tableView.frame.width <= content.scrollView.contentView.bounds.width, "\(content.geometry)")
+    }
+
+    @Test("scroll bars that come and go while it fits leave no gap", arguments: TableKind.allCases)
+    func settlesAfterScrollBarsWent(kind: TableKind) throws {
+        let content = TableWindow(kind: kind)
+        defer { content.window.close() }
+        let columnLayout = FlexibleColumnLayout(tableView: content.tableView)
+        columnLayout.setFlexibleColumn(content.nameColumn)
+        try content.makeRowsJustFitWithScrollBarsThatTakeRoom()
+        #expect((CGFloat(0) ..< 1).contains(content.unusedWidth), "\(content.geometry)")
+        // Wider than there is room for: the horizontal scroll bar comes, and with it the vertical one.
+        content.kindColumn.width += 60
+        content.scrollView.tile()
+        content.layout()
+        #expect((CGFloat(0) ..< 1).contains(content.unusedWidth), "\(content.geometry)")
+        #expect(content.kindColumn.width == CGFloat(120))
+    }
+
+    @Test("a default width that brings scroll bars is given back whole", arguments: TableKind.allCases)
+    func givesAWideDefaultWidthBack(kind: TableKind) throws {
+        let content = TableWindow(kind: kind)
+        defer { content.window.close() }
+        let columnLayout = FlexibleColumnLayout(tableView: content.tableView)
+        columnLayout.setFlexibleColumn(content.nameColumn, defaultWidth: 520)
+        try content.makeRowsJustFitWithScrollBarsThatTakeRoom()
+        #expect(content.nameColumn.width < CGFloat(520))
+        columnLayout.setFlexibleColumn(content.pathColumn)
+        #expect(content.nameColumn.width == CGFloat(520))
     }
 
     @Test("the table may get its scroll view later", arguments: TableKind.allCases)
