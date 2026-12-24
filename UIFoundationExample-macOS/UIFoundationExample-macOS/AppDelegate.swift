@@ -32,6 +32,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         CustomToolTipManager.install()
 
+        // A demo asked for by name (`-demo <title>`) is for a screenshot: behind the other windows and
+        // without taking the focus.
+        if UserDefaults.standard.string(forKey: "demo") != nil {
+            windowController.window?.orderBack(nil)
+            return
+        }
+
         windowController.showWindow(nil)
 
         NSApp.activate(ignoringOtherApps: true)

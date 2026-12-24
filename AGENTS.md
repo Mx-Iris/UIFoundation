@@ -549,7 +549,8 @@ The project file is `UIFoundationExample-macOS.xcodeproj/project.xcproj`, Xcode'
 (the iOS example uses it too); opening or building it needs Xcode 27.1 or later.
 
 **To add a demo**, drop an `NSViewController` file under `Demos/` and append one `Demo` to
-`DemoCatalog.all`. The app's sources are a `"kind": "folder"` entry under `files`, synchronized with
+`DemoCatalog.all`. The launch argument `-demo <title>` opens the browser with it, behind
+other windows and without taking the focus, for a screenshot. The app's sources are a `"kind": "folder"` entry under `files`, synchronized with
 the file system, so no project edit is needed to add, move or delete a file.
 
 - **To demo a trait-gated feature, add its trait** to the `traits` list of the `"kind": "local"`
