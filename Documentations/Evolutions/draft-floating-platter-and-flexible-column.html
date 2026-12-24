@@ -268,7 +268,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <rect class="group" x="10" y="10" width="480" height="310" rx="10"/><text class="group-label" x="22" y="30">Floating Platter demo</text>
     <rect class="box-added" x="25" y="42" width="450" height="262" rx="6"/><text x="35" y="60">CanvasView : NSView</text><text class="caption" x="35" y="77">drag to pan</text>
     <rect class="box-added" x="40" y="215" width="420" height="75" rx="6"/><text x="50" y="233">FloatingPlatterContainerView</text>
-    <rect class="box-added" x="55" y="242" width="165" height="36" rx="18"/><text x="72" y="265">Compact | Wide</text>
+    <rect class="box-added" x="55" y="242" width="165" height="36" rx="18"/><text x="86" y="265">Tiles | Dots</text>
     <rect class="box-added" x="250" y="242" width="195" height="36" rx="18"/><text x="280" y="265">-   Fit   +</text>
     <rect class="group" x="510" y="10" width="480" height="310" rx="10"/><text class="group-label" x="522" y="30">Flexible Column demo</text>
     <rect class="box-kept" x="525" y="42" width="220" height="30" rx="6"/><text x="535" y="60">NSPopUpButton</text>
@@ -281,10 +281,10 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <ul>
 <li><span class="node node-added">FloatingPlatterDemoViewController <span class="type">: NSViewController</span></span>
 <ul>
-<li><span class="node node-added">CanvasView <span class="type">: NSView</span></span><span class="note">counts drags and clicks, shows them</span></li>
+<li><span class="node node-added">CanvasView <span class="type">: NSView</span></span><span class="note">drag to pan, counts the clicks, shows both</span></li>
 <li><span class="node node-added">FloatingPlatterContainerView</span>
 <ul>
-<li><span class="node node-added">FloatingPlatterView (capsule)</span><span class="note">NSSegmentedControl, action: changeLayout(_:)</span></li>
+<li><span class="node node-added">FloatingPlatterView (capsule)</span><span class="note">NSSegmentedControl, action: changeShape(_:)</span></li>
 <li><span class="node node-added">FloatingPlatterView (capsule)</span><span class="note">three NSButtons, action: zoom(_:)</span></li>
 </ul>
 </li>
@@ -294,8 +294,17 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <ul>
 <li><span class="node node-added">SplitView</span><span class="note">dividerThickness 8, dividerColor clear</span>
 <ul>
-<li><span class="node">NSTableView</span><span class="note">dataSource, delegate: the controller</span></li>
+<li><span class="node node-added">FlexibleColumnTableViewController <span class="type">: NSViewController</span></span>
+<ul>
+<li><span class="node">NSPopUpButton</span><span class="note">action: changeFlexibleColumn(_:)</span></li>
+<li><span class="node">NSTableView</span><span class="note">dataSource, delegate: FlexibleColumnTableViewController</span></li>
+</ul>
+</li>
+<li><span class="node node-added">FlexibleColumnNotesViewController <span class="type">: NSViewController</span></span>
+<ul>
 <li><span class="node">NSTextView</span><span class="note">collapsible</span></li>
+</ul>
+</li>
 </ul>
 </li>
 </ul>
