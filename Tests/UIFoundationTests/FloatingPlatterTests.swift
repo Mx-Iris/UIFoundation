@@ -18,6 +18,12 @@ private final class ClickRecordingView: NSView {
     override func otherMouseUp(with event: NSEvent) { eventTypes.append(event.type) }
 }
 
+/// Notes when its menu is about to be shown. The menu stays empty, so that none is.
+private final class MenuDelegate: NSObject, NSMenuDelegate {
+    private(set) var updateCount = 0
+    func menuNeedsUpdate(_ menu: NSMenu) { updateCount += 1 }
+}
+
 /// Content of a size of its own with a button at its leading end, so there is a place beside it.
 private final class ControlsView: NSView {
     let button = NSButton(title: "Fit", target: nil, action: nil)
@@ -174,6 +180,32 @@ struct FloatingPlatterViewTests {
         }
         #expect(canvasView.eventTypes == [])
         #expect(!platterView.mouseDownCanMoveWindow)
+    }
+
+    @Test("a right click and a Control-click beside its controls ask for a menu of its own", arguments: [true, false])
+    func showsItsMenu(isRightClick: Bool) throws {
+        let canvasView = ClickRecordingView()
+        let platterView = FloatingPlatterView(contentView: ControlsView(size: NSSize(width: 200, height: 40)))
+        let menuDelegate = MenuDelegate()
+        let menu = NSMenu()
+        menu.delegate = menuDelegate
+        platterView.menu = menu
+        canvasView.addSubview(platterView)
+        let window = makeWindow(contentView: canvasView)
+        defer { window.close() }
+        let location = NSPoint(x: 190, y: 20)
+        let hitView = try #require(canvasView.hitTest(location))
+        let event = try #require(NSEvent.mouseEvent(
+            with: isRightClick ? .rightMouseDown : .leftMouseDown, location: location, modifierFlags: isRightClick ? [] : .control,
+            timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        if isRightClick {
+            hitView.rightMouseDown(with: event)
+        } else {
+            hitView.mouseDown(with: event)
+        }
+        #expect(menuDelegate.updateCount > 0)
+        #expect(canvasView.eventTypes == [])
     }
 
     @Test("the glass answers the pointer only when told to")
