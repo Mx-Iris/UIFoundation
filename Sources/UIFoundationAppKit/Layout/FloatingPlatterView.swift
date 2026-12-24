@@ -145,17 +145,21 @@ public final class FloatingPlatterView: XiblessView {
     public override func otherMouseUp(with event: NSEvent) {}
 
 
-    /// Shows the menu of the plate, if it was given one, on a Control-click. AppKit asks only the view that
-    /// was hit for a menu, and `NSView` asks its own here.
     public override func mouseDown(with event: NSEvent) {
-        guard menu != nil, event.modifierFlags.contains(.control) else { return }
+        guard showsMenu(for: event) else { return }
         super.mouseDown(with: event)
     }
 
-    /// Shows the menu of the plate, if it was given one.
     public override func rightMouseDown(with event: NSEvent) {
-        guard menu != nil else { return }
+        guard showsMenu(for: event) else { return }
         super.rightMouseDown(with: event)
+    }
+
+    /// Whether a press shows the menu of the plate, if it was given one: with the right button or with
+    /// Control. AppKit asks only the view that was hit for a menu; `NSView` asks its own when it gets such
+    /// a press, and hands on any other.
+    func showsMenu(for event: NSEvent) -> Bool {
+        menu != nil && (event.type == .rightMouseDown || event.modifierFlags.contains(.control))
     }
 
     /// Nor does it drag a window that is movable by its background.

@@ -3,6 +3,7 @@
 import AppKit
 import Testing
 import UIFoundation
+@testable import UIFoundationAppKit
 
 /// Notes what the mouse buttons do that reaches it.
 private final class ClickRecordingView: NSView {
@@ -16,12 +17,6 @@ private final class ClickRecordingView: NSView {
     override func otherMouseDown(with event: NSEvent) { eventTypes.append(event.type) }
     override func otherMouseDragged(with event: NSEvent) { eventTypes.append(event.type) }
     override func otherMouseUp(with event: NSEvent) { eventTypes.append(event.type) }
-}
-
-/// Notes when its menu is about to be shown. The menu stays empty, so that none is.
-private final class MenuDelegate: NSObject, NSMenuDelegate {
-    private(set) var updateCount = 0
-    func menuNeedsUpdate(_ menu: NSMenu) { updateCount += 1 }
 }
 
 /// Content of a size of its own with a button at its leading end, so there is a place beside it.
@@ -182,30 +177,23 @@ struct FloatingPlatterViewTests {
         #expect(!platterView.mouseDownCanMoveWindow)
     }
 
-    @Test("a right click and a Control-click beside its controls ask for a menu of its own", arguments: [true, false])
-    func showsItsMenu(isRightClick: Bool) throws {
-        let canvasView = ClickRecordingView()
-        let platterView = FloatingPlatterView(contentView: ControlsView(size: NSSize(width: 200, height: 40)))
-        let menuDelegate = MenuDelegate()
-        let menu = NSMenu()
-        menu.delegate = menuDelegate
-        platterView.menu = menu
-        canvasView.addSubview(platterView)
-        let window = makeWindow(contentView: canvasView)
-        defer { window.close() }
-        let location = NSPoint(x: 190, y: 20)
-        let hitView = try #require(canvasView.hitTest(location))
-        let event = try #require(NSEvent.mouseEvent(
-            with: isRightClick ? .rightMouseDown : .leftMouseDown, location: location, modifierFlags: isRightClick ? [] : .control,
-            timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
-        ))
-        if isRightClick {
-            hitView.rightMouseDown(with: event)
-        } else {
-            hitView.mouseDown(with: event)
+    /// Only what is decided, not a menu that opens: tracking one, even an empty one, ends the run loop of
+    /// the test process, which then exits with 0 and leaves out the rest of the tests.
+    @Test("a right click and a Control-click beside its controls show a menu of its own")
+    func showsItsMenu() throws {
+        let platterView = FloatingPlatterView()
+        func event(_ type: NSEvent.EventType, _ modifierFlags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type, location: .zero, modifierFlags: modifierFlags, timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0,
+                clickCount: 1, pressure: 1
+            ))
         }
-        #expect(menuDelegate.updateCount > 0)
-        #expect(canvasView.eventTypes == [])
+        #expect(try !platterView.showsMenu(for: event(.rightMouseDown)))
+        #expect(try !platterView.showsMenu(for: event(.leftMouseDown, .control)))
+        platterView.menu = NSMenu()
+        #expect(try platterView.showsMenu(for: event(.rightMouseDown)))
+        #expect(try platterView.showsMenu(for: event(.leftMouseDown, .control)))
+        #expect(try !platterView.showsMenu(for: event(.leftMouseDown)))
     }
 
     @Test("the glass answers the pointer only when told to")
