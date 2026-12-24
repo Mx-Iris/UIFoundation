@@ -189,6 +189,7 @@ struct FlexibleColumnLayoutTests {
         let columnLayout = FlexibleColumnLayout(tableView: content.tableView)
         columnLayout.setFlexibleColumn(content.nameColumn)
         #expect(content.nameColumn.width > CGFloat(100))
+        content.pathColumn.width = 90
         columnLayout.setFlexibleColumn(content.pathColumn, defaultWidth: 90)
         #expect(content.nameColumn.width == CGFloat(100))
         #expect((CGFloat(0) ..< 1).contains(content.unusedWidth))
@@ -206,6 +207,23 @@ struct FlexibleColumnLayoutTests {
         content.nameColumn.width = 180
         columnLayout.setFlexibleColumn(content.pathColumn)
         #expect(content.nameColumn.width == CGFloat(180))
+    }
+
+    @Test("a width other than its default is the user's from the start, and stays when it is flexible no more", arguments: TableKind.allCases)
+    func keepsTheWidthTheUserGaveItBefore(kind: TableKind) {
+        let content = TableWindow(kind: kind)
+        defer { content.window.close() }
+        let columnLayout = FlexibleColumnLayout(tableView: content.tableView)
+        content.pathColumn.width = 180
+        columnLayout.setFlexibleColumn(content.pathColumn, defaultWidth: 120)
+        #expect(content.pathColumn.width == CGFloat(180))
+        content.setWidth(700)
+        #expect(content.pathColumn.width == CGFloat(280))
+        columnLayout.setFlexibleColumn(content.nameColumn)
+        #expect(content.pathColumn.width == CGFloat(280))
+        // And again when it comes back.
+        columnLayout.setFlexibleColumn(content.pathColumn, defaultWidth: 120)
+        #expect(content.pathColumn.width == CGFloat(280))
     }
 
     @Test("an update shares the width out again after columns were hidden, shown and added", arguments: TableKind.allCases)
@@ -321,6 +339,7 @@ struct FlexibleColumnLayoutTests {
         let content = TableWindow(kind: kind)
         defer { content.window.close() }
         let columnLayout = FlexibleColumnLayout(tableView: content.tableView)
+        content.nameColumn.width = 520
         columnLayout.setFlexibleColumn(content.nameColumn, defaultWidth: 520)
         try content.makeRowsJustFitWithScrollBarsThatTakeRoom()
         #expect(content.nameColumn.width < CGFloat(520))

@@ -88,6 +88,28 @@ struct SplitViewTests {
         #expect(splitView.dividerColor == .systemRed)
     }
 
+    @Test("takes another colour while it is shown")
+    func dividerColorChangesWhileShown() throws {
+        let splitView = SplitView()
+        splitView.dividerThickness = 20
+        splitView.dividerColor = .black
+        let panes = Panes(splitView: splitView)
+        defer { panes.window.close() }
+        for (color, isRed) in [(NSColor.black, false), (.red, true), (.black, false)] {
+            splitView.dividerColor = color
+            panes.layout()
+            let lowerFrame = splitView.convert(panes.lowerView.bounds, from: panes.lowerView)
+            let upperFrame = splitView.convert(panes.upperView.bounds, from: panes.upperView)
+            let middle = (min(lowerFrame.maxY, upperFrame.maxY) + max(lowerFrame.minY, upperFrame.minY)) / 2
+            let bitmap = try #require(splitView.bitmapImageRepForCachingDisplay(in: splitView.bounds))
+            splitView.cacheDisplay(in: splitView.bounds, to: bitmap)
+            let scale = CGFloat(bitmap.pixelsHigh) / splitView.bounds.height
+            let rowFromTop = splitView.isFlipped ? middle : splitView.bounds.height - middle
+            let pixel = try #require(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: Int(rowFromTop * scale))?.usingColorSpace(.sRGB))
+            #expect((pixel.redComponent > CGFloat(0.5)) == isRed, "\(pixel)")
+        }
+    }
+
     @Test("a divider with a thickness of its own goes with a collapsed pane", arguments: [1, 8, 20] as [CGFloat])
     func thickDividerGoesWithACollapsedPane(dividerThickness: CGFloat) {
         let splitView = SplitView()

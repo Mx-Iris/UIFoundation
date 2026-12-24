@@ -124,8 +124,16 @@ struct FloatingPlatterViewTests {
         let firstPlatterView = FloatingPlatterView(contentView: contentView)
         let secondPlatterView = FloatingPlatterView()
         secondPlatterView.contentView = contentView
+        #expect(firstPlatterView.contentView == nil)
         firstPlatterView.contentView = nil
         #expect(contentView.isDescendant(of: secondPlatterView))
+        #expect(secondPlatterView.contentView === contentView)
+        // And back.
+        firstPlatterView.contentView = contentView
+        #expect(contentView.isDescendant(of: firstPlatterView))
+        #expect(firstPlatterView.contentView === contentView)
+        #expect(secondPlatterView.contentView == nil)
+        #expect(firstPlatterView.frame.size == NSSize(width: 100, height: 30))
     }
 
     @Test("a click beside its controls ends on the plate, from the press to the release", arguments: [
@@ -307,6 +315,53 @@ struct FloatingPlatterContainerViewTests {
                 #expect(hitView.isDescendant(of: containerView))
             }
             #expect(rootView.hitTest(NSPoint(x: frames[0].maxX + 5, y: frames[0].midY)) === rootView)
+        }
+    }
+
+    /// Sets itself up where the views of this library do.
+    private final class SelfMadeContainerView: FloatingPlatterContainerView {
+        let platterView = FloatingPlatterView(contentView: ControlsView(size: NSSize(width: 120, height: 36)))
+
+        override func setup() {
+            super.setup()
+            platterView.translatesAutoresizingMaskIntoConstraints = false
+            addPlatterView(platterView)
+            NSLayoutConstraint.activate([
+                platterView.centerXAnchor.constraint(equalTo: centerXAnchor),
+                platterView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
+            ])
+        }
+    }
+
+    @Test("a subclass may put platters in it in its setup")
+    func aSubclassPlacesItsPlattersInItsSetup() {
+        let rootView = NSView()
+        let containerView = SelfMadeContainerView(frame: NSRect(x: 0, y: 0, width: 500, height: 60))
+        rootView.addSubview(containerView)
+        let window = makeWindow(contentView: rootView)
+        defer { window.close() }
+        #expect(containerView.platterViews == [containerView.platterView])
+        #expect(rootView.convert(containerView.platterView.bounds, from: containerView.platterView) == NSRect(x: 190, y: 12, width: 120, height: 36))
+    }
+
+    /// Counts from the top.
+    private final class FlippedContainerView: FloatingPlatterContainerView {
+        override var isFlipped: Bool { true }
+    }
+
+    @Test("a frame is in the coordinates of the container, flipped or not")
+    func framesAreInItsCoordinates() {
+        for (containerView, expectedMinY) in [(FloatingPlatterContainerView(), CGFloat(12)), (FlippedContainerView(), 300 - 12 - 36)] {
+            let rootView = NSView()
+            let platterView = FloatingPlatterView(contentView: ControlsView(size: NSSize(width: 120, height: 36)))
+            containerView.frame = NSRect(x: 0, y: 0, width: 500, height: 300)
+            containerView.addPlatterView(platterView)
+            platterView.setFrameOrigin(NSPoint(x: 20, y: 12))
+            rootView.addSubview(containerView)
+            let window = makeWindow(contentView: rootView)
+            defer { window.close() }
+            #expect(rootView.convert(platterView.bounds, from: platterView) == NSRect(x: 20, y: expectedMinY, width: 120, height: 36))
+            #expect(rootView.hitTest(NSPoint(x: 130, y: expectedMinY + 18))?.isDescendant(of: platterView) == true)
         }
     }
 
