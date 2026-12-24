@@ -201,6 +201,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><a href="#impact">影响</a></li>
     <li><a href="#steps">落地步骤</a></li>
     <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
     <li><a href="#log">决策日志</a></li>
   </ol>
 </nav>
@@ -325,7 +326,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Layout/FloatingPlatterView.swift</code> · <code>FloatingPlatterView</code>、<code>FloatingPlatterView.CornerStyle</code></td><td><span class="tag tag-added">新增</span></td><td>一块板：玻璃或材质、固定圆角或胶囊</td><td>合并四处重复</td><td class="numeric">3</td></tr>
       <tr><td><code>Layout/FloatingPlatterContainerView.swift</code> · <code>FloatingPlatterContainerView</code></td><td><span class="tag tag-added">新增</span></td><td>装几块板，空白处放行</td><td>只有一处写对过</td><td class="numeric">4</td></tr>
       <tr><td><code>Tests/UIFoundationTests/</code> · <code>SplitViewTests</code>、<code>FlexibleColumnLayoutTests</code>、<code>FloatingPlatterViewTests</code>、<code>FloatingPlatterContainerViewTests</code></td><td><span class="tag tag-added">新增</span></td><td>每条行为一个测试</td><td>钉住行为</td><td class="numeric">1–4</td></tr>
-      <tr><td>示例程序 <code>Demos/FloatingPlatterDemoViewController.swift</code>、<code>FlexibleColumnDemoViewController.swift</code>，<code>Catalog/DemoCatalog.swift</code></td><td><span class="tag tag-added">新增</span> <span class="tag tag-changed">修改</span></td><td>两页示例：一块能拖动的画布上浮着两块板；一张能换富余列、下面带粗分栏条的表</td><td>玻璃只有真窗口里才看得见</td><td class="numeric">5</td></tr>
+      <tr><td>示例程序 <code>Demos/FloatingPlatterDemoViewController.swift</code>、<code>FlexibleColumnDemoViewController.swift</code>，<code>Catalog/DemoCatalog.swift</code>，<code>AppDelegate.swift</code> 与 <code>Browser/</code> 的两个控制器（启动参数 <code>-demo</code>）</td><td><span class="tag tag-added">新增</span> <span class="tag tag-changed">修改</span></td><td>两页示例：一块能拖动的画布上浮着两块板；一张能换富余列、下面带粗分栏条的表</td><td>玻璃只有真窗口里才看得见</td><td class="numeric">5</td></tr>
       <tr><td><code>Documentations/FloatingPlatter.md</code>、<code>FlexibleColumnLayout.md</code>、<code>Documentations/README.md</code>、<code>AGENTS.md</code></td><td><span class="tag tag-added">新增</span> <span class="tag tag-changed">修改</span></td><td>两份使用指南与索引各一行</td><td>仓库规定</td><td class="numeric">1–5</td></tr>
       <tr><td><code>uifoundation-widgets/SKILL.md</code>、三份 <code>plugin.json</code></td><td><span class="tag tag-changed">修改</span></td><td>写进这三样组件，版本升到 1.12.0</td><td>改公开接口要同步 skill</td><td class="numeric">5</td></tr>
     </tbody>
@@ -387,10 +388,11 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <span class="token-comment">/// unless the user gave it another.</span>
     <span class="token-comment">///</span>
     <span class="token-comment">/// - Parameter defaultWidth: The width of `column` when it is not the flexible one;</span>
-    <span class="token-comment">///   `nil` for the width it has now.</span>
+    <span class="token-comment">///   `nil` for the width it has now. Has it another by now, that is the user's, and stays.</span>
     <span class="token-keyword">public</span> <span class="token-keyword">func</span> setFlexibleColumn(_ column: NSTableColumn?, defaultWidth: CGFloat? = <span class="token-keyword">nil</span>)
 
-    <span class="token-comment">/// Fits the flexible column again, after columns were added, removed, shown or hidden.</span>
+    <span class="token-comment">/// Fits the flexible column again, after columns were added, removed, shown or hidden, or</span>
+    <span class="token-comment">/// after the table was put in a scroll view or in another one.</span>
     <span class="token-keyword">public</span> <span class="token-keyword">func</span> update()
 }
 
@@ -483,56 +485,70 @@ splitViewController.splitView = splitView</code></pre>
 <section id="steps">
   <h2>落地步骤</h2>
   <ol>
-    <li><strong><code>SplitView</code> 与收起时的分栏条</strong> —— 改动地图第 1、2 行
+    <li><strong><code>SplitView</code> 与收起时的分栏条</strong>（已完成） —— 改动地图第 1、2 行
     <ul>
       <li>依赖：无</li>
       <li>行为
-        <ul><li>没设过时粗细与颜色同 <code>dividerStyle</code></li><li>设了粗细，两格之间空出那么宽</li><li>设了颜色就用那个颜色</li><li>收起一格后粗条不留空隙，收起中间一格时只留一条</li><li>普通 <code>NSSplitView</code> 与以前相同</li></ul></li>
+        <ul><li>没设过时粗细与颜色同 <code>dividerStyle</code></li><li>设了粗细，两格之间空出那么宽</li><li>设了颜色就用那个颜色</li><li>显示着的时候改粗细与颜色，立即生效</li><li>收起一格后粗条不留空隙，收起中间一格时只留一条</li><li>普通 <code>NSSplitView</code> 与以前相同</li></ul></li>
       <li>验收：<code>swift test --filter SplitViewTests</code> → 全部通过；把 <code>shouldHideDividerAt</code> 的覆写去掉再跑，「收起后不留空隙」一条变红</li>
-      <li>证据：（实现时填）</li>
+      <li>证据：<code>swift test --filter SplitViewTests</code> 退出码 0；去掉 <code>shouldHideDividerAt</code> 的覆写再跑，「收起后不留空隙」的 8、20 点两组变红。显示中换颜色一条在旧代码上变红。</li>
     </ul></li>
-    <li><strong><code>FlexibleColumnLayout</code></strong> —— 改动地图第 3 行
+    <li><strong><code>FlexibleColumnLayout</code></strong>（已完成） —— 改动地图第 3 行
     <ul>
       <li>依赖：无</li>
       <li>行为
-        <ul><li>指定的列占满其余列剩下的宽度</li><li>窗口变宽变窄都跟着</li><li>用户拖过后从拖到的宽度起增减</li><li>换一列时原来那列回到默认宽度</li><li>隐藏或显示列之后 <code>update()</code> 重新分配</li><li>装不下最小宽度时其余列不变、表格横向滚动</li><li>占位的滚动条出现时重新分配</li><li>建好之后才放进滚动视图也生效</li><li>三处自动调宽都被关掉</li><li>从右到左的界面里同样成立</li></ul></li>
+        <ul><li>指定的列占满其余列剩下的宽度</li><li>窗口变宽变窄都跟着</li><li>用户拖过后从拖到的宽度起增减</li><li>换一列时原来那列回到默认宽度</li><li>成为富余列之前就被用户拖过的宽度保留</li><li>隐藏或显示列之后 <code>update()</code> 重新分配</li><li>装不下最小宽度时其余列不变、表格横向滚动</li><li>占位的滚动条出现时重新分配</li><li>建好之后才放进滚动视图也生效</li><li>三处自动调宽都被关掉</li><li>藏起或移走的富余列不动</li><li>从右到左的界面里同样成立</li></ul></li>
       <li>验收：<code>swift test --filter FlexibleColumnLayoutTests</code> → 全部通过，<code>NSTableView</code> 与 <code>NSOutlineView</code> 各跑一遍</li>
-      <li>证据：（实现时填）</li>
+      <li>证据：<code>swift test --filter FlexibleColumnLayoutTests</code> 退出码 0，每条在 <code>NSTableView</code> 与 <code>NSOutlineView</code> 上各跑一遍；滚动条两条另断言滚动条确实出现过。</li>
     </ul></li>
-    <li><strong><code>FloatingPlatterView</code></strong> —— 改动地图第 4 行
+    <li><strong><code>FloatingPlatterView</code></strong>（已完成） —— 改动地图第 4 行
     <ul>
       <li>依赖：无</li>
       <li>行为
-        <ul><li>板和内容一样大</li><li>换内容时旧内容被移走</li><li>固定圆角不随高度变</li><li>胶囊的圆角总是高度的一半</li><li>macOS 26 起内容在玻璃的 <code>contentView</code> 里</li><li>点在控件之间的空白处，三个鼠标键从按下到松开都不传给后面的视图</li><li>内容换到另一块板上后，原来那块不再动它</li></ul></li>
+        <ul><li>板和内容一样大</li><li>换内容时旧内容被移走</li><li>固定圆角不随高度变</li><li>胶囊的圆角总是高度的一半</li><li>macOS 26 起内容在玻璃的 <code>contentView</code> 里</li><li>点在控件之间的空白处，三个鼠标键从按下到松开都不传给后面的视图</li><li>内容换到另一块板上后，原来那块不再动它</li><li>板有自己的菜单时，右键与 Control 点按弹出它</li></ul></li>
       <li>验收：<code>swift test --filter FloatingPlatterViewTests</code> → 全部通过</li>
-      <li>证据：（实现时填）</li>
+      <li>证据：<code>swift test --filter FloatingPlatterViewTests</code> 退出码 0；拖动与松开漏到画布、内容换板后被摘掉、Control 点按不弹菜单三条在旧代码上变红。</li>
     </ul></li>
-    <li><strong><code>FloatingPlatterContainerView</code></strong> —— 改动地图第 5 行
+    <li><strong><code>FloatingPlatterContainerView</code></strong>（已完成） —— 改动地图第 5 行
     <ul>
       <li>依赖：步骤 3</li>
       <li>行为
-        <ul><li>板上的点命中板里的控件</li><li>板以外的点命中后面的画布</li><li>藏起来的板不挡点击</li><li>移走的板不再占位</li><li>两块挨着的板默认不相融</li><li>子类可以在 <code>layout()</code> 里自己摆板</li></ul></li>
+        <ul><li>板上的点命中板里的控件</li><li>板以外的点命中后面的画布</li><li>藏起来的板不挡点击</li><li>移走的板不再占位</li><li>两块挨着的板默认不相融</li><li>子类可以在 <code>layout()</code> 里自己摆板</li><li>也可以在 <code>setup()</code> 里加板</li><li>子类翻转坐标系时板的 <code>frame</code> 跟着翻转</li></ul></li>
       <li>验收：<code>swift test --filter FloatingPlatterContainerViewTests</code> → 全部通过</li>
-      <li>证据：（实现时填）</li>
+      <li>证据：<code>swift test --filter FloatingPlatterContainerViewTests</code> 退出码 0；在子类的 <code>setup()</code> 里加板一条，在旧代码上抛 <code>NSGenericException</code>。</li>
     </ul></li>
-    <li><strong>示例、指南与 skill</strong> —— 改动地图第 7–9 行
+    <li><strong>示例、指南与 skill</strong>（已完成） —— 改动地图第 7–9 行
     <ul>
       <li>依赖：步骤 1–4</li>
       <li>行为
         <ul><li>示例程序多出两页，指南与索引写到这三样组件</li></ul></li>
       <li>验收：编译示例程序 → 退出码 0；后台打开「Floating Platter」一页截图，亮、暗外观各一张 → 两块胶囊是玻璃，后面的画布透得出来；<code>git grep -c '"version": "1.12.0"' -- AgentPlugins</code> → 三份都是。要你看：在画布上拖动、点胶囊之间的空白，画布都有反应</li>
-      <li>证据：（实现时填）</li>
+      <li>证据：示例程序编译退出码 0；「Floating Platter」页的深色截图：两块胶囊是玻璃，后面的彩色方块透得出来；三份 <code>plugin.json</code> 都是 1.12.0。浅色一张因本机锁屏没截到。要你看：浅色外观（启动参数 <code>-demo "Floating Platter" -appearance light</code>），在画布上拖动，点两块胶囊之间的空白。</li>
     </ul></li>
   </ol>
   <div class="callout callout-note">
-    <p class="callout-title">C1 检查点：接口够不够用 —— 依赖步骤 1–4</p>
-  <p>验收：在 MachOKitUI 的临时分支上用本地依赖换掉它自己的三份实现，跑全部界面测试 → 失败的只有它 <code>main</code> 上本来就有的三条。这个分支只用来验证，不合并。证据：（实现时填）</p>
+    <p class="callout-title">C1 检查点：接口够不够用（已完成） —— 依赖步骤 1–4</p>
+  <p>验收：在 MachOKitUI 的临时分支上用本地依赖换掉它自己的三份实现，跑全部界面测试 → 失败的只有它 <code>main</code> 上本来就有的三条。这个分支只用来验证，不合并。证据：MachOKitUI 的临时分支删掉自己的三份实现（少约 280 行），338 条界面测试只有它 <code>main</code> 上本来就失败的 3 条失败。最终代码上再跑时测试机的显示器已休眠，多出几条时有时无的画面测试失败，其中反复失败的两条在 <code>main</code> 的代码上同样失败。</p>
   </div>
 </section>
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <ul>
+    <li>默认特性：402 + 55 + 17 = 474 条测试全过。</li>
+    <li>打开全部可选特性：能编过，这三样组件的 40 条测试单独跑全过；整包跑不完，见后续项。</li>
+    <li>自审三轮，每轮换新的审查者：第二轮查出子类在 <code>setup()</code> 里加板会崩，已改并留了测试；误报与不修的记在 <code>CodeReviewDecisions.md</code>。</li>
+    <li>没在真窗口里试的：点击与拖动画布、macOS 14 与 15 上的材质外观（只有 macOS 27.2 的机器）。</li>
+  </ul>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li>上游删掉了 <code>tree-sitter/swift-tree-sitter</code> 的 0.25.0 标签，示例程序的 <code>ComponentLayoutExample/Package.swift</code> 在全新检出里解析不了；这次在一份副本里改用提交号编译，仓库里没动。</li>
+    <li>打开全部可选特性跑测试时，主测试包会提前退出：退出码是 0，却没有「Test run with」那一行总结，后面的测试没有跑。<code>main</code> 上一样，多半是某条测试另开了事件循环。</li>
+    <li>「挂分栏附件」的小工具与占位灰条，等第二个使用方出现再定形状。</li>
+  </ul>
 </section>
 
 <section id="log">
@@ -551,6 +567,9 @@ splitViewController.splitView = splitView</code></pre>
       <tr><td class="numeric">2026-12-24</td><td>容器改成 <code>open</code></td><td>在 MachOKitUI 上换用时发现：它的两块板并排放不下就上下叠，要继承容器、在 <code>layout()</code> 里摆</td></tr>
       <tr><td class="numeric">2026-12-24</td><td>富余列的边距不看书写方向</td><td>测试发现刚切换方向时列还在原处，按方向取会取错边；改取两侧里较小的非负值</td></tr>
       <tr><td class="numeric">2026-12-24</td><td>示例程序加启动参数 <code>-demo &lt;页名&gt;</code></td><td>不点击就能打开某一页截图，排在别的窗口后面、不抢焦点</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>富余列默认宽度与现在不同就当作用户拖过</td><td>从 MachOKitUI 移来时丢过这条行为，审查指出后恢复</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>板上的手势识别器不拦</td><td>AppKit 会问每一层父视图的识别器，板拦不住；写进注释与指南，建议把板放在画布旁边</td></tr>
+      <tr><td class="numeric">2026-12-24</td><td>实现完成，待用户看过后收尾</td><td>配了两份使用指南；没有新术语</td></tr>
     </tbody>
   </table>
   </div>

@@ -63,7 +63,7 @@
 | `Sources/UIFoundationAppKit/Layout/FloatingPlatterView.swift` · `FloatingPlatterView`、`FloatingPlatterView.CornerStyle` | 新增 | 一块板：玻璃或材质、固定圆角或胶囊 | 合并四处重复 | 3 |
 | `Sources/UIFoundationAppKit/Layout/FloatingPlatterContainerView.swift` · `FloatingPlatterContainerView` | 新增 | 装几块板，空白处放行 | 只有一处写对过 | 4 |
 | `Tests/UIFoundationTests/` · `SplitViewTests`、`FlexibleColumnLayoutTests`、`FloatingPlatterViewTests`、`FloatingPlatterContainerViewTests` | 新增 | 每条行为一个测试 | 钉住行为 | 1–4 |
-| `UIFoundationExample-macOS/…/Demos/FloatingPlatterDemoViewController.swift`、`FlexibleColumnDemoViewController.swift`，`Catalog/DemoCatalog.swift` | 新增 / 修改 | 两页示例：一块能拖动的画布上浮着两块板；一张能换富余列、下面带粗分栏条的表 | 玻璃只有真窗口里才看得见 | 5 |
+| `UIFoundationExample-macOS/…/Demos/FloatingPlatterDemoViewController.swift`、`FlexibleColumnDemoViewController.swift`，`Catalog/DemoCatalog.swift`，`AppDelegate.swift` 与 `Browser/` 的两个控制器（启动参数 `-demo`） | 新增 / 修改 | 两页示例：一块能拖动的画布上浮着两块板；一张能换富余列、下面带粗分栏条的表 | 玻璃只有真窗口里才看得见 | 5 |
 | `Documentations/FloatingPlatter.md`、`FlexibleColumnLayout.md`、`Documentations/README.md`、`AGENTS.md` | 新增 / 修改 | 两份使用指南与索引各一行 | 仓库规定 | 1–5 |
 | `AgentPlugins/uifoundation/skills/uifoundation-widgets/SKILL.md`、三份 `plugin.json` | 修改 | 写进这三样组件，版本升到 1.12.0 | 改公开接口要同步 skill | 5 |
 
@@ -148,10 +148,11 @@ public final class FlexibleColumnLayout: NSObject {
     /// unless the user gave it another.
     ///
     /// - Parameter defaultWidth: The width of `column` when it is not the flexible one;
-    ///   `nil` for the width it has now.
+    ///   `nil` for the width it has now. Has it another by now, that is the user's, and stays.
     public func setFlexibleColumn(_ column: NSTableColumn?, defaultWidth: CGFloat? = nil)
 
-    /// Fits the flexible column again, after columns were added, removed, shown or hidden.
+    /// Fits the flexible column again, after columns were added, removed, shown or hidden, or
+    /// after the table was put in a scroll view or in another one.
     public func update()
 }
 
@@ -222,39 +223,48 @@ open class FloatingPlatterContainerView: XiblessView {
 
 ## 落地步骤
 
-1. **`SplitView` 与收起时的分栏条** —— 改动地图第 1、2 行
+1. **`SplitView` 与收起时的分栏条**（已完成） —— 改动地图第 1、2 行
    - 依赖：无
-   - 行为：没设过时粗细与颜色同 `dividerStyle`；设了粗细，两格之间空出那么宽；设了颜色就用那个颜色；收起一格后粗条不留空隙，收起中间一格时只留一条；普通 `NSSplitView` 与以前相同
+   - 行为：没设过时粗细与颜色同 `dividerStyle`；设了粗细，两格之间空出那么宽；设了颜色就用那个颜色；显示着的时候改粗细与颜色，立即生效；收起一格后粗条不留空隙，收起中间一格时只留一条；普通 `NSSplitView` 与以前相同
    - 验收：`swift test --filter SplitViewTests` → 全部通过；把 `shouldHideDividerAt` 的覆写去掉再跑，「收起后不留空隙」一条变红
-   - 证据：（实现时填）
-2. **`FlexibleColumnLayout`** —— 改动地图第 3 行
+   - 证据：`swift test --filter SplitViewTests` 退出码 0；去掉 `shouldHideDividerAt` 的覆写再跑，「收起后不留空隙」的 8、20 点两组变红。显示中换颜色一条在旧代码上变红。
+2. **`FlexibleColumnLayout`**（已完成） —— 改动地图第 3 行
    - 依赖：无
-   - 行为：指定的列占满其余列剩下的宽度；窗口变宽变窄都跟着；用户拖过后从拖到的宽度起增减；换一列时原来那列回到默认宽度；隐藏或显示列之后 `update()` 重新分配；装不下最小宽度时其余列不变、表格横向滚动；占位的滚动条出现时重新分配；建好之后才放进滚动视图也生效；三处自动调宽都被关掉；从右到左的界面里同样成立
+   - 行为：指定的列占满其余列剩下的宽度；窗口变宽变窄都跟着；用户拖过后从拖到的宽度起增减；换一列时原来那列回到默认宽度；成为富余列之前就被用户拖过的宽度保留；隐藏或显示列之后 `update()` 重新分配；装不下最小宽度时其余列不变、表格横向滚动；占位的滚动条出现时重新分配；建好之后才放进滚动视图也生效；三处自动调宽都被关掉；藏起或移走的富余列不动；从右到左的界面里同样成立
    - 验收：`swift test --filter FlexibleColumnLayoutTests` → 全部通过，`NSTableView` 与 `NSOutlineView` 各跑一遍
-   - 证据：（实现时填）
-3. **`FloatingPlatterView`** —— 改动地图第 4 行
+   - 证据：`swift test --filter FlexibleColumnLayoutTests` 退出码 0，每条在 `NSTableView` 与 `NSOutlineView` 上各跑一遍；滚动条两条另断言滚动条确实出现过。
+3. **`FloatingPlatterView`**（已完成） —— 改动地图第 4 行
    - 依赖：无
-   - 行为：板和内容一样大；换内容时旧内容被移走；固定圆角不随高度变；胶囊的圆角总是高度的一半；macOS 26 起内容在玻璃的 `contentView` 里；点在控件之间的空白处，三个鼠标键从按下到松开都不传给后面的视图；内容换到另一块板上后，原来那块不再动它
+   - 行为：板和内容一样大；换内容时旧内容被移走；固定圆角不随高度变；胶囊的圆角总是高度的一半；macOS 26 起内容在玻璃的 `contentView` 里；点在控件之间的空白处，三个鼠标键从按下到松开都不传给后面的视图；内容换到另一块板上后，原来那块不再动它；板有自己的菜单时，右键与 Control 点按弹出它
    - 验收：`swift test --filter FloatingPlatterViewTests` → 全部通过
-   - 证据：（实现时填）
-4. **`FloatingPlatterContainerView`** —— 改动地图第 5 行
+   - 证据：`swift test --filter FloatingPlatterViewTests` 退出码 0；拖动与松开漏到画布、内容换板后被摘掉、Control 点按不弹菜单三条在旧代码上变红。
+4. **`FloatingPlatterContainerView`**（已完成） —— 改动地图第 5 行
    - 依赖：步骤 3
-   - 行为：板上的点命中板里的控件；板以外的点命中后面的画布；藏起来的板不挡点击；移走的板不再占位；两块挨着的板默认不相融；子类可以在 `layout()` 里自己摆板
+   - 行为：板上的点命中板里的控件；板以外的点命中后面的画布；藏起来的板不挡点击；移走的板不再占位；两块挨着的板默认不相融；子类可以在 `layout()` 里自己摆板；也可以在 `setup()` 里加板；子类翻转坐标系时板的 `frame` 跟着翻转
    - 验收：`swift test --filter FloatingPlatterContainerViewTests` → 全部通过
-   - 证据：（实现时填）
-5. **示例、指南与 skill** —— 改动地图第 7–9 行
+   - 证据：`swift test --filter FloatingPlatterContainerViewTests` 退出码 0；在子类的 `setup()` 里加板一条，在旧代码上抛 `NSGenericException`。
+5. **示例、指南与 skill**（已完成） —— 改动地图第 7–9 行
    - 依赖：步骤 1–4
    - 行为：示例程序多出两页，指南与索引写到这三样组件
    - 验收：编译示例程序 → 退出码 0；后台打开「Floating Platter」一页截图，亮、暗外观各一张 → 两块胶囊是玻璃，后面的画布透得出来；`git grep -c '"version": "1.12.0"' -- AgentPlugins` → 三份都是。要你看：在画布上拖动、点胶囊之间的空白，画布都有反应
-   - 证据：（实现时填）
+   - 证据：示例程序编译退出码 0；「Floating Platter」页的深色截图：两块胶囊是玻璃，后面的彩色方块透得出来；三份 `plugin.json` 都是 1.12.0。浅色一张因本机锁屏没截到。要你看：浅色外观（启动参数 `-demo "Floating Platter" -appearance light`），在画布上拖动，点两块胶囊之间的空白。
 
-C1. **检查点：接口够不够用** —— 依赖：步骤 1–4
+C1. **检查点：接口够不够用**（已完成） —— 依赖：步骤 1–4
    - 验收：在 MachOKitUI 的临时分支上用本地依赖换掉它自己的三份实现，跑全部界面测试 → 失败的只有它 `main` 上本来就有的三条。这个分支只用来验证，不合并
-   - 证据：（实现时填）
+   - 证据：MachOKitUI 的临时分支删掉自己的三份实现（少约 280 行），338 条界面测试只有它 `main` 上本来就失败的 3 条失败。最终代码上再跑时测试机的显示器已休眠，多出几条时有时无的画面测试失败，其中反复失败的两条在 `main` 的代码上同样失败。
 
 ## 实测结果
 
-实现后填写。
+- 默认特性：402 + 55 + 17 = 474 条测试全过。
+- 打开全部可选特性：能编过，这三样组件的 40 条测试单独跑全过；整包跑不完，见后续项。
+- 自审三轮，每轮换新的审查者：第二轮查出子类在 `setup()` 里加板会崩，已改并留了测试；误报与不修的记在 `CodeReviewDecisions.md`。
+- 没在真窗口里试的：点击与拖动画布、macOS 14 与 15 上的材质外观（只有 macOS 27.2 的机器）。
+
+## 后续项
+
+- 上游删掉了 `tree-sitter/swift-tree-sitter` 的 0.25.0 标签，示例程序的 `ComponentLayoutExample/Package.swift` 在全新检出里解析不了；这次在一份副本里改用提交号编译，仓库里没动。
+- 打开全部可选特性跑测试时，主测试包会提前退出：退出码是 0，却没有「Test run with」那一行总结，后面的测试没有跑。`main` 上一样，多半是某条测试另开了事件循环。
+- 「挂分栏附件」的小工具与占位灰条，等第二个使用方出现再定形状。
 
 ## 决策日志
 
@@ -270,3 +280,6 @@ C1. **检查点：接口够不够用** —— 依赖：步骤 1–4
 | 2026-12-24 | 容器改成 `open` | 在 MachOKitUI 上换用时发现：它的两块板并排放不下就上下叠，要继承容器、在 `layout()` 里摆 |
 | 2026-12-24 | 富余列的边距不看书写方向 | 测试发现刚切换方向时列还在原处，按方向取会取错边；改取两侧里较小的非负值 |
 | 2026-12-24 | 示例程序加启动参数 `-demo <页名>` | 不点击就能打开某一页截图，排在别的窗口后面、不抢焦点 |
+| 2026-12-24 | 富余列默认宽度与现在不同就当作用户拖过 | 从 MachOKitUI 移来时丢过这条行为，审查指出后恢复 |
+| 2026-12-24 | 板上的手势识别器不拦 | AppKit 会问每一层父视图的识别器，板拦不住；写进注释与指南，建议把板放在画布旁边 |
+| 2026-12-24 | 实现完成，待用户看过后收尾 | 配了两份使用指南；没有新术语 |
