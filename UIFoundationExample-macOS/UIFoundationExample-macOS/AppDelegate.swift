@@ -32,6 +32,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         CustomToolTipManager.install()
 
+        // For screenshots in either: `-appearance light` or `-appearance dark`.
+        switch UserDefaults.standard.string(forKey: "appearance") {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: break
+        }
+
         // A demo asked for by name (`-demo <title>`) is for a screenshot: behind the other windows and
         // without taking the focus.
         if UserDefaults.standard.string(forKey: "demo") != nil {
