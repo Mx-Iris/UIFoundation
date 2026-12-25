@@ -309,7 +309,7 @@ public final class WindowedRowsController<Row: Sendable> {
     /// Empty when those ranges need more windows than the cache keeps. Reported,
     /// they would push each other out, and the next report would fetch nearly
     /// all of them again. The table asks for every row it shows, and that
-    /// fetches the row's window once.
+    /// fetches the row's window.
     private func sourceRanges(forDisplayedRange displayedRange: Range<Int>) -> [Range<Int>] {
         guard isSearchActive, let activeSearch else { return [displayedRange] }
         let indices = activeSearch.filteredRowIndices
@@ -317,9 +317,9 @@ public final class WindowedRowsController<Row: Sendable> {
         let upperBound = min(indices.count, displayedRange.upperBound)
         guard lowerBound < upperBound else { return [] }
 
-        // Only decides which matches share a range and whether they all fit; a
-        // policy changed since the cache was built answers a little
-        // differently, nothing more.
+        // Only decides which matches share a range and whether they all fit.
+        // The cache keeps the window size and count it was built with, so after
+        // a change of either this can be off until the next source.
         let windowSize = max(1, policy.windowSize)
         var ranges: [Range<Int>] = []
         var runStart = indices[lowerBound]
