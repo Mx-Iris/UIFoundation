@@ -3,7 +3,7 @@
 `UIFoundationAppKit` 里的两个视图：`FloatingPlatterView` 是一块浮在内容上的板，macOS 26 起是系统玻璃，更早的系统是半透明
 材质；`FloatingPlatterContainerView` 装几块板，盖在画布上面，板以外的点击、拖动与滚动都归画布。
 
-决策记录见 [`draft-floating-platter-and-flexible-column`](Evolutions/draft-floating-platter-and-flexible-column.md)。
+决策记录见 [`0055`](Evolutions/0055-floating-platter-and-flexible-column.md)。
 
 ## 用法
 

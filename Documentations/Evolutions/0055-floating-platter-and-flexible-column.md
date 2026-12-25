@@ -1,13 +1,13 @@
-# Draft - 浮动玻璃胶囊、富余列宽与可设粗细的分栏条
+# 0055 - 浮动玻璃胶囊、富余列宽与可设粗细的分栏条
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-24
-- **最后更新**: 2026-12-24
+- **最后更新**: 2026-12-25
 - **所属愿景**: 无
 - **关联提案**: [`0054`](0054-reusable-appkit-widgets-and-scroll-pocket-layout.md)（上一批从应用里上移的通用控件）；AppKitPlus 的 `draft-unavailable-content-safe-area`、MachOKitUI 的 `draft-adopt-library-components`（同一次盘点的另外两份）
 - **实现分支 / PR**: `feature/floating-platter-and-flexible-column`
-- **配套文档**: 待定 —— 落地时新增 `FloatingPlatter.md`、`FlexibleColumnLayout.md`
+- **配套文档**: [`FloatingPlatter.md`](../FloatingPlatter.md)、[`FlexibleColumnLayout.md`](../FlexibleColumnLayout.md)
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -283,3 +283,4 @@ C1. **检查点：接口够不够用**（已完成） —— 依赖：步骤 1�
 | 2026-12-24 | 富余列默认宽度与现在不同就当作用户拖过 | 从 MachOKitUI 移来时丢过这条行为，审查指出后恢复 |
 | 2026-12-24 | 板上的手势识别器不拦 | AppKit 会问每一层父视图的识别器，板拦不住；写进注释与指南，建议把板放在画布旁边 |
 | 2026-12-24 | 实现完成，待用户看过后收尾 | 配了两份使用指南；没有新术语 |
+| 2026-12-25 | Implemented | 用户看过示例程序后批准；编号 `0055`，随 0.57.0 发布 |

@@ -3,7 +3,7 @@
 `UIFoundationAppKit` 里管一张 `NSTableView` 或 `NSOutlineView` 列宽的对象：指定的那一列占满其余列剩下的宽度，滚动视图变宽变窄、
 占位的滚动条出现或消失时都跟着，其余列不动。`sizeLastColumnToFit()` 只能给最后一列，也只在调用的那一刻算一次。
 
-决策记录见 [`draft-floating-platter-and-flexible-column`](Evolutions/draft-floating-platter-and-flexible-column.md)。
+决策记录见 [`0055`](Evolutions/0055-floating-platter-and-flexible-column.md)。
 
 ## 用法
 
