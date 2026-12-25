@@ -306,9 +306,9 @@ public final class WindowedRowsController<Row: Sendable> {
     /// span the whole source; instead each run of matches whose windows touch
     /// becomes one range.
     ///
-    /// Empty when those ranges need more windows than the cache keeps. Reported,
-    /// they would push each other out, and the next report would fetch nearly
-    /// all of them again. The table asks for every row it shows, and that
+    /// Empty when those ranges, each counted with a neighbour on either side,
+    /// need more windows than the cache keeps. Reported, they would push each
+    /// other out, and the next report would fetch nearly all of them again. The table asks for every row it shows, and that
     /// fetches the row's window.
     private func sourceRanges(forDisplayedRange displayedRange: Range<Int>) -> [Range<Int>] {
         guard isSearchActive, let activeSearch else { return [displayedRange] }
