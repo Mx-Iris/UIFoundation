@@ -53,6 +53,7 @@ controller.setSource(source)
 
    不执行它们，松手后看到的就一直是占位行。本库的 [WindowedTable](WindowedTable.md) 会替你执行。
    这三个事件带的都是**来源行号**：搜索时控制器已经按 `filteredRowIndices` 换算好，原样交给缓存即可；可见的匹配行分散在几处时，每一段各发一个 `forwardVisibleRange`。2026-12 之前它们带的是显示行号，搜索时缓存取回的是不相干的窗口。
+   匹配行太分散、需要的窗口（每一段都算上左右相邻的两个）超过 `maxResidentWindows` 时，一个也不发，平时滚动也不上报：上报了它们会互相挤出缓存，每滚一下都要把几十个窗口重取一遍（0.54.0 到 0.57.0 就是这样）。这时由表格显示每一行时调的 `row(atDisplayedRow:)` 各取自己的窗口，所以表格**必须**经它取行。
 4. **行数只在 `reloadAllRows` 时变**：`numberOfDisplayedRows` 与表格上一次全量重载时的行数保持一致；搜索进度到达时，只有伴随着 `reloadAllRows` 的那一次才会改它。
 5. **搜索结果只增不减**：`filteredRowIndices` 按升序排列、只往后追加，所以已显示的行位置不会变。显示的第 n 行对应来源的第 `filteredRowIndices[n]` 行；要拿来源行号，用 `sourceRowIndex(forDisplayedRow:)`，不要直接把显示行号当成来源行号。
 6. **扫描全部行时绕开缓存**：导出、建 ⌘F 索引这类需要遍历所有行的任务，用 `makeDisplayedRows()` 拿到 `WindowedDisplayedRows`，在后台直接从来源分批取。经过缓存逐行取的话，每行都会未命中，把可见区域附近的窗口挤掉。

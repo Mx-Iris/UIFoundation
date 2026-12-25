@@ -87,7 +87,8 @@ public final class WindowedRowsController<Row: Sendable> {
         /// Pass this range to the cache's
         /// ``ViewportCache/reportVisibleRange(_:)``: a drag has ended. It holds
         /// source rows, as the cache does; while a search is active, one event
-        /// follows for each run of matches in view.
+        /// follows for each run of matches in view, and none when the matches
+        /// are spread over more windows than the cache keeps.
         case forwardVisibleRange(Range<Int>)
         /// Call the cache's ``ViewportCache/prewarmSynchronous(centerRow:radius:)``
         /// now, before the next frame, so the rows in view after a drag are real.
@@ -304,6 +305,11 @@ public final class WindowedRowsController<Row: Sendable> {
     /// view can sit anywhere in the source, so a single covering range could
     /// span the whole source; instead each run of matches whose windows touch
     /// becomes one range.
+    ///
+    /// Empty when those ranges, each counted with a neighbour on either side,
+    /// need more windows than the cache keeps. Reported, they would push each
+    /// other out, and the next report would fetch nearly all of them again. The table asks for every row it shows, and that
+    /// fetches the row's window.
     private func sourceRanges(forDisplayedRange displayedRange: Range<Int>) -> [Range<Int>] {
         guard isSearchActive, let activeSearch else { return [displayedRange] }
         let indices = activeSearch.filteredRowIndices
@@ -311,8 +317,9 @@ public final class WindowedRowsController<Row: Sendable> {
         let upperBound = min(indices.count, displayedRange.upperBound)
         guard lowerBound < upperBound else { return [] }
 
-        // Only decides which matches share a range; a policy changed since the
-        // cache was built merges a little differently, nothing more.
+        // Only decides which matches share a range and whether they all fit.
+        // The cache keeps the window size and count it was built with, so after
+        // a change of either this can be off until the next source.
         let windowSize = max(1, policy.windowSize)
         var ranges: [Range<Int>] = []
         var runStart = indices[lowerBound]
@@ -328,7 +335,12 @@ public final class WindowedRowsController<Row: Sendable> {
             }
         }
         ranges.append(runStart ..< runEnd)
-        return ranges
+
+        let neighborCount = policy.prefetchNeighbors ? 2 : 0
+        let windowCount = ranges.reduce(0) { count, range in
+            count + (range.upperBound - 1) / windowSize - range.lowerBound / windowSize + 1 + neighborCount
+        }
+        return windowCount <= policy.maxResidentWindows ? ranges : []
     }
 
     private func reloadDisplayedRows(coveringSourceRows loadedRange: Range<Int>, in cache: ViewportCache<Row>) {

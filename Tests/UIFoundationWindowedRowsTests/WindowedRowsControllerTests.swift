@@ -306,4 +306,62 @@ struct WindowedRowsControllerTests {
         #expect(await waitUntil(timeoutMilliseconds: 2_000) { controller.isRowLoaded(atDisplayedRow: 0) },
                 "the cache fetched the windows of displayed rows 0 ..< 5 instead of source rows 500 ..< 505")
     }
+
+    // MARK: - Matches spread over more windows than the cache keeps
+
+    /// A controller filtered to 20 matches, one every `rowsBetweenMatches`
+    /// source rows. A window has 10 rows, and the cache keeps 4 windows.
+    private func controllerWithSpreadMatches(
+        rowsBetweenMatches: Int
+    ) async throws -> (WindowedRowsController<NumberedRow>, EventLog) {
+        let (controller, log) = try await installedController(rowCount: 20 * rowsBetweenMatches) { index in
+            index.isMultiple(of: rowsBetweenMatches) ? "match" : "other"
+        }
+        controller.setSearchKeyword("match")
+        try #require(await waitUntil { controller.searchProgress?.isComplete == true })
+        try #require(controller.numberOfDisplayedRows == 20)
+        log.names.removeAll()
+        return (controller, log)
+    }
+
+    @Test("while searching, scrolling by a row fetches for the new row, not again for the rest", arguments: [
+        100, // each match far from the next
+        10, // one match in each of many windows in a row
+    ])
+    func scrollingAcrossSpreadMatchesFetchesLittle(rowsBetweenMatches: Int) async throws {
+        let (controller, _) = try await controllerWithSpreadMatches(rowsBetweenMatches: rowsBetweenMatches)
+        let cache = try #require(controller.installedCache)
+        func waitForEveryFetch() async -> Bool {
+            await waitUntil {
+                let counters = cache.diagnosticInfo
+                return counters.residentWindowCount + counters.evictionCount == counters.missCount
+            }
+        }
+
+        // What a table does: it reports the rows in view, and asks for each.
+        controller.reportVisibleRange(0 ..< 10)
+        for displayedRow in 0 ..< 10 {
+            _ = controller.row(atDisplayedRow: displayedRow)
+        }
+        try #require(await waitForEveryFetch())
+
+        let fetchCountBefore = cache.diagnosticInfo.missCount
+        controller.reportVisibleRange(1 ..< 11)
+        _ = controller.row(atDisplayedRow: 10)
+        try #require(await waitForEveryFetch())
+        let fetchCount = cache.diagnosticInfo.missCount - fetchCountBefore
+        #expect(fetchCount == 1)
+        #expect(controller.isRowLoaded(atDisplayedRow: 10))
+    }
+
+    @Test("while searching, a drag that ends on spread matches settles without reporting them")
+    func dragOverSpreadMatchesOnlySettles() async throws {
+        let (controller, log) = try await controllerWithSpreadMatches(rowsBetweenMatches: 100)
+
+        controller.userDidBeginDragging()
+        controller.reportVisibleRange(4 ..< 14)
+        controller.userDidEndDragging()
+
+        #expect(log.names == ["dragDidBegin", "dragDidEnd", "settle(900, 1)"])
+    }
 }
