@@ -46,11 +46,15 @@ private enum ChromeInspector {
 @MainActor
 @Suite("Settings window chrome")
 struct SettingsWindowChromeTests {
+    /// Glass wraps the split view in modifiers of its own, and this file knows how quietly one
+    /// modifier too many can cost the sidebar its width.
+    static let backgrounds: [SettingsConfiguration.Background] = [.standard, .glass]
+
     /// Builds the real root view in an off-screen window and lets the main
     /// queue turn a few times, which is all the configuration needs.
     @available(macOS 14.0, *)
-    private static func makeHostedWindow() async -> NSWindow {
-        let rootView = SettingsRootView {
+    private static func makeHostedWindow(background: SettingsConfiguration.Background = .standard) async -> NSWindow {
+        let rootView = SettingsRootView(configuration: SettingsConfiguration(background: background)) {
             SettingsPage("General", symbol: "gearshape") { Text("general") }
             SettingsPage("Advanced", symbol: "slider.horizontal.3") { Text("advanced") }
         }
@@ -67,10 +71,10 @@ struct SettingsWindowChromeTests {
         return window
     }
 
-    @Test("the sidebar cannot be collapsed")
-    func sidebarCannotCollapse() async {
+    @Test("the sidebar cannot be collapsed", arguments: backgrounds)
+    func sidebarCannotCollapse(background: SettingsConfiguration.Background) async {
         guard #available(macOS 14.0, *) else { return }
-        let window = await Self.makeHostedWindow()
+        let window = await Self.makeHostedWindow(background: background)
         defer { window.close() }
 
         let flags = ChromeInspector.collapseFlags(in: window)
@@ -156,10 +160,10 @@ struct SettingsWindowChromeTests {
     /// platter only exists in a real app bundle — a command-line test binary
     /// carries an older SDK stamp in `LC_BUILD_VERSION` and never gets Liquid
     /// Glass, so a pixel-level check would pass here while the bug shipped.
-    @Test("the sidebar toggle is removed from the toolbar, not emptied out")
-    func sidebarToggleIsRemoved() async {
+    @Test("the sidebar toggle is removed from the toolbar, not emptied out", arguments: backgrounds)
+    func sidebarToggleIsRemoved(background: SettingsConfiguration.Background) async {
         guard #available(macOS 14.0, *) else { return }
-        let controller = SettingsWindowController {
+        let controller = SettingsWindowController(configuration: SettingsConfiguration(background: background)) {
             SettingsPage("General", symbol: "gearshape") { Text("general") }
             SettingsPage("Advanced", symbol: "slider.horizontal.3") { Text("advanced") }
         }
@@ -197,11 +201,11 @@ struct SettingsWindowChromeTests {
     /// the detail pane's toolbar items slide left with it. Nothing throws and
     /// nothing logs; the window just comes up narrow. Measured on macOS 27:
     /// 144pt instead of the requested 185.
-    @Test("removing the toggle leaves the configured sidebar width intact")
-    func sidebarKeepsItsConfiguredWidth() async {
+    @Test("removing the toggle leaves the configured sidebar width intact", arguments: backgrounds)
+    func sidebarKeepsItsConfiguredWidth(background: SettingsConfiguration.Background) async {
         guard #available(macOS 14.0, *) else { return }
 
-        let configuration = SettingsConfiguration(sidebarWidth: 185)
+        let configuration = SettingsConfiguration(background: background, sidebarWidth: 185)
         let controller = SettingsWindowController(configuration: configuration) {
             SettingsPage("General", symbol: "gearshape") { Text("general") }
             SettingsPage("Advanced", symbol: "slider.horizontal.3") { Text("advanced") }

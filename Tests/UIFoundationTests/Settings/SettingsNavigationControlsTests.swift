@@ -41,10 +41,12 @@ struct SettingsNavigationControlsTests {
     @available(macOS 14.0, *)
     private static func makeHostedWindow(
         navigator: SettingsNavigator,
+        background: SettingsConfiguration.Background = .standard,
         showsNavigationControls: Bool = true
     ) async -> NSWindow {
         let rootView = SettingsRootView(
             configuration: .init(
+                background: background,
                 sidebarWidth: sidebarWidth,
                 showsNavigationControls: showsNavigationControls
             ),
@@ -68,10 +70,10 @@ struct SettingsNavigationControlsTests {
 
     /// One item, not two. Xcode's settings navigation is a single toolbar item;
     /// two adjacent items would draw as two separate controls.
-    @Test("the navigation control is a single toolbar item")
-    func oneToolbarItem() async {
+    @Test("the navigation control is a single toolbar item", arguments: [SettingsConfiguration.Background.standard, .glass])
+    func oneToolbarItem(background: SettingsConfiguration.Background) async {
         guard #available(macOS 14.0, *) else { return }
-        let window = await Self.makeHostedWindow(navigator: SettingsNavigator(initialPageID: "general"))
+        let window = await Self.makeHostedWindow(navigator: SettingsNavigator(initialPageID: "general"), background: background)
         defer { window.close() }
 
         let items = Self.hostSuppliedToolbarItems(in: window)

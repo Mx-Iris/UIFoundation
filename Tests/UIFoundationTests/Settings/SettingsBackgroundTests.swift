@@ -67,6 +67,23 @@ enum SettingsBackgroundInspector {
         return isFilled(scrollViewLayer)
     }
 
+    /// Pixels of `view` whose components differ by more than a grey's would.
+    static func colourfulPixelCount(in view: NSView) throws -> Int {
+        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        var count = 0
+        for column in 0 ..< bitmap.pixelsWide {
+            for line in 0 ..< bitmap.pixelsHigh {
+                guard let colour = bitmap.colorAt(x: column, y: line)?.usingColorSpace(.sRGB), colour.alphaComponent > 0.2 else { continue }
+                let components = [colour.redComponent, colour.greenComponent, colour.blueComponent]
+                if (components.max() ?? 0) - (components.min() ?? 0) > 0.15 {
+                    count += 1
+                }
+            }
+        }
+        return count
+    }
+
     /// Lets SwiftUI lay the window out until `condition` holds. Yields rather than sleeps, per the
     /// project's rule against real-time waits in window tests.
     static func settle(_ window: NSWindow, until condition: () -> Bool = { false }) async {
@@ -77,6 +94,13 @@ enum SettingsBackgroundInspector {
             await Task.yield()
         }
     }
+}
+
+/// Draws as the key window does without being it, so the sidebar tints its icons: in any other
+/// window it draws them grey, whatever their tint.
+final class ActiveLookingTestWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
 }
 
 /// Its own type so its frame autosave entries stay apart from every other test's.
@@ -213,6 +237,91 @@ struct SettingsBackgroundTests {
         #expect(SettingsBackgroundInspector.glassSheets(in: window).isEmpty)
     }
 
+    /// A host that puts the panel beside something of its own — in the detail column of a split
+    /// view, say — hands it a safe area with that part cut off.
+    @Test("an embedded root view's glass does not reach under what lies beside it")
+    func embeddedGlassStaysOutOfTheHorizontalSafeArea() async throws {
+        let hostingView = NSHostingView(
+            rootView: SettingsRootView(configuration: SettingsConfiguration(background: .glass), pages: Self.formPages)
+        )
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 915, height: 480),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = hostingView
+        hostingView.additionalSafeAreaInsets = NSEdgeInsets(top: 0, left: 200, bottom: 0, right: 0)
+        window.orderBack(nil)
+        defer { window.close() }
+        await SettingsBackgroundInspector.settle(window)
+
+        let sheets = SettingsBackgroundInspector.views(of: NSVisualEffectView.self, in: hostingView)
+            .filter { $0.blendingMode == .behindWindow && $0.material == .hudWindow }
+        let sheet = try #require(sheets.first, "no glass in the embedded panel")
+        let sheetFrame = SettingsBackgroundInspector.frameInWindow(of: sheet)
+        #expect(sheetFrame.minX == 200, "the glass spans \(sheetFrame)")
+        #expect(sheetFrame.maxX == 915, "the glass spans \(sheetFrame)")
+    }
+
+    // MARK: - The sidebar's icons
+
+    /// The unselected rows of a real settings sidebar, in a window that looks active: how many of
+    /// their pixels have a colour. The titles have none, so what is left is the icons'.
+    private static func sidebarColourCount(
+        background: SettingsConfiguration.Background,
+        query: String? = nil
+    ) async throws -> Int {
+        let session = SettingsSearchSession()
+        let rootView = SettingsRootView(
+            configuration: SettingsConfiguration(background: background, searchFieldVisibility: .visible),
+            navigator: nil,
+            searchSession: session
+        ) {
+            SettingsPage("First", id: "first", plainSymbol: "square.fill") { Text("first") }
+            SettingsPage("Second", id: "second", plainSymbol: "square.fill") { Text("second") }
+            SettingsPage("Second to Last", id: "third", plainSymbol: "square.fill") { Text("third") }
+        }
+        let hostingController = NSHostingController(rootView: rootView)
+        let window = ActiveLookingTestWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 715, height: 400),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentViewController = hostingController
+        window.orderBack(nil)
+        defer { window.close() }
+
+        func sidebarTable() -> NSTableView? {
+            SettingsBackgroundInspector.views(of: NSTableView.self, in: hostingController.view).first { !$0.isHiddenOrHasHiddenAncestor }
+        }
+        await SettingsBackgroundInspector.settle(window) { sidebarTable()?.numberOfRows == 3 }
+        if let query {
+            session.query = query
+            await SettingsBackgroundInspector.settle(window) { sidebarTable()?.numberOfRows == 2 }
+        }
+        // The rows are there; let them draw.
+        await SettingsBackgroundInspector.settle(window)
+
+        let table = try #require(sidebarTable(), "no sidebar list")
+        try #require(table.numberOfRows == (query == nil ? 3 : 2), "the sidebar has \(table.numberOfRows) rows")
+        return try (0 ..< table.numberOfRows).filter { !table.isRowSelected($0) }.reduce(0) { count, row in
+            let rowView = try #require(table.rowView(atRow: row, makeIfNecessary: true))
+            return try count + SettingsBackgroundInspector.colourfulPixelCount(in: rowView)
+        }
+    }
+
+    @Test("untinted sidebar icons are neutral on glass, in the page list and in the search results", arguments: [nil, "second"])
+    func untintedSidebarIconsAreNeutralOnGlass(query: String?) async throws {
+        let standardCount = try await Self.sidebarColourCount(background: .standard, query: query)
+        try #require(standardCount > 50, "the sidebar drew no accent colour to begin with, so there is nothing to compare")
+        #expect(try await Self.sidebarColourCount(background: .glass, query: query) == 0)
+        #expect(try await Self.sidebarColourCount(background: .thickGlass, query: query) == 0)
+    }
+
     // MARK: - The pages
 
     @Test("a page has a fill of its own on the standard background only", arguments: allBackgrounds, ["general", "plain"])
@@ -246,23 +355,41 @@ struct SettingsBackgroundTests {
         #expect(SettingsBackgroundInspector.hasOpaqueFill(pushedScrollView) == (background == .standard))
     }
 
-    @Test("a text editor in a page keeps its fill on glass")
-    func textEditorsKeepTheirFillOnGlass() async throws {
-        let (controller, window) = try await Self.openWindow(background: .glass) {
-            SettingsPage("General", id: "general", plainSymbol: "gearshape") {
-                SettingsForm {
-                    TextEditor(text: .constant("Notes")).frame(height: 80)
-                }
-            }
+    /// Whether the text editor of a glass window whose only page is `content` fills itself.
+    private static func textEditorHasFill<Content: View>(@ViewBuilder in content: @escaping () -> Content) async throws -> Bool {
+        let (controller, window) = try await openWindow(background: .glass) {
+            SettingsPage("General", id: "general", plainSymbol: "gearshape", content: content)
         }
-        defer { Self.close(controller) }
+        defer { close(controller) }
         let contentView = try #require(window.contentView)
         await SettingsBackgroundInspector.settle(window) {
             !SettingsBackgroundInspector.views(of: NSTextView.self, in: contentView).isEmpty
         }
-
         let textView = try #require(SettingsBackgroundInspector.views(of: NSTextView.self, in: contentView).first)
-        #expect(textView.drawsBackground || textView.enclosingScrollView?.drawsBackground == true)
+        return textView.drawsBackground || textView.enclosingScrollView?.drawsBackground == true
+    }
+
+    @Test("a text editor in a form keeps its fill on glass")
+    func textEditorsInFormsKeepTheirFillOnGlass() async throws {
+        let hasFill = try await Self.textEditorHasFill {
+            SettingsForm { TextEditor(text: .constant("Notes")).frame(height: 80) }
+        }
+        #expect(hasFill)
+    }
+
+    /// `scrollContentBackground` reaches the outermost scrolling view of a page. That is the form
+    /// where there is one, and the editor itself where there is none.
+    @Test("a text editor outside a form loses its fill on glass, and the page can give it back")
+    func textEditorsOutsideFormsLoseTheirFillOnGlass() async throws {
+        let hasFillByItself = try await Self.textEditorHasFill {
+            VStack { TextEditor(text: .constant("Notes")) }
+        }
+        #expect(!hasFillByItself)
+
+        let hasFillWhenAskedFor = try await Self.textEditorHasFill {
+            VStack { TextEditor(text: .constant("Notes")).scrollContentBackground(.visible) }
+        }
+        #expect(hasFillWhenAskedFor)
     }
 
     // MARK: - The toolbar style
@@ -285,16 +412,18 @@ struct SettingsBackgroundTests {
 
         for pageIndex in [0, 1, 0] {
             tabViewController.selectedTabViewItemIndex = pageIndex
-            await SettingsBackgroundInspector.settle(window) {
-                !SettingsBackgroundInspector.glassSheets(in: window).isEmpty
+            /// The scroll view of the selected tab's page, not of one on its way out.
+            func selectedPageScrollView() -> NSScrollView? {
+                guard let pageView = tabViewController.tabViewItems[pageIndex].viewController?.view else { return nil }
+                return SettingsBackgroundInspector.pageScrollViews(in: window).first { $0.isDescendant(of: pageView) }
             }
+            await SettingsBackgroundInspector.settle(window) { selectedPageScrollView() != nil }
 
             let sheets = SettingsBackgroundInspector.glassSheets(in: window)
             #expect(sheets.count == 1, "page \(pageIndex)")
             #expect(tabViewController.view.subviews.first === sheets.first, "page \(pageIndex): something lies below the glass")
-            for pageScrollView in SettingsBackgroundInspector.pageScrollViews(in: window) {
-                #expect(!SettingsBackgroundInspector.hasOpaqueFill(pageScrollView), "page \(pageIndex) covers the glass")
-            }
+            let pageScrollView = try #require(selectedPageScrollView(), "page \(pageIndex) never appeared")
+            #expect(!SettingsBackgroundInspector.hasOpaqueFill(pageScrollView), "page \(pageIndex) covers the glass")
         }
     }
 

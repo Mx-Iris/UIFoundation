@@ -282,7 +282,13 @@ struct SettingsSceneTests {
         var failures: [String] = []
         for pageIdentifier in ["general", "appearance"] {
             navigator.navigate(to: pageIdentifier)
+            let expectedTitle = pageIdentifier == "general" ? "General" : "Appearance"
+            await SettingsBackgroundInspector.settle(window) { window.title == expectedTitle }
+            // The title moves with the page; let the page itself lay out.
             await SettingsBackgroundInspector.settle(window)
+            if window.title != expectedTitle {
+                failures.append("\(pageIdentifier): the window still shows \(window.title)")
+            }
 
             let sheets = SettingsBackgroundInspector.glassSheets(in: window)
             if sheets.map(\.material) != [.hudWindow] {

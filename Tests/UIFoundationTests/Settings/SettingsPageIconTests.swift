@@ -61,12 +61,6 @@ struct SettingsPageIconSidebarTintTests {
 
     static let appearances: [NSAppearance.Name] = [.darkAqua, .aqua]
 
-    /// Draws as the key window does without being it, so the sidebar tints its icons.
-    private final class ActiveLookingWindow: NSWindow {
-        override var isKeyWindow: Bool { true }
-        override var isMainWindow: Bool { true }
-    }
-
     private static func renderedRow<Icon: View>(
         appearance: NSAppearance.Name,
         background: SettingsConfiguration.Background = .standard,
@@ -86,7 +80,7 @@ struct SettingsPageIconSidebarTintTests {
 
         let hostingView = NSHostingView(rootView: sidebar)
         hostingView.frame = NSRect(x: 0, y: 0, width: 240, height: 80)
-        let windowClass = looksActive ? ActiveLookingWindow.self : NSWindow.self
+        let windowClass = looksActive ? ActiveLookingTestWindow.self : NSWindow.self
         let window = windowClass.init(
             contentRect: hostingView.frame,
             styleMask: [.titled],
