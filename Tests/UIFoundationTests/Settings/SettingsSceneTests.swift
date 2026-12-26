@@ -259,6 +259,69 @@ struct SettingsSceneTests {
         }
         Self.expectInOwnProcess(result)
     }
+
+    // MARK: - Glass
+
+    @available(macOS 26.0, *)
+    private static func glassSceneFailures(style: SettingsConfiguration.Style) async -> [String] {
+        let navigator = SettingsNavigator()
+        let settingsScene = SettingsScene(
+            configuration: SettingsConfiguration(style: style, background: .glass),
+            navigator: navigator
+        ) {
+            formPage("General", id: "general", rows: 2)
+            formPage("Appearance", id: "appearance", rows: 10)
+        }
+        guard let window = await presentSettingsScene(settingsScene, until: {
+            !SettingsBackgroundInspector.pageScrollViews(in: $0).isEmpty
+        }) else {
+            return ["the Settings scene did not present a window"]
+        }
+        defer { window.close() }
+
+        var failures: [String] = []
+        for pageIdentifier in ["general", "appearance"] {
+            navigator.navigate(to: pageIdentifier)
+            await SettingsBackgroundInspector.settle(window)
+
+            let sheets = SettingsBackgroundInspector.glassSheets(in: window)
+            if sheets.map(\.material) != [.hudWindow] {
+                failures.append("\(pageIdentifier): \(sheets.count) sheets of glass under the whole window")
+            }
+            let pageScrollViews = SettingsBackgroundInspector.pageScrollViews(in: window)
+            if pageScrollViews.isEmpty {
+                failures.append("\(pageIdentifier): no page on screen")
+            }
+            if pageScrollViews.contains(where: SettingsBackgroundInspector.hasOpaqueFill) {
+                failures.append("\(pageIdentifier): the page covers the glass")
+            }
+        }
+        return failures
+    }
+
+    @Test("a glass sidebar-style scene has one sheet of glass and no page covers it")
+    func glassSidebarScene() async {
+        guard #available(macOS 26.0, *) else { return }
+
+        let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
+            await MainActor.run {} // Hop once so the child's main actor is running.
+            let failures = await Self.glassSceneFailures(style: .sidebar)
+            Self.finishChildProcess(failures: failures)
+        }
+        Self.expectInOwnProcess(result)
+    }
+
+    @Test("a glass toolbar-style scene has one sheet of glass and no page covers it")
+    func glassToolbarScene() async {
+        guard #available(macOS 26.0, *) else { return }
+
+        let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
+            await MainActor.run {} // Hop once so the child's main actor is running.
+            let failures = await Self.glassSceneFailures(style: .toolbar)
+            Self.finishChildProcess(failures: failures)
+        }
+        Self.expectInOwnProcess(result)
+    }
 }
 
 #endif

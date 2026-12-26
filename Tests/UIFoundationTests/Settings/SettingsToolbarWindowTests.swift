@@ -46,11 +46,12 @@ struct SettingsToolbarWindowTests {
 
     /// Opens a toolbar-style window and waits for its toolbar to fill in.
     private static func showToolbarWindow(
+        background: SettingsConfiguration.Background = .standard,
         navigator: SettingsNavigator? = nil
     ) async throws -> (controller: SettingsWindowController, window: NSWindow, tabViewController: SettingsTabViewController) {
         removeStoredFrames()
         let controller = ToolbarWindowProbeController(
-            configuration: SettingsConfiguration(style: .toolbar),
+            configuration: SettingsConfiguration(style: .toolbar, background: background),
             navigator: navigator,
             pages: { probePages() }
         )
@@ -136,10 +137,10 @@ struct SettingsToolbarWindowTests {
         #expect(!navigator.canGoBack)
     }
 
-    @Test("a navigator change selects the tab and retitles the window")
-    func navigatorChangeSelectsTheTabAndRetitlesTheWindow() async throws {
+    @Test("a navigator change selects the tab and retitles the window", arguments: [SettingsConfiguration.Background.standard, .glass])
+    func navigatorChangeSelectsTheTabAndRetitlesTheWindow(background: SettingsConfiguration.Background) async throws {
         let navigator = SettingsNavigator()
-        let (controller, window, tabViewController) = try await Self.showToolbarWindow(navigator: navigator)
+        let (controller, window, tabViewController) = try await Self.showToolbarWindow(background: background, navigator: navigator)
         defer { Self.closeWindow(of: controller) }
         #expect(navigator.currentPageID == "general")
 
@@ -189,6 +190,29 @@ struct SettingsToolbarWindowTests {
         #expect(contentHeight == expectedHeight, "window content \(contentHeight) pt, page \(expectedHeight) pt")
     }
 
+    @Test("glass changes no page's window height", arguments: [SettingsConfiguration.Background.glass, .thickGlass])
+    func glassChangesNoPageHeight(background: SettingsConfiguration.Background) async throws {
+        /// The window's height on every page, with the navigator walking through them.
+        func windowHeights(background: SettingsConfiguration.Background) async throws -> [CGFloat] {
+            let navigator = SettingsNavigator()
+            let (controller, window, tabViewController) = try await Self.showToolbarWindow(background: background, navigator: navigator)
+            defer { Self.closeWindow(of: controller) }
+            var heights = [window.frame.height]
+            for (index, pageIdentifier) in Self.pageIdentifiers.enumerated().dropFirst() {
+                let previousFrame = window.frame
+                navigator.navigate(to: pageIdentifier)
+                await Self.waitUntil { tabViewController.selectedTabViewItemIndex == index }
+                heights.append(await Self.settledFrame(of: window, awayFrom: previousFrame).height)
+            }
+            return heights
+        }
+
+        let standardHeights = try await windowHeights(background: .standard)
+        let glassHeights = try await windowHeights(background: background)
+        #expect(Set(standardHeights).count == Self.pageIdentifiers.count, "the pages no longer differ in height: \(standardHeights)")
+        #expect(glassHeights == standardHeights)
+    }
+
     @Test("every toolbar icon is a monochrome template, badges and tints included")
     func toolbarIconsAreMonochromeTemplates() async throws {
         Self.removeStoredFrames()
@@ -216,10 +240,10 @@ struct SettingsToolbarWindowTests {
         }
     }
 
-    @Test("the window takes each page's height and keeps its top edge")
-    func windowTakesEachPageHeightWithItsTopEdgeFixed() async throws {
+    @Test("the window takes each page's height and keeps its top edge", arguments: [SettingsConfiguration.Background.standard, .glass])
+    func windowTakesEachPageHeightWithItsTopEdgeFixed(background: SettingsConfiguration.Background) async throws {
         let navigator = SettingsNavigator()
-        let (controller, window, _) = try await Self.showToolbarWindow(navigator: navigator)
+        let (controller, window, _) = try await Self.showToolbarWindow(background: background, navigator: navigator)
         defer { Self.closeWindow(of: controller) }
 
         let generalFrame = window.frame
