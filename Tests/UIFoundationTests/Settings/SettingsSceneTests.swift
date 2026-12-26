@@ -262,11 +262,16 @@ struct SettingsSceneTests {
 
     // MARK: - Glass
 
+    /// What is wrong with the background of a scene, page by page. The standard background goes
+    /// through the same checks: it is what shows that they can see a page's fill in a scene.
     @available(macOS 26.0, *)
-    private static func glassSceneFailures(style: SettingsConfiguration.Style) async -> [String] {
+    private static func backgroundSceneFailures(
+        style: SettingsConfiguration.Style,
+        background: SettingsConfiguration.Background
+    ) async -> [String] {
         let navigator = SettingsNavigator()
         let settingsScene = SettingsScene(
-            configuration: SettingsConfiguration(style: style, background: .glass),
+            configuration: SettingsConfiguration(style: style, background: background),
             navigator: navigator
         ) {
             formPage("General", id: "general", rows: 2)
@@ -285,10 +290,14 @@ struct SettingsSceneTests {
         defer { window.close() }
 
         var failures: [String] = []
+        var previousPageScrollView: NSScrollView?
         for pageIdentifier in ["general", "appearance", "fraction"] {
             navigator.navigate(to: pageIdentifier)
             let expectedTitle = pageIdentifier.capitalized
-            await SettingsBackgroundInspector.settle(window) { window.title == expectedTitle }
+            await SettingsBackgroundInspector.settle(window) {
+                window.title == expectedTitle
+                    && SettingsBackgroundInspector.pageScrollViews(in: window).contains { $0 !== previousPageScrollView }
+            }
             // The title moves with the page; let the page itself lay out.
             await SettingsBackgroundInspector.settle(window)
             if window.title != expectedTitle {
@@ -296,16 +305,18 @@ struct SettingsSceneTests {
             }
 
             let sheets = SettingsBackgroundInspector.glassSheets(in: window)
-            if sheets.map(\.material) != [.hudWindow] {
+            if sheets.map(\.material) != (background.material.map { [$0] } ?? []) {
                 failures.append("\(pageIdentifier): \(sheets.count) sheets of glass under the whole window")
             }
             let pageScrollViews = SettingsBackgroundInspector.pageScrollViews(in: window)
-            if pageScrollViews.isEmpty {
-                failures.append("\(pageIdentifier): no page on screen")
+            if pageScrollViews.isEmpty || pageScrollViews.contains(where: { $0 === previousPageScrollView }) {
+                failures.append("\(pageIdentifier): the page is not on screen, or the one before it still is")
             }
-            if pageScrollViews.contains(where: SettingsBackgroundInspector.hasOpaqueFill) {
-                failures.append("\(pageIdentifier): the page covers the glass")
+            for pageScrollView in pageScrollViews
+                where SettingsBackgroundInspector.hasOpaqueFill(pageScrollView) != (background == .standard) {
+                failures.append("\(pageIdentifier): the page \(background == .standard ? "has no fill" : "covers the glass")")
             }
+            previousPageScrollView = pageScrollViews.last
         }
         return failures
     }
@@ -316,7 +327,7 @@ struct SettingsSceneTests {
 
         let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
             await MainActor.run {} // Hop once so the child's main actor is running.
-            let failures = await Self.glassSceneFailures(style: .sidebar)
+            let failures = await Self.backgroundSceneFailures(style: .sidebar, background: .glass)
             Self.finishChildProcess(failures: failures)
         }
         Self.expectInOwnProcess(result)
@@ -328,7 +339,31 @@ struct SettingsSceneTests {
 
         let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
             await MainActor.run {} // Hop once so the child's main actor is running.
-            let failures = await Self.glassSceneFailures(style: .toolbar)
+            let failures = await Self.backgroundSceneFailures(style: .toolbar, background: .glass)
+            Self.finishChildProcess(failures: failures)
+        }
+        Self.expectInOwnProcess(result)
+    }
+
+    @Test("a sidebar-style scene has no glass and pages with a fill by default")
+    func standardSidebarScene() async {
+        guard #available(macOS 26.0, *) else { return }
+
+        let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
+            await MainActor.run {} // Hop once so the child's main actor is running.
+            let failures = await Self.backgroundSceneFailures(style: .sidebar, background: .standard)
+            Self.finishChildProcess(failures: failures)
+        }
+        Self.expectInOwnProcess(result)
+    }
+
+    @Test("a toolbar-style scene has no glass and pages with a fill by default")
+    func standardToolbarScene() async {
+        guard #available(macOS 26.0, *) else { return }
+
+        let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
+            await MainActor.run {} // Hop once so the child's main actor is running.
+            let failures = await Self.backgroundSceneFailures(style: .toolbar, background: .standard)
             Self.finishChildProcess(failures: failures)
         }
         Self.expectInOwnProcess(result)

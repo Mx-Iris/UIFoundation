@@ -179,10 +179,10 @@ struct SettingsBackgroundTests {
         #expect(window.isOpaque)
     }
 
-    @Test("an embedded root view keeps the glass to its own bounds")
-    func embeddedRootViewKeepsTheGlassToItsBounds() async throws {
+    @Test("an embedded root view keeps the glass to its own bounds", arguments: [SettingsConfiguration.Style.sidebar, .toolbar])
+    func embeddedRootViewKeepsTheGlassToItsBounds(style: SettingsConfiguration.Style) async throws {
         let hostingView = NSHostingView(
-            rootView: SettingsRootView(configuration: SettingsConfiguration(background: .glass), pages: Self.formPages)
+            rootView: SettingsRootView(configuration: SettingsConfiguration(style: style, background: .glass), pages: Self.formPages)
         )
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
@@ -205,6 +205,8 @@ struct SettingsBackgroundTests {
 
         let sheets = SettingsBackgroundInspector.glassSheets(in: window, covering: panelFrame)
         #expect(sheets.map(SettingsBackgroundInspector.frameInWindow) == [panelFrame])
+        let pageScrollView = try #require(SettingsBackgroundInspector.pageScrollViews(in: window).first)
+        #expect(!SettingsBackgroundInspector.hasOpaqueFill(pageScrollView))
     }
 
     /// A host that puts the panel beside something of its own — in the detail column of a split

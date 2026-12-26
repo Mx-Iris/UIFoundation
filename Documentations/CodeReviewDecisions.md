@@ -37,3 +37,6 @@
 | 2026-12-24 | 设过粗细后 `shouldHideDividerAt` 对每一条分栏条都返回 `true`，三格里收起中间一格时，外侧两格之间可能没有空隙（同上） | 误报 | 新测试 `oneDividerStaysWithAPaneCollapsedInTheMiddle` 实测 1、8、20 点三种粗细都正好留一条；这个返回值只是允许 AppKit 藏起靠边的条 | AppKit 改变收起一格时的排布时 |
 | 2026-12-24 | 板直接加在画布里时，画布（及更上层视图）上的手势识别器照样收到板上的点击（同上，第 2 轮） | 不修 | AppKit 会问命中视图每一层父视图的识别器，板这一层拦不住；类注释与 `FloatingPlatter.md` 写明把板放在画布旁边，用容器时画布与它是兄弟，不受影响 | AppKit 提供按视图拦下识别器的办法时 |
 | 2026-12-24 | 按 `frame` 摆的板直接用 `fittingSize`，不像 MachOKitUI 原来那样把宽度向上取整，宽度带小数时玻璃边缘可能不在整像素上（同上，第 3 轮） | 不修 | 内容钉在板的四边，板比内容宽一截会与内容自己的固定宽度冲突；没有出现过带小数的宽度，MachOKitUI 换用后的几何测试全过 | 有宿主看到边缘发虚时 |
+| 2026-12-26 | 玻璃底色下侧栏无色图标的单色、搜索结果列表的图标没有自动测试（分支 `feature/settings-glass-background` 自审第 1 轮） | 不修 | 侧栏图标的颜色由 window server 合成：在测试进程里用 `cacheDisplay` 渲染，两种底色下都是灰的，把窗口的活动外观逐项覆写也一样，行的图层也没有差别。改用真窗口截图验收，测试文件与 `SettingsWindow.md` 写明原因 | 有办法在进程内取得合成后的颜色时 |
+| 2026-12-26 | 玻璃底色的设置页弹出的 sheet、popover 里的表单也被去掉底色（同上，第 2 轮） | 误报 | macOS 27.2 上在侧栏与工具栏两种样式里各弹一次，sheet 里表单的 `drawsBackground` 都是 `true`，popover 里都是 `false`，与标准底色逐项相同：`scrollContentBackground` 不传进弹出的内容 | 系统改变弹出内容继承环境的方式时 |
+| 2026-12-26 | 没指定颜色的 `.symbol` 方块图标在玻璃上可能跟着变灰（同上，第 2 轮） | 误报 | 真窗口截图里两种底色下都是强调色底的方块：`listItemTint(.monochrome)` 只影响 `Label` 图标自己的着色，不改 `Color.accentColor` | 改 `SettingsPageIcon` 的方块底色时 |

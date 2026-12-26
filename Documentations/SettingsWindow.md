@@ -608,8 +608,11 @@ What else looks different on glass:
   does anything the page fills itself, which then covers the glass. A `TextEditor` that is not in a
   form is what loses its fill on a page without one: give it back with
   `.scrollContentBackground(.visible)` on the editor.
-- **An embedded `SettingsRootView`** has the glass under itself only, never under a host's sidebar
-  beside it, and shows what is behind the window, not what is behind the panel in the host's window.
+- **An embedded `SettingsRootView`** has the glass under itself, never under a host's sidebar beside
+  it, and shows what is behind the window, not what is behind the panel in the host's window. Above
+  and below it the glass runs on into the safe area: under the host's title bar, or under a bar the
+  host adds with `safeAreaInset`, which needs a background of its own.
+- **Sheets and popovers** opened from a page keep the look they have on the standard background.
 
 **In the toolbar style the selected tab can be hard to read.** The system draws it in the accent
 colour. With a dark accent colour — one that follows the wallpaper, say — on glass in the dark
@@ -635,6 +638,12 @@ window and lays it out again without end — the app hangs as the window opens �
 page is centred in what is left over, no longer touches the title bar, and the title bar turns
 opaque. `SettingsToolbarPageHeightLayout` rounds the height up and takes up to 16 pt left over,
 because a `Settings` scene's window now and then stays 8 pt taller than its page.
+
+**A glass toolbar window is laid out once before it shows.** `SettingsWindowController` calls
+`layoutIfNeeded()` right after installing the tabs. Without it the window is sized from an estimate
+of the toolbar's height: it opened 8 pt too tall and shrank some 80 ms later (measured on macOS
+27.2). The call comes before the stored frame is restored, because restoring keeps the height the
+window has at that moment.
 
 With Reduce Transparency on, the system draws the glass as an opaque background (seen on macOS
 26.6). Not verified: how it looks on macOS 14 and 15, where every API used exists.

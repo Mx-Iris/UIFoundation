@@ -73,7 +73,8 @@ public struct SettingsRootView: View {
     ///     uses the style, the background, the sidebar and navigation-control values,
     ///     and — in the toolbar style — `contentWidth` and `sidebarWidth` for the page
     ///     width; the title and the window size belong to the window. A glass
-    ///     background covers this view alone, and shows what is behind the window.
+    ///     background shows what is behind the window, and reaches past this view only
+    ///     into a safe area above and below it.
     ///   - navigator: Drives the selection and history. Defaults to one of the
     ///     view's own, starting on the first page.
     ///   - pages: Sidebar entries, in order.
