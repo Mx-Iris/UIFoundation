@@ -80,13 +80,17 @@ struct SettingsToolbarPageTests {
             )).height
         }
 
-        #expect(height(on: .glass) == height(on: .standard).rounded(.up))
-        #expect(height(on: .glass) == height(on: .glass).rounded(), "\(height(on: .glass)) pt")
+        let glassHeight = height(on: .glass)
+        // The hosting view rounds the standard page's height itself, down as well as up.
+        let standardHeight = height(on: .standard)
+        #expect(glassHeight == glassHeight.rounded(), "\(glassHeight) pt")
+        #expect(glassHeight >= standardHeight && glassHeight <= standardHeight + 1, "glass \(glassHeight) pt, standard \(standardHeight) pt")
     }
 
-    /// The size of a two-row page offered `height` on `background`, beside the page's own height.
+    /// The height a two-row page takes on `background` when offered its own and `excess` more,
+    /// beside its own.
     private static func heights(
-        offering height: (CGFloat) -> CGFloat,
+        offeringExcess excess: CGFloat,
         background: SettingsConfiguration.Background
     ) -> (taken: CGFloat, own: CGFloat) {
         let hostingController = NSHostingController(rootView: SettingsToolbarPage(
@@ -96,25 +100,26 @@ struct SettingsToolbarPageTests {
             background: background
         ))
         let ownHeight = hostingController.view.fittingSize.height
-        return (hostingController.sizeThatFits(in: CGSize(width: pageWidth, height: height(ownHeight))).height, ownHeight)
+        let offeredSize = CGSize(width: pageWidth, height: max(0, ownHeight + excess))
+        return (hostingController.sizeThatFits(in: offeredSize).height, ownHeight)
     }
 
     @Test("on glass a page takes up the few points its window leaves over", arguments: [0.25, 1, 8, 16])
     func glassPageTakesUpWhatItsWindowLeavesOver(leftover: CGFloat) {
-        let onGlass = Self.heights(offering: { $0 + leftover }, background: .glass)
+        let onGlass = Self.heights(offeringExcess: leftover, background: .glass)
         #expect(onGlass.taken == onGlass.own + leftover)
 
-        let onStandard = Self.heights(offering: { $0 + leftover }, background: .standard)
+        let onStandard = Self.heights(offeringExcess: leftover, background: .standard)
         #expect(onStandard.taken == onStandard.own)
     }
 
-    @Test("on glass a page still sizes its window by its own height")
-    func glassPageKeepsItsOwnHeightOtherwise() {
-        #expect(Self.heights(offering: { $0 }, background: .glass).own == Self.heights(offering: { $0 }, background: .standard).own)
-        for offeredHeight: @Sendable (CGFloat) -> CGFloat in [{ _ in 0 }, { $0 - 10 }, { $0 + 40 }, { _ in 10_000 }] {
-            let heights = Self.heights(offering: offeredHeight, background: .glass)
-            #expect(heights.taken == heights.own, "offered \(offeredHeight(heights.own)) pt")
-        }
+    /// Offered nothing, too little, or far more than a window leaves over: what a window asks with
+    /// to find its size.
+    @Test("on glass a page still sizes its window by its own height", arguments: [-10_000, -10, 0, 17, 40, 10_000])
+    func glassPageKeepsItsOwnHeightOtherwise(excess: CGFloat) {
+        let heights = Self.heights(offeringExcess: excess, background: .glass)
+        #expect(heights.taken == heights.own)
+        #expect(heights.own == Self.heights(offeringExcess: 0, background: .standard).own)
     }
 
     @Test("the page is as wide as it is told")
