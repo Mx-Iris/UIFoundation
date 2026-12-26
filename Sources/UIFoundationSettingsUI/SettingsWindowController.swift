@@ -133,6 +133,13 @@ open class SettingsWindowController: XiblessWindowController<SettingsWindow> {
             navigator: navigator,
             configuration: configuration
         )
+        if contentWindow.styleMask.contains(.fullSizeContentView) {
+            // With its content under the toolbar the window is first sized from an estimate of the
+            // toolbar's height and corrected a layout pass later: it came on screen 8 pt too tall
+            // and shrank after some 80 ms (measured on macOS 27.2). One pass now, and it opens at
+            // the page's height, as the standard background's window does.
+            contentWindow.layoutIfNeeded()
+        }
     }
 
     /// Places the window where the user last left it, falling back to the

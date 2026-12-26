@@ -7,9 +7,13 @@ import Testing
 
 @testable import UIFoundationSettingsUI
 
-/// Looks at a settings window's background from the outside, through the views and layers it ends
-/// up with. How the glass looks takes a screenshot; whether it is there, where, and whether
-/// anything opaque covers it can be read here.
+/// Looks at a settings window's background from the outside, through the views it ends up with.
+/// How the glass looks takes a screenshot; whether it is there, where, and whether a page covers
+/// it can be read here.
+///
+/// The sidebar's icons cannot: they are neutral on glass and accent-coloured otherwise only once
+/// the window server composites them. Rendered in this process they are grey on both, and their
+/// layers are the same (measured on macOS 27.2).
 @MainActor
 enum SettingsBackgroundInspector {
     static func views<ViewType: NSView>(of type: ViewType.Type, in rootView: NSView) -> [ViewType] {
@@ -28,14 +32,19 @@ enum SettingsBackgroundInspector {
         view.convert(view.bounds, to: nil)
     }
 
-    /// The effect views that blend behind the window and are as large as `region`, in window
-    /// coordinates — the whole window by default. The system's sidebar has material of its own,
-    /// as wide as the sidebar.
+    /// The effect views that blend behind the window and cover `region`, in window coordinates —
+    /// the whole window by default, title bar included. The system's sidebar has material of its
+    /// own, as wide as the sidebar.
+    ///
+    /// To within a point: a page can be 76.5 pt tall in a window that is a whole number of points.
     static func glassSheets(in window: NSWindow, covering region: NSRect? = nil) -> [NSVisualEffectView] {
         guard let contentView = window.contentView else { return [] }
         let coveredRegion = region ?? NSRect(origin: .zero, size: window.frame.size)
         return views(of: NSVisualEffectView.self, in: contentView).filter {
-            $0.blendingMode == .behindWindow && !$0.isHiddenOrHasHiddenAncestor && frameInWindow(of: $0) == coveredRegion
+            let frame = frameInWindow(of: $0)
+            return $0.blendingMode == .behindWindow && !$0.isHiddenOrHasHiddenAncestor
+                && abs(frame.minX - coveredRegion.minX) < 1 && abs(frame.maxX - coveredRegion.maxX) < 1
+                && abs(frame.minY - coveredRegion.minY) < 1 && abs(frame.maxY - coveredRegion.maxY) < 1
         }
     }
 
@@ -50,38 +59,10 @@ enum SettingsBackgroundInspector {
         }
     }
 
-    /// Whether something as large as `scrollView` fills it with an opaque colour, which is how a
-    /// grouped form draws its background. The cards are smaller, and translucent.
+    /// Whether the page fills itself with an opaque colour, as a grouped form does unless told not
+    /// to: SwiftUI turns its scroll view's own background on for that. The cards are translucent.
     static func hasOpaqueFill(_ scrollView: NSScrollView) -> Bool {
-        guard let scrollViewLayer = scrollView.layer else { return false }
-        func isFilled(_ layer: CALayer) -> Bool {
-            let frame = layer.convert(layer.bounds, to: scrollViewLayer)
-            guard frame.width >= scrollViewLayer.bounds.width, frame.height >= scrollViewLayer.bounds.height else {
-                return false
-            }
-            if let backgroundColor = layer.backgroundColor, backgroundColor.alpha == 1, !layer.isHidden {
-                return true
-            }
-            return (layer.sublayers ?? []).contains(where: isFilled)
-        }
-        return isFilled(scrollViewLayer)
-    }
-
-    /// Pixels of `view` whose components differ by more than a grey's would.
-    static func colourfulPixelCount(in view: NSView) throws -> Int {
-        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-        view.cacheDisplay(in: view.bounds, to: bitmap)
-        var count = 0
-        for column in 0 ..< bitmap.pixelsWide {
-            for line in 0 ..< bitmap.pixelsHigh {
-                guard let colour = bitmap.colorAt(x: column, y: line)?.usingColorSpace(.sRGB), colour.alphaComponent > 0.2 else { continue }
-                let components = [colour.redComponent, colour.greenComponent, colour.blueComponent]
-                if (components.max() ?? 0) - (components.min() ?? 0) > 0.15 {
-                    count += 1
-                }
-            }
-        }
-        return count
+        scrollView.drawsBackground && scrollView.backgroundColor.alphaComponent == 1
     }
 
     /// Lets SwiftUI lay the window out until `condition` holds. Yields rather than sleeps, per the
@@ -94,13 +75,6 @@ enum SettingsBackgroundInspector {
             await Task.yield()
         }
     }
-}
-
-/// Draws as the key window does without being it, so the sidebar tints its icons: in any other
-/// window it draws them grey, whatever their tint.
-final class ActiveLookingTestWindow: NSWindow {
-    override var isKeyWindow: Bool { true }
-    override var isMainWindow: Bool { true }
 }
 
 /// Its own type so its frame autosave entries stay apart from every other test's.
@@ -263,63 +237,6 @@ struct SettingsBackgroundTests {
         let sheetFrame = SettingsBackgroundInspector.frameInWindow(of: sheet)
         #expect(sheetFrame.minX == 200, "the glass spans \(sheetFrame)")
         #expect(sheetFrame.maxX == 915, "the glass spans \(sheetFrame)")
-    }
-
-    // MARK: - The sidebar's icons
-
-    /// The unselected rows of a real settings sidebar, in a window that looks active: how many of
-    /// their pixels have a colour. The titles have none, so what is left is the icons'.
-    private static func sidebarColourCount(
-        background: SettingsConfiguration.Background,
-        query: String? = nil
-    ) async throws -> Int {
-        let session = SettingsSearchSession()
-        let rootView = SettingsRootView(
-            configuration: SettingsConfiguration(background: background, searchFieldVisibility: .visible),
-            navigator: nil,
-            searchSession: session
-        ) {
-            SettingsPage("First", id: "first", plainSymbol: "square.fill") { Text("first") }
-            SettingsPage("Second", id: "second", plainSymbol: "square.fill") { Text("second") }
-            SettingsPage("Second to Last", id: "third", plainSymbol: "square.fill") { Text("third") }
-        }
-        let hostingController = NSHostingController(rootView: rootView)
-        let window = ActiveLookingTestWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 715, height: 400),
-            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
-        window.isReleasedWhenClosed = false
-        window.contentViewController = hostingController
-        window.orderBack(nil)
-        defer { window.close() }
-
-        func sidebarTable() -> NSTableView? {
-            SettingsBackgroundInspector.views(of: NSTableView.self, in: hostingController.view).first { !$0.isHiddenOrHasHiddenAncestor }
-        }
-        await SettingsBackgroundInspector.settle(window) { sidebarTable()?.numberOfRows == 3 }
-        if let query {
-            session.query = query
-            await SettingsBackgroundInspector.settle(window) { sidebarTable()?.numberOfRows == 2 }
-        }
-        // The rows are there; let them draw.
-        await SettingsBackgroundInspector.settle(window)
-
-        let table = try #require(sidebarTable(), "no sidebar list")
-        try #require(table.numberOfRows == (query == nil ? 3 : 2), "the sidebar has \(table.numberOfRows) rows")
-        return try (0 ..< table.numberOfRows).filter { !table.isRowSelected($0) }.reduce(0) { count, row in
-            let rowView = try #require(table.rowView(atRow: row, makeIfNecessary: true))
-            return try count + SettingsBackgroundInspector.colourfulPixelCount(in: rowView)
-        }
-    }
-
-    @Test("untinted sidebar icons are neutral on glass, in the page list and in the search results", arguments: [nil, "second"])
-    func untintedSidebarIconsAreNeutralOnGlass(query: String?) async throws {
-        let standardCount = try await Self.sidebarColourCount(background: .standard, query: query)
-        try #require(standardCount > 50, "the sidebar drew no accent colour to begin with, so there is nothing to compare")
-        #expect(try await Self.sidebarColourCount(background: .glass, query: query) == 0)
-        #expect(try await Self.sidebarColourCount(background: .thickGlass, query: query) == 0)
     }
 
     // MARK: - The pages

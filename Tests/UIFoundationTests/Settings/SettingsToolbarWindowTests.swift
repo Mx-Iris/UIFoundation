@@ -170,9 +170,10 @@ struct SettingsToolbarWindowTests {
         #expect(navigator.canGoBack)
     }
 
-    @Test("the window opens at the selected page's height")
-    func windowOpensAtTheSelectedPageHeight() async throws {
-        let (controller, window, _) = try await Self.showToolbarWindow()
+    /// On glass it once opened 8 pt too tall and shrank a moment later, in front of the user.
+    @Test("the window opens at the selected page's height", arguments: [SettingsConfiguration.Background.standard, .glass])
+    func windowOpensAtTheSelectedPageHeight(background: SettingsConfiguration.Background) async throws {
+        let (controller, window, _) = try await Self.showToolbarWindow(background: background)
         defer { Self.closeWindow(of: controller) }
 
         let generalPage = try #require(Self.probePages().first)
@@ -186,7 +187,8 @@ struct SettingsToolbarWindowTests {
         measuringController.view.layoutSubtreeIfNeeded()
         let expectedHeight = measuringController.view.fittingSize.height
 
-        let contentHeight = window.contentRect(forFrameRect: window.frame).height
+        // The part of the window below the toolbar, which on glass is not the content's height.
+        let contentHeight = window.contentLayoutRect.height
         #expect(contentHeight == expectedHeight, "window content \(contentHeight) pt, page \(expectedHeight) pt")
     }
 
