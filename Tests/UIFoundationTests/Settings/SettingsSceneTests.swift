@@ -271,6 +271,11 @@ struct SettingsSceneTests {
         ) {
             formPage("General", id: "general", rows: 2)
             formPage("Appearance", id: "appearance", rows: 10)
+            // Not a whole number of points tall, which leaves room between the page and the
+            // title bar in the toolbar style.
+            SettingsPage("Fraction", id: "fraction", plainSymbol: "gearshape") {
+                SettingsForm { Text("Row").frame(height: 40.25) }
+            }
         }
         guard let window = await presentSettingsScene(settingsScene, until: {
             !SettingsBackgroundInspector.pageScrollViews(in: $0).isEmpty
@@ -280,9 +285,9 @@ struct SettingsSceneTests {
         defer { window.close() }
 
         var failures: [String] = []
-        for pageIdentifier in ["general", "appearance"] {
+        for pageIdentifier in ["general", "appearance", "fraction"] {
             navigator.navigate(to: pageIdentifier)
-            let expectedTitle = pageIdentifier == "general" ? "General" : "Appearance"
+            let expectedTitle = pageIdentifier.capitalized
             await SettingsBackgroundInspector.settle(window) { window.title == expectedTitle }
             // The title moves with the page; let the page itself lay out.
             await SettingsBackgroundInspector.settle(window)

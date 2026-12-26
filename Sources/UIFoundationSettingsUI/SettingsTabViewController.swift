@@ -98,10 +98,14 @@ final class SettingsTabViewController: NSTabViewController {
     /// One sheet of glass below the tab view, not one per page: it stays where it is while the
     /// pages change over it. It reaches under the toolbar because the window's content does —
     /// see `SettingsWindowController.styleMask(for:)`.
+    ///
+    /// A point larger than the view at the top and the bottom: the view is as tall as the page and
+    /// the toolbar, the window that rounded up, and the half point between them showed as an
+    /// opaque line along the window's edge (measured on macOS 27.2).
     private func installBackground() {
         guard let material = background.material else { return }
         let effectView = SettingsBackgroundMaterial.makeEffectView(material: material)
-        effectView.frame = view.bounds
+        effectView.frame = view.bounds.insetBy(dx: 0, dy: -1)
         effectView.autoresizingMask = [.width, .height]
         view.addSubview(effectView, positioned: .below, relativeTo: nil)
     }

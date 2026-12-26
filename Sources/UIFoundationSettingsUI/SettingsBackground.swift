@@ -43,6 +43,8 @@ extension View {
     ///
     /// Only the vertical safe area is ignored: that is where the title bar is. To the sides an
     /// embedded root view can have the host's own sidebar, which the glass must not run under.
+    /// Ignoring it works for a view that touches the title bar and for no other, which is why a
+    /// toolbar-style page fills its window on glass — see ``SettingsToolbarPageHeightLayout``.
     @ViewBuilder
     func settingsBackground(_ background: SettingsConfiguration.Background) -> some View {
         if let material = background.material {

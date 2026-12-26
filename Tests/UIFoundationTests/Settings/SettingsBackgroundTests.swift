@@ -35,16 +35,12 @@ enum SettingsBackgroundInspector {
     /// The effect views that blend behind the window and cover `region`, in window coordinates —
     /// the whole window by default, title bar included. The system's sidebar has material of its
     /// own, as wide as the sidebar.
-    ///
-    /// To within a point: a page can be 76.5 pt tall in a window that is a whole number of points.
     static func glassSheets(in window: NSWindow, covering region: NSRect? = nil) -> [NSVisualEffectView] {
         guard let contentView = window.contentView else { return [] }
         let coveredRegion = region ?? NSRect(origin: .zero, size: window.frame.size)
         return views(of: NSVisualEffectView.self, in: contentView).filter {
             let frame = frameInWindow(of: $0)
-            return $0.blendingMode == .behindWindow && !$0.isHiddenOrHasHiddenAncestor
-                && abs(frame.minX - coveredRegion.minX) < 1 && abs(frame.maxX - coveredRegion.maxX) < 1
-                && abs(frame.minY - coveredRegion.minY) < 1 && abs(frame.maxY - coveredRegion.maxY) < 1
+            return $0.blendingMode == .behindWindow && !$0.isHiddenOrHasHiddenAncestor && frame.contains(coveredRegion)
         }
     }
 
@@ -207,8 +203,8 @@ struct SettingsBackgroundTests {
             !SettingsBackgroundInspector.glassSheets(in: window, covering: panelFrame).isEmpty
         }
 
-        #expect(SettingsBackgroundInspector.glassSheets(in: window, covering: panelFrame).count == 1)
-        #expect(SettingsBackgroundInspector.glassSheets(in: window).isEmpty)
+        let sheets = SettingsBackgroundInspector.glassSheets(in: window, covering: panelFrame)
+        #expect(sheets.map(SettingsBackgroundInspector.frameInWindow) == [panelFrame])
     }
 
     /// A host that puts the panel beside something of its own — in the detail column of a split
@@ -310,6 +306,21 @@ struct SettingsBackgroundTests {
     }
 
     // MARK: - The toolbar style
+
+    /// The window is a whole number of points tall and the page need not be; what is left between
+    /// them must not show the window's own background along its edge.
+    @Test("the glass covers a toolbar window whose page is not a whole number of points tall", arguments: [40, 40.25, 40.5, 40.75])
+    func glassCoversAToolbarWindowWithAFractionalPage(rowHeight: CGFloat) async throws {
+        let (controller, window) = try await Self.openWindow(style: .toolbar, background: .glass) {
+            SettingsPage("General", id: "general", plainSymbol: "gearshape") {
+                SettingsForm { Text("Row").frame(height: rowHeight) }
+            }
+        }
+        defer { Self.close(controller) }
+
+        let sheets = SettingsBackgroundInspector.glassSheets(in: window)
+        #expect(sheets.count == 1, "the window is \(window.frame.size)")
+    }
 
     @Test("only a glass toolbar window runs its content under the title bar", arguments: allBackgrounds)
     func onlyGlassToolbarWindowsRunContentUnderTheTitleBar(background: SettingsConfiguration.Background) async throws {

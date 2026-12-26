@@ -13,14 +13,27 @@ import SwiftUI
 ///
 /// The cap keeps a long page from pushing the window off the screen. Past it the page is
 /// placed at the capped height and scrolls, which a `Form` does on its own.
+///
+/// `slack` is the one exception to answering every proposal alike: a proposal at most that much
+/// taller than the page is taken as it is. A window is a whole number of points tall and a page
+/// need not be, and a `Settings` scene's window now and then stays 8 pt taller than its page
+/// (measured on macOS 27.2). Either way the page was centred in what was left and no longer
+/// touched the title bar — unnoticeable on an opaque window, but on glass the title bar turned
+/// opaque. Finding a window's size is not affected: it is asked for with no height, none at all
+/// and an endless one.
 @available(macOS 14.0, *)
 struct SettingsToolbarPageHeightLayout: Layout {
     let maximumHeight: CGFloat
+    var slack: CGFloat = 0
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let page = subviews.first else { return .zero }
         let idealSize = page.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
-        return CGSize(width: idealSize.width, height: min(idealSize.height, maximumHeight))
+        let pageHeight = min(idealSize.height, maximumHeight)
+        if let proposedHeight = proposal.height, proposedHeight > pageHeight, proposedHeight <= pageHeight + slack {
+            return CGSize(width: idealSize.width, height: proposedHeight)
+        }
+        return CGSize(width: idealSize.width, height: pageHeight)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -39,6 +52,10 @@ struct SettingsToolbarPage: View {
     /// measured 80 pt on macOS 27.2.
     static let windowChromeAllowance: CGFloat = 100
 
+    /// The room a page on glass takes up beyond its own height: more than a window was ever seen
+    /// to leave, and less than anyone would take for a page that should have stayed shorter.
+    static let glassSlack: CGFloat = 16
+
     /// The cap used when there is no screen to measure.
     static let fallbackMaximumHeight: CGFloat = 600
 
@@ -48,7 +65,10 @@ struct SettingsToolbarPage: View {
     var background: SettingsConfiguration.Background = .standard
 
     var body: some View {
-        SettingsToolbarPageHeightLayout(maximumHeight: maximumHeight) {
+        SettingsToolbarPageHeightLayout(
+            maximumHeight: maximumHeight,
+            slack: background.material == nil ? 0 : Self.glassSlack
+        ) {
             page.content
         }
         .frame(width: width)

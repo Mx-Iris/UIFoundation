@@ -65,6 +65,39 @@ struct SettingsToolbarPageTests {
         #expect(cappedHeight == 200)
     }
 
+    /// The size of a two-row page offered `height` on `background`, beside the page's own height.
+    private static func heights(
+        offering height: (CGFloat) -> CGFloat,
+        background: SettingsConfiguration.Background
+    ) -> (taken: CGFloat, own: CGFloat) {
+        let hostingController = NSHostingController(rootView: SettingsToolbarPage(
+            page: formPage(rows: 2),
+            width: pageWidth,
+            maximumHeight: unlimitedHeight,
+            background: background
+        ))
+        let ownHeight = hostingController.view.fittingSize.height
+        return (hostingController.sizeThatFits(in: CGSize(width: pageWidth, height: height(ownHeight))).height, ownHeight)
+    }
+
+    @Test("on glass a page takes up the few points its window leaves over", arguments: [0.25, 1, 8, 16])
+    func glassPageTakesUpWhatItsWindowLeavesOver(leftover: CGFloat) {
+        let onGlass = Self.heights(offering: { $0 + leftover }, background: .glass)
+        #expect(onGlass.taken == onGlass.own + leftover)
+
+        let onStandard = Self.heights(offering: { $0 + leftover }, background: .standard)
+        #expect(onStandard.taken == onStandard.own)
+    }
+
+    @Test("on glass a page still sizes its window by its own height")
+    func glassPageKeepsItsOwnHeightOtherwise() {
+        #expect(Self.heights(offering: { $0 }, background: .glass).own == Self.heights(offering: { $0 }, background: .standard).own)
+        for offeredHeight: @Sendable (CGFloat) -> CGFloat in [{ _ in 0 }, { $0 - 10 }, { $0 + 40 }, { _ in 10_000 }] {
+            let heights = Self.heights(offering: offeredHeight, background: .glass)
+            #expect(heights.taken == heights.own, "offered \(offeredHeight(heights.own)) pt")
+        }
+    }
+
     @Test("the page is as wide as it is told")
     func widthIsTheConfiguredPageWidth() {
         #expect(Self.toolbarPageSize(rows: 2).width == Self.pageWidth)
