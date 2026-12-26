@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 设置窗口的玻璃样式</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 设置窗口的玻璃样式</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-26</dd></div>
+    <div><dt>作者</dt><dd>JH</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-settings-glass-background.md</code></dd></div>
+    <div><dt>关联提案</dt><dd><a href="0007-settings-scene.md">0007</a>（<code>SettingsScene</code>）、<a href="0008-top-level-settings-configuration.md">0008</a>（<code>SettingsConfiguration</code>）、<a href="0047-settings-toolbar-style.md">0047</a>（工具栏标签样式）、<a href="0053-sidebar-plain-symbol-tint.md">0053</a>（侧栏单色图标的着色）</dd></div>
+    <div><dt>实现分支</dt><dd><code>feature/settings-glass-background</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>设置窗口多一种玻璃外观：整个窗口是一块毛玻璃，桌面与后面的窗口模糊地透出来，设置项的卡片浮在上面，侧栏与内容只隔一条细线。宿主只改 <code>SettingsConfiguration</code> 的 <code>background</code> 一个属性，页面代码不用改。提供通透与沉稳两档，侧栏、工具栏标签两种样式和三个入口都支持。默认外观不变。</p>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 500" role="img" aria-label="What changes in the settings presentation layer">
+    <rect class="group" x="10" y="10" width="300" height="200" rx="10"/>
+    <text class="group-label" x="22" y="30">SettingsConfiguration</text>
+    <rect class="box-kept" x="25" y="44" width="270" height="34" rx="6"/><text x="35" y="66">title, style, contentWidth, …</text>
+    <rect class="box-added" x="25" y="90" width="270" height="44" rx="6"/><text x="35" y="108">background: Background</text><text class="caption" x="35" y="125">.standard | .glass | .thickGlass</text>
+    <rect class="box-added" x="25" y="146" width="270" height="50" rx="6"/><text x="35" y="165">Background.material (internal)</text><text class="caption" x="35" y="184">nil, or the material to draw</text>
+
+    <rect class="group" x="10" y="230" width="300" height="260" rx="10"/>
+    <text class="group-label" x="22" y="250">SettingsBackground.swift (internal)</text>
+    <rect class="box-added" x="25" y="264" width="270" height="44" rx="6"/><text x="35" y="282">SettingsBackgroundMaterial</text><text class="caption" x="35" y="299">NSVisualEffectView, .behindWindow</text>
+    <rect class="box-added" x="25" y="318" width="270" height="44" rx="6"/><text x="35" y="336">settingsBackground(_:)</text><text class="caption" x="35" y="353">material behind, safe area ignored</text>
+    <rect class="box-added" x="25" y="372" width="270" height="44" rx="6"/><text x="35" y="390">settingsPageBackgroundRemoved(for:)</text><text class="caption" x="35" y="407">scrollContentBackground(.hidden)</text>
+    <rect class="box-added" x="25" y="426" width="270" height="50" rx="6"/><text x="35" y="445">settingsSidebarIconTint(for:)</text><text class="caption" x="35" y="463">listItemTint(.monochrome), per row</text>
+
+    <rect class="group" x="370" y="10" width="620" height="270" rx="10"/>
+    <text class="group-label" x="382" y="30">SettingsRootView — window controller (sidebar), scene, embedded</text>
+    <rect class="box-changed" x="385" y="44" width="590" height="36" rx="6"/><text x="395" y="67">body + settingsBackground, outermost</text>
+    <rect class="box-changed" x="385" y="92" width="285" height="50" rx="6"/><text x="395" y="111">.sidebar: NavigationSplitView</text><text class="caption" x="395" y="129">page background removed OUTSIDE it</text>
+    <rect class="box-changed" x="400" y="154" width="270" height="50" rx="6"/><text x="410" y="173">Page list, search results list</text><text class="caption" x="410" y="191">rows + icon tint</text>
+    <rect class="box-kept" x="400" y="216" width="270" height="50" rx="6"/><text x="410" y="235">SettingsDetailPane</text><text class="caption" x="410" y="253">the host's pages, unchanged</text>
+    <rect class="box-changed" x="690" y="92" width="285" height="50" rx="6"/><text x="700" y="111">.toolbar: SettingsToolbarTabView</text><text class="caption" x="700" y="129">TabView resets the value from outside</text>
+    <rect class="box-changed" x="705" y="154" width="270" height="50" rx="6"/><text x="715" y="173">SettingsToolbarPage</text><text class="caption" x="715" y="191">page background removed on each page</text>
+
+    <rect class="group" x="370" y="300" width="620" height="190" rx="10"/>
+    <text class="group-label" x="382" y="320">SettingsWindowController — toolbar style</text>
+    <rect class="box-changed" x="385" y="334" width="285" height="50" rx="6"/><text x="395" y="353">styleMask(for: configuration)</text><text class="caption" x="395" y="371">glass: + .fullSizeContentView</text>
+    <rect class="box-changed" x="690" y="334" width="285" height="50" rx="6"/><text x="700" y="353">SettingsTabViewController</text><text class="caption" x="700" y="371">NSTabViewController</text>
+    <rect class="box-added" x="705" y="396" width="270" height="34" rx="6"/><text x="715" y="418">NSVisualEffectView</text>
+    <rect class="box-kept" x="705" y="442" width="270" height="34" rx="6"/><text x="715" y="464">NSTabView, above it</text>
+
+    <path class="arrow" d="M 160 196 L 160 264"/>
+    <path class="arrow" d="M 295 336 L 340 336 L 340 62 L 385 62"/>
+    <path class="arrow" d="M 295 390 L 352 390 L 352 117 L 385 117"/>
+    <path class="arrow" d="M 295 450 L 362 450 L 362 179 L 400 179"/>
+    <path class="arrow arrow-weak" d="M 840 334 L 840 204"/>
+  </svg>
+  </div>
+  <p class="figure-caption">去掉页面底色的位置按样式定：侧栏样式设在 <code>NavigationSplitView</code> 外面，工具栏样式设在每一页上。放错位置时，页内跳转的子页面或 scene 的标签页会变回不透明。</p>
+
+  <h3>一个玻璃窗口从后到前的层次</h3>
+  <div class="figure figure-narrow">
+  <svg viewBox="0 0 640 300" role="img" aria-label="Layers of a glass settings window from back to front">
+    <rect class="group" x="10" y="10" width="620" height="280" rx="10"/>
+    <text class="group-label" x="22" y="30">Desktop and other windows</text>
+    <rect class="box-added" x="30" y="44" width="580" height="232" rx="8"/><text x="42" y="64">NSVisualEffectView</text><text class="caption" x="42" y="80">.behindWindow: blurs what is behind the window</text>
+    <rect class="box-kept" x="46" y="94" width="160" height="168" rx="6"/><text x="56" y="114">Sidebar</text><text class="caption" x="56" y="130">system glass</text>
+    <rect class="box-kept" x="220" y="94" width="376" height="38" rx="6"/><text x="230" y="118">Title bar and toolbar</text><text class="caption" x="420" y="118">system glass controls</text>
+    <rect class="box-changed" x="220" y="144" width="376" height="118" rx="6"/><text x="230" y="164">Page: Form without its background</text>
+    <rect class="box-kept" x="234" y="176" width="348" height="72" rx="6"/><text x="244" y="196">Section cards</text><text class="caption" x="244" y="212">translucent system fill, controls on top</text>
+  </svg>
+  </div>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <h3>侧栏样式</h3>
+  <div class="figure">
+  <svg viewBox="0 0 1000 360" role="img" aria-label="Sidebar style wireframe">
+    <rect class="box-added" x="10" y="10" width="980" height="340" rx="14"/>
+    <text class="group-label" x="150" y="34">SettingsWindow : NSWindow</text><text class="caption" x="360" y="34">whole window: SettingsBackgroundMaterial (NSVisualEffectView)</text>
+    <circle class="box-kept" cx="38" cy="30" r="7"/><circle class="box-kept" cx="60" cy="30" r="7"/><circle class="box-kept" cx="82" cy="30" r="7"/>
+    <rect class="box-kept" x="25" y="50" width="250" height="285" rx="8"/><text x="35" y="70">SettingsSidebar</text><text class="caption" x="35" y="86">List of pages</text>
+    <rect class="box-kept" x="38" y="98" width="224" height="28" rx="6"/><text class="caption" x="48" y="117">search field</text>
+    <rect class="box-changed" x="38" y="138" width="224" height="34" rx="6"/><text x="48" y="160">General</text><text class="caption" x="130" y="160">selected</text>
+    <rect class="box-changed" x="38" y="180" width="224" height="34" rx="6"/><text x="48" y="202">Appearance</text>
+    <rect class="box-changed" x="38" y="222" width="224" height="34" rx="6"/><text x="48" y="244">Editor</text>
+    <text class="caption" x="38" y="280">untinted icons: monochrome</text>
+    <rect class="box-kept" x="295" y="50" width="680" height="36" rx="6"/><text x="305" y="73">[&lt; | &gt;]  General</text><text class="caption" x="450" y="73">back / forward, current page title</text>
+    <text x="305" y="112">Section title</text>
+    <rect class="box-kept" x="295" y="122" width="680" height="90" rx="10"/><text x="310" y="148">One-click open</text><text class="caption" x="900" y="148">switch</text><text x="310" y="190">Default zoom</text><text class="caption" x="900" y="190">pop-up</text>
+    <text x="305" y="240">Section title</text>
+    <rect class="box-kept" x="295" y="250" width="680" height="50" rx="10"/><text x="310" y="280">Library</text><text class="caption" x="900" y="280">button</text>
+    <text class="caption" x="295" y="326">page: Form (.grouped), its own background removed, so the glass shows between the cards</text>
+  </svg>
+  </div>
+  <p class="figure-caption">macOS 27 的侧栏贴边；macOS 26 的侧栏是系统画的浮起圆角块。</p>
+  <h3>工具栏样式</h3>
+  <div class="figure">
+  <svg viewBox="0 0 1000 270" role="img" aria-label="Toolbar style wireframe">
+    <rect class="box-added" x="10" y="10" width="980" height="250" rx="14"/>
+    <text class="group-label" x="22" y="32">SettingsWindow : NSWindow</text><text class="caption" x="230" y="32">+ .fullSizeContentView · NSVisualEffectView under the title bar too</text>
+    <rect class="box-kept" x="250" y="46" width="120" height="40" rx="6"/><text x="262" y="71">General</text>
+    <rect class="box-kept" x="380" y="46" width="120" height="40" rx="6"/><text x="392" y="71">Appearance</text>
+    <rect class="box-kept" x="510" y="46" width="120" height="40" rx="6"/><text x="522" y="71">Editor</text>
+    <rect class="box-kept" x="640" y="46" width="120" height="40" rx="6"/><text x="652" y="71">Updates</text>
+    <rect class="box-changed" x="25" y="100" width="950" height="146" rx="8"/><text x="35" y="120">SettingsToolbarPage</text><text class="caption" x="35" y="136">its scroll background removed; width and height rules unchanged</text>
+    <rect class="box-kept" x="45" y="150" width="910" height="80" rx="10"/><text x="58" y="174">the host's page</text>
+  </svg>
+  </div>
+  <h3>层级</h3>
+  <div class="tree">
+  <ul>
+    <li><span class="node">SettingsWindowController <span class="type">: XiblessWindowController&lt;SettingsWindow&gt;</span></span>
+      <ul>
+        <li><span class="node">SettingsWindow <span class="type">: NSWindow</span></span>
+          <ul>
+            <li><span class="node">NSHostingController</span><span class="note">侧栏样式</span>
+              <ul>
+                <li><span class="node node-changed">SettingsRootView <span class="type">: View</span></span>
+                  <ul>
+                    <li><span class="node node-added">SettingsBackgroundMaterial <span class="type">: NSViewRepresentable</span></span><span class="note">NSVisualEffectView</span></li>
+                    <li><span class="node">NavigationSplitView</span>
+                      <ul>
+                        <li><span class="node">SettingsSidebar</span>
+                          <ul>
+                            <li><span class="node">List</span><span class="note">selection: SettingsNavigator.currentPageID</span>
+                              <ul><li><span class="node node-changed">Label + SettingsPageIcon</span><span class="note">玻璃上 listItemTint(.monochrome)</span></li></ul>
+                            </li>
+                          </ul>
+                        </li>
+                        <li><span class="node">SettingsDetailPane</span>
+                          <ul><li><span class="node">page content <span class="type">: Form</span></span></li></ul>
+                        </li>
+                      </ul>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </li>
+            <li><span class="node node-changed">SettingsTabViewController <span class="type">: NSTabViewController</span></span><span class="note">工具栏样式</span>
+              <ul>
+                <li><span class="node node-added">NSVisualEffectView</span></li>
+                <li><span class="node">NSTabView</span>
+                  <ul>
+                    <li><span class="node">NSHostingController × pages</span>
+                      <ul><li><span class="node node-changed">SettingsToolbarPage <span class="type">: View</span></span></li></ul>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+  </div>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsConfiguration.swift</code> · <code>SettingsConfiguration</code>，新增嵌套 <code>Background</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>background</code> 属性与 <code>init</code> 参数、三个静态取值、内部 <code>material</code></td><td>唯一的开关</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsBackground.swift</code> · <code>SettingsBackgroundMaterial</code> 与三个内部修饰符</td><td><span class="tag tag-added">新增</span></td><td>底材视图；铺底材、去页面底色、图标单色</td><td>两种样式与三个入口共用</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsRootView.swift</code> · <code>SettingsRootView</code>、<code>SettingsSidebarPageList</code>、<code>SettingsSearchResultsList</code>、<code>SettingsToolbarTabView</code></td><td><span class="tag tag-changed">修改</span></td><td>侧栏分支在分栏容器外去底色；最外层铺底材；侧栏的行按底色着色</td><td>侧栏样式，以及 scene 与嵌入的入口</td><td class="numeric">2、3</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsToolbarPage.swift</code> · <code>SettingsToolbarPage</code></td><td><span class="tag tag-changed">修改</span></td><td>接收 <code>background</code>，在页面上去底色</td><td><code>TabView</code> 会重置外层设置</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsTabViewController.swift</code> · <code>SettingsTabViewController</code></td><td><span class="tag tag-changed">修改</span></td><td>玻璃底色时在标签视图下面放底材</td><td>窗口控制器那套工具栏样式</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/UIFoundationSettingsUI/SettingsWindowController.swift</code> · <code>styleMask(for:)</code></td><td><span class="tag tag-changed">修改</span></td><td>参数改为整个配置；玻璃加工具栏时带 <code>.fullSizeContentView</code></td><td>标题栏与页面连成一片</td><td class="numeric">3</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsConfigurationTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>默认值、三个取值与材质的对应</td><td>步骤 1 的行为</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsBackgroundTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>两种样式、窗口控制器与嵌入：底材的有无、材质、范围；页面底色；图标颜色</td><td>步骤 2、3 的行为</td><td class="numeric">2、3</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsToolbarWindowTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>玻璃底色下窗口高度、标题、切换标签与位置恢复不变</td><td>步骤 3 的行为</td><td class="numeric">3</td></tr>
+      <tr><td><code>Tests/UIFoundationTests/Settings/SettingsSceneTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>玻璃底色的 scene：底材铺满窗口</td><td>步骤 3 的行为</td><td class="numeric">3</td></tr>
+      <tr><td><code>UIFoundationExample-macOS/…/Demos/SettingsDemoViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>样式控件旁加「Standard / Glass / Thick Glass」</td><td>演示</td><td class="numeric">4</td></tr>
+      <tr><td><code>UIFoundationExample-macOS/…/Demos/SettingsSceneRepresentationDemoViewController.swift</code> · <code>SettingsSceneRepresentationExample</code></td><td><span class="tag tag-changed">修改</span></td><td>读启动参数 <code>-SettingsSceneBackground glass</code> 或 <code>thickGlass</code></td><td>scene 在启动时注册，只能这样选</td><td class="numeric">4</td></tr>
+      <tr><td><code>Documentations/SettingsWindow.md</code></td><td><span class="tag tag-changed">修改</span></td><td>新增「Glass background」一节；§4 的配置示例；§8 写明去底色的位置不能挪</td><td>指南与行为同批</td><td class="numeric">5</td></tr>
+      <tr><td><code>Documentations/README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>设置窗口那一条提到玻璃底色</td><td>索引</td><td class="numeric">5</td></tr>
+      <tr><td><code>Documentations/Evolutions/README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>登记本提案</td><td>索引</td><td class="numeric">5</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <p><strong>一个开关，三个取值。</strong><code>SettingsConfiguration</code> 新增 <code>background</code>，与 <code>style</code> 互相独立：<code>style</code> 管怎么在页面间切换，<code>background</code> 管窗口的底色。三个入口在创建时读一次。</p>
+  <ul>
+    <li><code>.standard</code>：现状，默认值。</li>
+    <li><code>.glass</code>：通透的一档，壁纸的颜色和明暗透得多。</li>
+    <li><code>.thickGlass</code>：沉稳的一档，透得少，深浅外观下文字都更清楚。命名照 SwiftUI <code>Material</code> 的 <code>thick</code>。</li>
+  </ul>
+  <p><strong>底材用系统毛玻璃，不用 Liquid Glass 控件。</strong><code>NSVisualEffectView</code> 以 <code>.behindWindow</code> 混合，<code>.glass</code> 取 <code>.hudWindow</code>，<code>.thickGlass</code> 取 <code>.underWindowBackground</code>。它是界面最底下的一层，窗口仍是普通的不透明窗口，不改 <code>isOpaque</code> 与 <code>backgroundColor</code>。工具栏按钮、侧栏、开关的玻璃照旧由系统画。底材在窗口失去焦点时保持透明，和系统侧栏的表现一致。</p>
+  <p><strong>去掉页面底色的位置按样式定。</strong></p>
+  <ul>
+    <li>侧栏样式：设在 <code>NavigationSplitView</code> 外面，页内跳转出来的子页面才会一起透。</li>
+    <li>工具栏样式：设在每一页的 <code>SettingsToolbarPage</code> 上，因为 <code>TabView</code> 会重置外层的设置。</li>
+  </ul>
+  <p>因此 <code>SettingsForm</code> 不用改，页面写的是 <code>SettingsForm</code>、<code>Form</code> 还是 <code>List</code> 都有效。</p>
+  <p><strong>工具栏样式的窗口让内容铺到标题栏下面。</strong>窗口控制器在玻璃底色时给窗口加 <code>.fullSizeContentView</code>，底材放在标签视图下面，标题栏与页面连成一片；窗口按页伸缩的规则与位置记忆不变。scene 的窗口本来就有这个标志。</p>
+  <p><strong>侧栏图标在玻璃上用单色。</strong>没指定颜色的 <code>.plainSymbol</code> 图标在玻璃底色时画成单色，和参照截图一致；指定了 <code>tint</code> 的、带底色方块的不变。<code>.standard</code> 时仍按 0053 用强调色。</p>
+  <p><strong>选中行跟随系统。</strong>侧栏有焦点时是强调色，没有焦点时是灰色，库不干预。</p>
+  <p><strong>嵌入别处的 <code>SettingsRootView</code></strong> 同样支持：底材只铺满它自己的范围，在宿主窗口里透出的也是窗口背后的内容。</p>
+  <h3>非目标</h3>
+  <ul>
+    <li><strong>侧栏分组标题</strong>：与底色无关，还牵涉搜索结果、工具栏样式和 iOS 列表怎么显示，另写一份提案。</li>
+    <li><strong>带描边方框的图标</strong>（第一张参照截图的样式）：那是一种新的图标形状，没有宿主需要。</li>
+    <li><strong>整窗用 <code>NSGlassEffectView</code></strong>：实验里文字难认；它适合浮在内容上的小块控件。</li>
+    <li><strong>宿主自选任意材质或自定义底图</strong>：两档够用，开放材质就要替每一种保证可读性。</li>
+    <li><strong>运行中切换底色</strong>：与 <code>style</code> 一样在创建时读一次，宿主重建窗口即可。</li>
+    <li><strong>去掉标题栏下的淡分界、改工具栏选中标签的颜色</strong>：都由系统画，没有公开接口能只改这一点。</li>
+    <li><strong>iOS、Mac Catalyst、visionOS</strong>：那里没有 <code>SettingsConfiguration</code>，也没有「窗口背后」。</li>
+  </ul>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <ul>
+    <li><strong>现在只有不透明的底色。</strong>详情区的底色由分组 <code>Form</code> 自己画，窗口也有系统的窗口底色，宿主没有任何参数能让它透出背后的内容（<code>SettingsConfiguration</code> 的八个属性里没有一个管底色，<code>Sources/UIFoundationSettingsUI/SettingsConfiguration.swift:12</code>）。</li>
+    <li><strong>宿主自己加很容易只做对一半。</strong>在页面上写 <code>.scrollContentBackground(.hidden)</code> 后，页内跳转出来的子页面会变回不透明；工具栏样式的标题栏仍是一条实心的色带（见调研）。这些都要改到库内部的视图层级才能解决。</li>
+    <li><strong>已有同类 App 在用这种外观。</strong>用户给出两个第三方 App 的设置窗口截图作参照：整窗半透明、侧栏贴边、卡片只有很淡的填充。</li>
+  </ul>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details open>
+    <summary>公开接口</summary>
+    <div class="details-body">
+<pre><code>extension SettingsConfiguration {
+    /// What the settings window is drawn on.
+    ///
+    /// ```swift
+    /// SettingsWindowController(configuration: SettingsConfiguration(background: .glass)) {
+    ///     SettingsPage("General", symbol: "gearshape") { GeneralPage() }
+    /// }
+    /// ```
+    public struct Background: Hashable, Sendable {
+        /// The system's opaque window background. The default.
+        public static let standard = Background(kind: .standard)
+
+        /// One sheet of frosted glass under the whole window: the desktop and the windows behind
+        /// show through, blurred.
+        public static let glass = Background(kind: .glass)
+
+        /// Like ``glass``, but less shows through, so text stays clearer over a busy desktop.
+        public static let thickGlass = Background(kind: .thickGlass)
+
+        enum Kind: Hashable, Sendable {
+            case standard
+            case glass
+            case thickGlass
+        }
+
+        let kind: Kind
+
+        /// The material behind the window's content, or `nil` for the opaque background.
+        var material: NSVisualEffectView.Material? {
+            switch kind {
+            case .standard: nil
+            case .glass: .hudWindow
+            case .thickGlass: .underWindowBackground
+            }
+        }
+    }
+}
+
+public struct SettingsConfiguration {
+    /// What the window is drawn on. Read once, when the window, scene or root view is created.
+    public var background: Background
+
+    public init(
+        title: String = "Settings",
+        style: Style = .sidebar,
+        background: Background = .standard,
+        contentWidth: CGFloat = 715,
+        minimumContentHeight: CGFloat = 400,
+        sidebarWidth: CGFloat = 185,
+        sidebarIconSize: CGFloat = 20,
+        showsNavigationControls: Bool = true,
+        searchFieldVisibility: Visibility = .automatic
+    )
+}</code></pre>
+      <p>用静态成员的 struct 而不是 enum，与 <code>Style</code> 一致，以后加一档不会破坏宿主的 <code>switch</code>。</p>
+    </div>
+  </details>
+  <details>
+    <summary>内部的底材与修饰符（草图已按 macOS 14 目标通过类型检查）</summary>
+    <div class="details-body">
+<pre><code>@available(macOS 14.0, *)
+struct SettingsBackgroundMaterial: NSViewRepresentable {
+    let material: NSVisualEffectView.Material
+
+    func makeNSView(context: Context) -&gt; NSVisualEffectView {
+        Self.makeEffectView(material: material)
+    }
+
+    func updateNSView(_ effectView: NSVisualEffectView, context: Context) {
+        effectView.material = material
+    }
+
+    /// Shared with `SettingsTabViewController`, which hosts it directly.
+    @MainActor
+    static func makeEffectView(material: NSVisualEffectView.Material) -&gt; NSVisualEffectView {
+        let effectView = NSVisualEffectView()
+        effectView.material = material
+        effectView.blendingMode = .behindWindow
+        effectView.state = .active
+        return effectView
+    }
+}
+
+@available(macOS 14.0, *)
+extension View {
+    @ViewBuilder
+    func settingsBackground(_ background: SettingsConfiguration.Background) -&gt; some View {
+        if let material = background.material {
+            self.background {
+                SettingsBackgroundMaterial(material: material)
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
+            }
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func settingsPageBackgroundRemoved(for background: SettingsConfiguration.Background) -&gt; some View {
+        if background.material == nil {
+            self
+        } else {
+            scrollContentBackground(.hidden)
+        }
+    }
+
+    func settingsSidebarIconTint(for background: SettingsConfiguration.Background) -&gt; some View {
+        listItemTint(background.material == nil ? nil : .monochrome)
+    }
+}</code></pre>
+      <ul>
+        <li><strong><code>.standard</code> 走原样返回的分支</strong>，不写 <code>scrollContentBackground(.automatic)</code>：嵌入的宿主可能在外面设过这个值，写了会盖掉它。</li>
+        <li><strong><code>listItemTint(nil)</code></strong> 表示沿用继承来的着色，所以 <code>.standard</code> 时行为不变。</li>
+        <li><strong>配置在创建时读一次</strong>，两个 <code>if</code> 分支在视图的一生里不会切换，不会丢状态。</li>
+        <li><strong><code>SettingsTabViewController</code></strong> 在 <code>viewDidLoad</code> 把底材加到 <code>view</code> 里、标签视图下面，随 <code>view</code> 的大小伸缩。</li>
+        <li><strong><code>restoreFrameOrCenter()</code> 不改</strong>：带 <code>.fullSizeContentView</code> 时内容尺寸等于窗口尺寸，取尺寸与设尺寸用的是同一套换算。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <details>
+    <summary>现状代码与系统提供的能力</summary>
+    <div class="details-body">
+      <ul>
+        <li>侧栏样式的内容是 <code>NavigationSplitView</code>（<code>SettingsRootView.swift:121</code>），窗口带 <code>.fullSizeContentView</code>（<code>SettingsWindowController.swift:84</code>）。</li>
+        <li>工具栏样式有两套实现：窗口控制器用 <code>SettingsTabViewController : NSTabViewController</code>，窗口不带 <code>.fullSizeContentView</code>；scene 与嵌入用 <code>TabView</code>（<code>SettingsRootView.swift:172</code>）。两套共用 <code>SettingsToolbarPage</code> 包装每一页。</li>
+        <li>侧栏的行在两处：<code>SettingsSidebarPageList</code> 与 <code>SettingsSearchResultsList</code>。</li>
+        <li>下游 XCOrganizer、LocalizationStudio、ReverseEngineeringToolbox、RuntimeViewer、LyricsX 的设置页几乎都写 <code>SettingsForm</code>，也有直接写 <code>Form</code> 的（RuntimeViewer 的 <code>ThemeSettingsView.swift</code>）。</li>
+        <li><code>NSGlassEffectView</code>（macOS 26 起）是 Liquid Glass 控件，<code>style</code> 有 <code>.regular</code>、<code>.clear</code> 两种。</li>
+        <li><code>NSVisualEffectView</code> 的 <code>.behindWindow</code> 混合方式（macOS 10.10 起）模糊窗口背后的内容，<code>.hudWindow</code>、<code>.underWindowBackground</code> 两种材质 macOS 10.14 起可用。</li>
+        <li>SwiftUI 的 <code>containerBackground(_:for: .window)</code> 要 macOS 15，<code>scrollContentBackground(_:)</code> 要 macOS 13，<code>listItemTint(_:)</code> 要 macOS 11。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>验证过什么：五个小实验</summary>
+    <div class="details-body">
+      <p>环境是 macOS 27.2.1（26B131）、Xcode 27.2，另在 macOS 26.6.2 虚拟机上复验。代码在 <code>/tmp/spikes/settings-glass/</code>，没有用到项目代码，所以没有建分支。截图用 ScreenCaptureKit 截整块区域并排除其他 App：按窗口截的图里，窗口背后的模糊是一块死灰，不能用来判断。</p>
+      <h3>整窗用哪种底材</h3>
+      <ul>
+        <li>做法：同一个设置界面换八种底材，各截深浅外观。</li>
+        <li>结论：<code>NSGlassEffectView.regular</code> 铺满整窗时模糊半径小，壁纸的条纹清晰可见，文字难认；<code>.clear</code> 更不能用。<code>NSVisualEffectView</code> 的 <code>.hudWindow</code> 与参照截图几乎一致，<code>.underWindowBackground</code> 更均匀、文字更清楚。SwiftUI 的 <code>.thinMaterial</code> 作窗口底色时，在自建窗口里按窗口内混合，完全不透。</li>
+        <li>证据：<code>batch.sh dark.list</code>、<code>light.list</code> → <code>out/sheet-dark.png</code>、<code>out/sheet-light.png</code>；<code>n-ultrathin.txt</code> 里 <code>material=13 blending=0</code>。</li>
+      </ul>
+      <h3>要不要改窗口本身</h3>
+      <ul>
+        <li>做法：一版把窗口设成 <code>isOpaque = false</code> 并往窗口框架里插视图，一版只把 <code>.behindWindow</code> 视图当作根视图的背景。</li>
+        <li>结论：两版画面相同，后一版窗口仍是 <code>isOpaque = true</code>，不必碰窗口。放进 <code>containerBackground(for: .window)</code> 则不显示。</li>
+        <li>证据：<code>p-inline.txt</code> → <code>opaque=true</code>，<code>out/sheet-polish.png</code> 左上与右上。</li>
+      </ul>
+      <h3>侧栏样式下页面底色在哪一层去掉</h3>
+      <ul>
+        <li>做法：页面是 <code>NavigationStack</code>，分别在详情区内、分栏容器外设置，再跳到子页面截图。</li>
+        <li>结论：设在详情区内时，根页面透、子页面不透；自定义环境值也传不到子页面。设在 <code>NavigationSplitView</code> 外面，根页面、子页面、普通 <code>Form</code> 都透，页内 <code>TextEditor</code> 自己的底色还在。</li>
+        <li>证据：<code>t-plainform-push</code>、<code>u-settingsform-push</code> 不透；<code>v-hidden</code>、<code>v-hidden-push</code> 都透（<code>out/sheet-push.png</code>）。</li>
+      </ul>
+      <h3>工具栏样式</h3>
+      <ul>
+        <li>做法：窗口控制器一侧用带高度上限的页面布局，对比窗口带与不带 <code>.fullSizeContentView</code>；scene 一侧用 <code>NSHostingSceneRepresentation</code> 打开。</li>
+        <li>结论一：不带 <code>.fullSizeContentView</code> 时标题栏是一条实心色带；带上后整窗都透，窗口高度一分不差。底材视图放在标签视图下面，切换标签后仍在。</li>
+        <li>结论二：scene 里 <code>TabView</code> 会重置外层的 <code>scrollContentBackground</code>，必须设在每一页上。</li>
+        <li>证据：<code>s-tabs</code> 与 <code>s-tabs-full</code> 的窗口都是 <code>530.0, 531.0</code>，内容区都是 <code>530.0, 443.0</code>；<code>x-switch.txt</code> → <code>subviews=["NSVisualEffectView …", "NSTabView …"]</code>；<code>x-scenetabs-outer</code> 不透。</li>
+      </ul>
+      <h3>侧栏图标的单色</h3>
+      <ul>
+        <li>结论：<code>.listItemTint(.monochrome)</code> 挂在 <code>List</code> 上不起作用，挂在每一行上才生效。</li>
+        <li>证据：<code>p-hud-groups</code>（挂在列表上，仍是强调色）与 <code>q-hud</code>（挂在行上，单色）。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>系统之间的差别、对比度与未验证的推测</summary>
+    <div class="details-body">
+      <ul>
+        <li>macOS 27 的侧栏贴边、与内容隔一条细线，和参照截图一样；macOS 26 的侧栏是系统画的浮起圆角块。两者在玻璃底材上都正常（<code>out/sheet-vm.png</code>）。</li>
+        <li>标题栏下沿有一条很淡的分界，是系统的滚动边缘效果；<code>scrollEdgeEffectStyle(.soft)</code> 与默认值看不出差别（<code>out/sheet-edge.png</code>）。</li>
+        <li>工具栏样式的选中标签由系统画成强调色。强调色跟随壁纸时会取到与玻璃相近的颜色，深色外观下几乎看不清；换成蓝色就清楚（<code>out/sheet-accent.png</code>）。侧栏样式没有这个问题。</li>
+      </ul>
+      <div class="callout callout-warning">
+        <p class="callout-title">推测，没有验证</p>
+        <ul>
+          <li>macOS 14、15 上的样子。用到的接口都在 macOS 14 以内，但没有可用的机器。</li>
+          <li>打开「减弱透明度」后 <code>NSVisualEffectView</code> 自己变成不透明。</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <h3>源码兼容性</h3>
+  <p>纯新增。<code>init</code> 中间多一个带默认值的参数，按标签调用的现有代码照常编译。</p>
+  <h3>下游影响</h3>
+  <p>本仓库内只动 <code>UIFoundationSettingsUI</code> 与示例 App。</p>
+  <p>下游不改代码就没有变化：RuntimeViewer、XCOrganizer、LocalizationStudio、ReverseEngineeringToolbox、LookInside、LyricsX 都经 <code>SettingsConfiguration</code> 接入，默认值仍是不透明底色。想用玻璃的宿主加一个参数；页面里自己画了不透明底色的，那一块照样不透。</p>
+  <h3>文档与示例</h3>
+  <ul>
+    <li>发 <code>0.58.0</code>，发布说明写一句：设置窗口可用 <code>SettingsConfiguration(background: .glass)</code> 换成毛玻璃底色。</li>
+    <li>随库插件的两个 skill 不讲设置窗口的配置（检索 <code>SettingsConfiguration</code> 没有结果），不用改，插件版本不动。</li>
+  </ul>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <p>验收程序放在 <code>/tmp/spikes/settings-glass/acceptance/</code>，是一个以路径依赖引用本 worktree 的小可执行目标：把真实的 <code>SettingsWindowController</code>、<code>SettingsScene</code>、嵌入的 <code>SettingsRootView</code> 开在最底层，再用实验里的截图工具截图。不进仓库。</p>
+  <ol>
+    <li><strong>配置多一个 <code>background</code></strong> —— <code>SettingsConfiguration.swift</code>、<code>SettingsConfigurationTests.swift</code>
+      <ul>
+        <li>依赖：无</li>
+        <li>行为：不写 <code>background</code> 时是 <code>.standard</code>；三个取值互不相等；<code>.standard</code> 没有材质，<code>.glass</code> 对应 <code>.hudWindow</code>，<code>.thickGlass</code> 对应 <code>.underWindowBackground</code></li>
+        <li>验收：只有单元测试：<code>SettingsConfigurationTests</code> → 退出码 0，末尾有汇总行</li>
+        <li>证据：（实现时填）</li>
+      </ul>
+    </li>
+    <li><strong>侧栏样式的玻璃底色</strong> —— <code>SettingsBackground.swift</code>、<code>SettingsRootView.swift</code> 的侧栏部分、<code>SettingsBackgroundTests.swift</code>
+      <ul>
+        <li>依赖：步骤 1</li>
+        <li>行为：
+          <ul>
+            <li><code>.standard</code> 的窗口里没有铺满窗口的底材</li>
+            <li><code>.glass</code> 的窗口有且只有一层铺满窗口的底材，标题栏后面也有</li>
+            <li><code>.thickGlass</code> 用另一种材质</li>
+            <li>写 <code>SettingsForm</code> 与写 <code>Form</code> 的页面都没有自己的底色</li>
+            <li>页内跳转出来的子页面也没有底色</li>
+            <li>页面里的 <code>TextEditor</code> 保留自己的底色</li>
+            <li>没指定颜色的 <code>.plainSymbol</code> 图标在玻璃上是单色，在 <code>.standard</code> 上不变</li>
+            <li>指定了 <code>tint</code> 的图标与带底色方块的图标在玻璃上不变</li>
+            <li>搜索结果列表的图标与页面列表一致</li>
+            <li>侧栏宽度、禁止折叠与后退 / 前进按钮不受影响</li>
+          </ul>
+        </li>
+        <li>验收：验收程序截 <code>.glass</code>、<code>.thickGlass</code> 的深浅外观、滚动到一半、跳到子页面、搜索中 → 与 <code>玻璃样式对比.png</code> 的观感一致；<code>.standard</code> 与改动前逐像素相同</li>
+        <li>证据：（实现时填）</li>
+      </ul>
+    </li>
+    <li><strong>工具栏样式的玻璃底色</strong> —— <code>SettingsToolbarPage.swift</code>、<code>SettingsTabViewController.swift</code>、<code>SettingsWindowController.swift</code>、<code>SettingsRootView.swift</code> 的 <code>SettingsToolbarTabView</code>，以及三个测试文件
+      <ul>
+        <li>依赖：步骤 2</li>
+        <li>行为：
+          <ul>
+            <li>玻璃底色的窗口控制器窗口带 <code>.fullSizeContentView</code>，<code>.standard</code> 不带</li>
+            <li>底材铺满整个窗口，切换标签后仍在标签视图下面</li>
+            <li>每一页的窗口高度与 <code>.standard</code> 相同</li>
+            <li>窗口标题、与 navigator 的同步、位置恢复与 <code>.standard</code> 相同</li>
+            <li>scene 的窗口同样被底材铺满，每一页都没有自己的底色</li>
+          </ul>
+        </li>
+        <li>验收：验收程序截窗口控制器与 scene，各切换一次标签 → 标题栏与页面连成一片，没有实心色带；打印的窗口高度与 <code>.standard</code> 相等</li>
+        <li>证据：（实现时填）</li>
+      </ul>
+    </li>
+  </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">C1 检查点：两种样式、三个入口都能用（依赖步骤 2、3）</p>
+    <ul>
+      <li>验收：在 macOS 27 与 macOS 26 虚拟机上，用验收程序各截一遍 <code>.glass</code> 的侧栏窗口、工具栏窗口、scene、嵌入面板 → 都透出背后内容、文字可读；完整测试按既有的分段方式跑完，每段都有汇总行</li>
+      <li>证据：（实现时填）</li>
+    </ul>
+  </div>
+  <ol start="4">
+    <li><strong>示例 App</strong> —— 两个 demo 文件
+      <ul>
+        <li>依赖：步骤 3</li>
+        <li>行为：切换底色时，已经打开的设置窗口关掉并以新底色重开；启动参数 <code>-SettingsSceneBackground glass</code> 让 scene 用玻璃底色，不传时是 <code>.standard</code></li>
+        <li>验收：从名为 <code>UIFoundation</code> 的副本目录构建示例 App → 退出码 0。要你看：在示例 App 里切换三种底色、点选侧栏、打开「减弱透明度」</li>
+        <li>证据：（实现时填）</li>
+      </ul>
+    </li>
+    <li><strong>文档</strong> —— <code>SettingsWindow.md</code>、<code>Documentations/README.md</code>、<code>Evolutions/README.md</code>
+      <ul>
+        <li>依赖：步骤 4</li>
+        <li>行为：指南写明三个取值、各系统版本上的样子、三个入口的差别；写明工具栏样式里暗色强调色的选中标签可能看不清；写明去底色的两个位置为什么不能挪</li>
+        <li>验收：指南里的示例代码逐段放进验收程序编译 → 退出码 0</li>
+        <li>证据：（实现时填）</li>
+      </ul>
+    </li>
+  </ol>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>侧栏分组标题</strong>：用户已定另写一份提案，排在本提案之后。</li>
+    <li><strong>macOS 14、15 的实际观感</strong>：没有可用的机器，等有宿主在这两个系统上启用时再看。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>8 条，最近一条：用户批准，开始实现</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-26</td><td>Created as Draft</td><td>用户给出两个第三方 App 的设置窗口截图，要求设置窗口增加同类的玻璃样式</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>可选工序</td><td>用了带验收、做小实验，没用独立方案对比</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>底材用系统毛玻璃</td><td>否了整窗 <code>NSGlassEffectView</code>：壁纸纹理太清楚，文字难认；否了 SwiftUI <code>containerBackground</code>：要 macOS 15，在自建窗口里不透</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>通透与沉稳两档都提供</td><td>用户看过截图后定；通透一档命名为 <code>.glass</code>，沉稳一档为 <code>.thickGlass</code></td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>侧栏分组另起提案</td><td>用户定；分组与底色无关</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>底色与 <code>style</code> 分成两个属性</td><td>否了把玻璃做成第三种 <code>style</code>：那样工具栏样式就用不上玻璃</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>玻璃上的无色图标用单色</td><td>与参照截图一致；<code>.standard</code> 仍按 0053 用强调色</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>Accepted</td><td>用户批准，开始实现；五步都在当前会话里做，照提案跑验收</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
