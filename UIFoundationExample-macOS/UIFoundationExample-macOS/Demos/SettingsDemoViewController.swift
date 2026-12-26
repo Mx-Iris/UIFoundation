@@ -15,8 +15,9 @@
 //
 //  The panel opens in its own `SettingsWindowController` window — where a
 //  settings panel belongs — in either style: a sidebar of pages, or the pages
-//  as toolbar tabs with the window taking each page's height. The same pages
-//  serve both; only `SettingsConfiguration.style` changes. Keep it open beside the demo: the counter panels here
+//  as toolbar tabs with the window taking each page's height — and on any of the
+//  three backgrounds, two of them glass. The same pages serve them all; only
+//  `SettingsConfiguration` changes. Keep it open beside the demo: the counter panels here
 //  read the same settings, so editing anything over there moves them, which is
 //  what makes three otherwise-invisible properties of the design visible —
 //  key-path invalidation, debounced writes, and whole-model replacement.
@@ -1030,6 +1031,20 @@ final class SettingsDemoViewController: NSViewController {
         action: nil
     )
 
+    /// What the next window is drawn on, in the order of ``backgroundControl``'s segments.
+    private static let settingsBackgrounds: [(background: SettingsConfiguration.Background, name: String, summary: String)] = [
+        (.standard, "standard", "the default, the system's opaque window background."),
+        (.glass, "glass", "frosted glass under the whole window; the desktop shows through."),
+        (.thickGlass, "thickGlass", "glass that lets less through, so text stays clearer."),
+    ]
+
+    private let backgroundControl = NSSegmentedControl(
+        labels: ["Standard", "Glass", "Thick Glass"],
+        trackingMode: .selectOne,
+        target: nil,
+        action: nil
+    )
+
     private let backButton = NSButton(title: "Back", target: nil, action: nil)
     private let forwardButton = NSButton(title: "Forward", target: nil, action: nil)
     private let navigationLabel = NSTextField(labelWithString: "")
@@ -1107,6 +1122,13 @@ final class SettingsDemoViewController: NSViewController {
         let styleLabel = NSTextField(labelWithString: "Window style")
         styleLabel.textColor = .secondaryLabelColor
 
+        backgroundControl.selectedSegment = 0
+        backgroundControl.target = self
+        backgroundControl.action = #selector(changeSettingsBackground)
+        backgroundControl.toolTip = "Rebuilds the window with SettingsConfiguration(background: .standard), .glass or .thickGlass."
+        let backgroundLabel = NSTextField(labelWithString: "Background")
+        backgroundLabel.textColor = .secondaryLabelColor
+
         backButton.target = self
         backButton.action = #selector(goBackFromHost)
         forwardButton.target = self
@@ -1139,7 +1161,7 @@ final class SettingsDemoViewController: NSViewController {
         primaryRow.orientation = .horizontal
         primaryRow.spacing = 10
 
-        let styleRow = NSStackView(views: [styleLabel, styleControl])
+        let styleRow = NSStackView(views: [styleLabel, styleControl, backgroundLabel, backgroundControl])
         styleRow.orientation = .horizontal
         styleRow.spacing = 10
 
@@ -1239,6 +1261,22 @@ final class SettingsDemoViewController: NSViewController {
     @objc
     private func changeSettingsStyle() {
         settingsStyle = styleControl.selectedSegment == 1 ? .toolbar : .sidebar
+        rebuildSettingsWindow()
+        statusLabel.stringValue = settingsStyle == .toolbar
+            ? "SettingsConfiguration(style: .toolbar): the pages are toolbar tabs; the window takes each page's height."
+            : "SettingsConfiguration(style: .sidebar): the default, a sidebar of pages beside the selected one."
+    }
+
+    @objc
+    private func changeSettingsBackground() {
+        rebuildSettingsWindow()
+        let selection = Self.settingsBackgrounds[backgroundControl.selectedSegment]
+        statusLabel.stringValue = "SettingsConfiguration(background: .\(selection.name)): \(selection.summary)"
+    }
+
+    /// The configuration is fixed when a window is built, so a change closes an open window and
+    /// opens another.
+    private func rebuildSettingsWindow() {
         let windowWasVisible = settingsWindowController?.isWindowLoaded == true
             && settingsWindowController?.window?.isVisible == true
         settingsWindowController?.close()
@@ -1246,9 +1284,6 @@ final class SettingsDemoViewController: NSViewController {
         if windowWasVisible {
             showSettingsWindow()
         }
-        statusLabel.stringValue = settingsStyle == .toolbar
-            ? "SettingsConfiguration(style: .toolbar): the pages are toolbar tabs; the window takes each page's height."
-            : "SettingsConfiguration(style: .sidebar): the default, a sidebar of pages beside the selected one."
     }
 
     @objc
@@ -1291,7 +1326,11 @@ final class SettingsDemoViewController: NSViewController {
         // settings; a real app would usually build this once. The navigator is
         // the demo's, not the window's, so the history survives the rebuild.
         settingsWindowController = SettingsWindowController(
-            configuration: SettingsConfiguration(title: "Workbench Settings", style: settingsStyle),
+            configuration: SettingsConfiguration(
+                title: "Workbench Settings",
+                style: settingsStyle,
+                background: Self.settingsBackgrounds[backgroundControl.selectedSegment].background
+            ),
             navigator: settingsNavigator
         ) {
             workbenchSettingsPages(
