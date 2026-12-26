@@ -496,7 +496,9 @@ That height comes from an internal `Layout` that answers every size proposal wit
 ideal height. **It is load-bearing.** A grouped `Form` is flexible — offered more height it takes
 it — so without the layout a `Settings` scene never resizes for it (measured on macOS 27.2: the
 window stayed 450 pt tall for a 231 pt and a 527 pt page alike). With the layout the height becomes
-the content's minimum, ideal and maximum at once.
+the content's minimum, ideal and maximum at once. On glass the height is also a whole number of
+points, and a page takes up the few points its window leaves over
+([§ Glass background](#glass-background)).
 
 **Two implementations, because SwiftUI keeps its toolbar tabs to itself.** SwiftUI resolves a
 `TabView` to its private settings tab style only inside a `Settings` scene; in a window of your own
@@ -595,9 +597,12 @@ What else looks different on glass:
   colour on the standard background and a neutral one on glass. Tinted symbols and badges keep
   theirs. The selected row follows the system either way: the accent colour while the sidebar has
   the focus, grey otherwise.
-- **A toolbar-style window runs its content under the title bar** (`.fullSizeContentView`), so the
-  title bar and the page are one sheet. The pages still start below the toolbar and the window is as
-  tall as on the standard background.
+- **A toolbar-style window runs its content under the title bar** (`.fullSizeContentView`), so that on
+  macOS 27 the title bar and the page are one sheet. The pages still start below the toolbar and the
+  window is as tall as on the standard background, rounded up to a whole point. **On macOS 26 the
+  system keeps drawing the title bar as a solid band** above the glass. `titlebarAppearsTransparent`
+  removes it and was turned down: a page long enough to scroll then runs through the title and the
+  tabs, on both systems.
 - **A page loses its opaque fill, and nothing else.** `SettingsForm`, a bare `Form` and a `List` all
   do, the pages a page pushes included. The cards, and a `TextEditor` inside a form, keep theirs; so
   does anything the page fills itself, which then covers the glass. A `TextEditor` that is not in a
@@ -624,8 +629,15 @@ putting it in the obvious place fails without a word, on part of the pages only 
 - For `.standard` neither modifier is applied, not even as `.automatic`: that would override a value
   a host set around an embedded root view.
 
-Not verified: how it looks on macOS 14 and 15, where every API used exists, and with Reduce
-Transparency on, where the system is expected to draw the material opaque.
+**A toolbar-style page on glass must be a whole number of points tall and fill its window.** A form's
+ideal height can have a fraction. With the content under the toolbar, macOS 26.6 then resizes the
+window and lays it out again without end — the app hangs as the window opens — and on macOS 27.2 the
+page is centred in what is left over, no longer touches the title bar, and the title bar turns
+opaque. `SettingsToolbarPageHeightLayout` rounds the height up and takes up to 16 pt left over,
+because a `Settings` scene's window now and then stays 8 pt taller than its page.
+
+With Reduce Transparency on, the system draws the glass as an opaque background (seen on macOS
+26.6). Not verified: how it looks on macOS 14 and 15, where every API used exists.
 
 A screenshot of one window cannot show any of this: a capture of the window alone draws what is
 behind the material as flat grey. Capture a region of the screen instead.
@@ -1549,8 +1561,10 @@ queued block, and a check made before it runs would pass whatever the configurat
 `SettingsBackgroundTests` guards the [glass background](#glass-background): one sheet under the
 whole window, title bar included, under the tabs of a toolbar window as they change, and no page —
 a pushed one or a bare `Form` included — filling itself in front of it. The scene has a test per style
-in `SettingsSceneTests`, the neutral icons are in `SettingsPageIconTests`, and the toolbar window's
-heights, titles and restored position run on glass too.
+in `SettingsSceneTests`, with a page of a fractional height, and the toolbar window's heights, titles
+and restored position run on glass too. The neutral icons have no test: only the window server gives
+the sidebar's icons their colour, and rendered in the test process they are grey on every
+background. Check them on a screenshot.
 
 `SettingsToolbarWindowTests` keeps real time out of its waits with a test hook: it sets the tab view
 controller's `transitionOptions` to `[]`, so a tab switch resizes the window at once instead of

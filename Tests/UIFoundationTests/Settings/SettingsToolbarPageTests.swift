@@ -65,6 +65,25 @@ struct SettingsToolbarPageTests {
         #expect(cappedHeight == 200)
     }
 
+    /// Not a whole number of points tall, on a glass window that hangs macOS 26 as it opens.
+    @Test("on glass a page is a whole number of points tall", arguments: [40, 40.25, 40.5, 40.75])
+    func glassPageIsAWholeNumberOfPointsTall(rowHeight: CGFloat) {
+        let page = SettingsPage("Fraction", plainSymbol: "gearshape") {
+            SettingsForm { Text("Row").frame(height: rowHeight) }
+        }
+        func height(on background: SettingsConfiguration.Background) -> CGFloat {
+            Self.fittingSize(of: SettingsToolbarPage(
+                page: page,
+                width: Self.pageWidth,
+                maximumHeight: Self.unlimitedHeight,
+                background: background
+            )).height
+        }
+
+        #expect(height(on: .glass) == height(on: .standard).rounded(.up))
+        #expect(height(on: .glass) == height(on: .glass).rounded(), "\(height(on: .glass)) pt")
+    }
+
     /// The size of a two-row page offered `height` on `background`, beside the page's own height.
     private static func heights(
         offering height: (CGFloat) -> CGFloat,

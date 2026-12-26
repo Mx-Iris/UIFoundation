@@ -14,26 +14,40 @@ import SwiftUI
 /// The cap keeps a long page from pushing the window off the screen. Past it the page is
 /// placed at the capped height and scrolls, which a `Form` does on its own.
 ///
-/// `slack` is the one exception to answering every proposal alike: a proposal at most that much
-/// taller than the page is taken as it is. A window is a whole number of points tall and a page
-/// need not be, and a `Settings` scene's window now and then stays 8 pt taller than its page
-/// (measured on macOS 27.2). Either way the page was centred in what was left and no longer
-/// touched the title bar — unnoticeable on an opaque window, but on glass the title bar turned
-/// opaque. Finding a window's size is not affected: it is asked for with no height, none at all
-/// and an endless one.
+/// `fillsWindow` is for a window whose content runs under its toolbar, as it does on glass. There
+/// the page has to end exactly where the title bar begins, and a page's ideal height, which can
+/// have a fraction, does not. So the height is rounded up to a whole point, and a proposal up to
+/// ``windowLeftover`` taller is taken as it is. Neither is a nicety:
+///
+/// - On macOS 26.6 a page with a fraction in its height sends AppKit into resizing the window
+///   and laying it out again without end; the app hangs as the window opens.
+/// - On macOS 27.2 a page shorter than the room it has is centred in it and no longer touches the
+///   title bar, which then draws itself opaque. A `Settings` scene's window now and then stays
+///   8 pt taller than its page, hence the leftover.
+///
+/// Finding the window's size is not affected by the second: a window asks with no height, a
+/// height of zero and an endless one.
 @available(macOS 14.0, *)
 struct SettingsToolbarPageHeightLayout: Layout {
+    /// More than a window was ever seen to leave over, and less than would pass for a page that
+    /// should have stayed shorter.
+    static let windowLeftover: CGFloat = 16
+
     let maximumHeight: CGFloat
-    var slack: CGFloat = 0
+    var fillsWindow = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let page = subviews.first else { return .zero }
         let idealSize = page.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
         let pageHeight = min(idealSize.height, maximumHeight)
-        if let proposedHeight = proposal.height, proposedHeight > pageHeight, proposedHeight <= pageHeight + slack {
+        guard fillsWindow else { return CGSize(width: idealSize.width, height: pageHeight) }
+
+        let wholeHeight = pageHeight.rounded(.up)
+        if let proposedHeight = proposal.height,
+           proposedHeight > wholeHeight, proposedHeight <= wholeHeight + Self.windowLeftover {
             return CGSize(width: idealSize.width, height: proposedHeight)
         }
-        return CGSize(width: idealSize.width, height: pageHeight)
+        return CGSize(width: idealSize.width, height: wholeHeight)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -52,10 +66,6 @@ struct SettingsToolbarPage: View {
     /// measured 80 pt on macOS 27.2.
     static let windowChromeAllowance: CGFloat = 100
 
-    /// The room a page on glass takes up beyond its own height: more than a window was ever seen
-    /// to leave, and less than anyone would take for a page that should have stayed shorter.
-    static let glassSlack: CGFloat = 16
-
     /// The cap used when there is no screen to measure.
     static let fallbackMaximumHeight: CGFloat = 600
 
@@ -67,7 +77,7 @@ struct SettingsToolbarPage: View {
     var body: some View {
         SettingsToolbarPageHeightLayout(
             maximumHeight: maximumHeight,
-            slack: background.material == nil ? 0 : Self.glassSlack
+            fillsWindow: background.material != nil
         ) {
             page.content
         }
