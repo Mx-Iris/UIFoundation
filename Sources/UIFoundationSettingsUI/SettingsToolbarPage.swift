@@ -31,7 +31,8 @@ struct SettingsToolbarPageHeightLayout: Layout {
 /// One page of a toolbar-style settings window, sized by the rules both toolbar
 /// implementations share: the sidebar style's detail-column width, the page's own height up to
 /// what the screen allows, and `EnvironmentValues.settingsStyle` set to
-/// ``SettingsConfiguration/Style/toolbar``.
+/// ``SettingsConfiguration/Style/toolbar``. On a glass background the page also loses its own
+/// opaque fill, here rather than around the tabs: a `TabView` does not pass that on.
 @available(macOS 14.0, *)
 struct SettingsToolbarPage: View {
     /// Room left on the screen for the title bar and the toolbar above the page, which together
@@ -44,6 +45,7 @@ struct SettingsToolbarPage: View {
     let page: SettingsPage
     let width: CGFloat
     let maximumHeight: CGFloat
+    var background: SettingsConfiguration.Background = .standard
 
     var body: some View {
         SettingsToolbarPageHeightLayout(maximumHeight: maximumHeight) {
@@ -51,6 +53,7 @@ struct SettingsToolbarPage: View {
         }
         .frame(width: width)
         .environment(\.settingsStyle, .toolbar)
+        .settingsPageBackgroundRemoved(for: background)
     }
 
     /// The tallest a page may make the window on `screen`, or on the main screen when `nil`.

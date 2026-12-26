@@ -148,7 +148,8 @@ public struct SettingsRootView: View {
                 SettingsToolbarTabView(
                     pages: pages,
                     navigator: navigator,
-                    pageWidth: pageWidth
+                    pageWidth: pageWidth,
+                    background: background
                 )
             }
         }
@@ -172,6 +173,7 @@ private struct SettingsToolbarTabView: View {
     let pages: [SettingsPage]
     let navigator: SettingsNavigator
     let pageWidth: CGFloat
+    let background: SettingsConfiguration.Background
 
     var body: some View {
         @Bindable var boundNavigator = navigator
@@ -179,7 +181,7 @@ private struct SettingsToolbarTabView: View {
 
         TabView(selection: $boundNavigator.currentPageID) {
             ForEach(pages) { page in
-                SettingsToolbarPage(page: page, width: pageWidth, maximumHeight: maximumHeight)
+                SettingsToolbarPage(page: page, width: pageWidth, maximumHeight: maximumHeight, background: background)
                     .tabItem {
                         Label {
                             Text(page.title)

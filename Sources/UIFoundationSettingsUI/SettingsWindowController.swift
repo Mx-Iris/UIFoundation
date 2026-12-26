@@ -71,7 +71,7 @@ open class SettingsWindowController: XiblessWindowController<SettingsWindow> {
                     width: configuration.style == .toolbar ? configuration.pageWidth : configuration.contentWidth,
                     height: configuration.minimumContentHeight
                 ),
-                styleMask: Self.styleMask(for: configuration.style),
+                styleMask: Self.styleMask(for: configuration),
                 backing: .buffered,
                 defer: false
             )
@@ -80,11 +80,15 @@ open class SettingsWindowController: XiblessWindowController<SettingsWindow> {
 
     /// The sidebar style is resizable and runs the sidebar under the title bar. The toolbar
     /// style is neither: each page sets the window's height, and the content starts below the
-    /// toolbar, as a preference window's does.
-    static func styleMask(for style: SettingsConfiguration.Style) -> NSWindow.StyleMask {
-        switch style.kind {
+    /// toolbar, as a preference window's does — except on glass, where the content has to reach
+    /// under the toolbar for the title bar to be part of the same sheet. The page still starts
+    /// below it, and the window is as tall either way (measured on macOS 27.2).
+    static func styleMask(for configuration: SettingsConfiguration) -> NSWindow.StyleMask {
+        switch configuration.style.kind {
         case .sidebar:
             [.titled, .miniaturizable, .closable, .resizable, .fullSizeContentView]
+        case .toolbar where configuration.background.material != nil:
+            [.titled, .miniaturizable, .closable, .fullSizeContentView]
         case .toolbar:
             [.titled, .miniaturizable, .closable]
         }
