@@ -86,9 +86,9 @@ public struct SettingsConfiguration {
 
     /// What the window is drawn on, in either style.
     ///
-    /// A window controller or a scene reads it once, when created. An embedded
-    /// ``SettingsRootView`` takes the value it is given with every update; going from the standard
-    /// background to a glass one, or back, rebuilds its content.
+    /// A window controller reads it once, when created. A ``SettingsScene`` and an embedded
+    /// ``SettingsRootView`` take the value they are given with every update; going from the
+    /// standard background to a glass one, or back, rebuilds their content.
     public var background: Background
 
     /// Fixed width of the settings window's content in the ``Style/sidebar`` style.

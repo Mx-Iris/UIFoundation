@@ -32,7 +32,8 @@ public struct SettingsPageIcon: View {
                 #if os(macOS)
                 // No style of its own: the sidebar tints a `Label`'s icon —
                 // the accent colour, or white in a selected row — as it does
-                // for Xcode's and Finder's settings sidebars.
+                // for Xcode's and Finder's settings sidebars. On a glass
+                // background the row asks it for a neutral one instead.
                 glyph
                 #else
                 // The list that hosts the pages here is no sidebar, and how

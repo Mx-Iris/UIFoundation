@@ -1,13 +1,13 @@
 # Draft - 设置窗口的玻璃样式
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-26
 - **最后更新**: 2026-12-26
 - **所属愿景**: 无
 - **关联提案**: [0007](0007-settings-scene.md)（`SettingsScene`）、[0008](0008-top-level-settings-configuration.md)（`SettingsConfiguration`）、[0047](0047-settings-toolbar-style.md)（工具栏标签样式）、[0053](0053-sidebar-plain-symbol-tint.md)（侧栏单色图标的着色）
 - **实现分支 / PR**: `feature/settings-glass-background`
-- **配套文档**: 待定 —— 使用指南 [`SettingsWindow.md`](../SettingsWindow.md) 新增「Glass background」一节
+- **配套文档**: 使用指南 [`SettingsWindow.md`](../SettingsWindow.md) 的「Glass background」一节
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -41,8 +41,8 @@
 
 - **小实验：整窗用哪种底材**
   - 做法：同一个设置界面换八种底材，各截深浅外观。
-  - 结论：`NSGlassEffectView.regular` 铺满整窗时模糊半径小，壁纸的条纹清晰可见，文字难认；`.clear` 更不能用。`NSVisualEffectView` 的 `.hudWindow` 与参照截图几乎一致，`.underWindowBackground` 更均匀、文字更清楚。SwiftUI 的 `.thinMaterial` 作窗口底色时，在自建窗口里按窗口内混合，完全不透。
-  - 证据：`batch.sh dark.list`、`light.list` → `out/sheet-dark.png`、`out/sheet-light.png`；`n-ultrathin.txt` 里 `material=13 blending=0`。
+  - 结论：`NSGlassEffectView.regular` 铺满整窗时模糊半径小，壁纸的条纹清晰可见，文字难认；`.clear` 更不能用。`NSVisualEffectView` 的 `.hudWindow` 与参照截图几乎一致，`.underWindowBackground` 更均匀、文字更清楚。SwiftUI 的 `containerBackground(.thinMaterial, for: .window)` 在自建窗口里完全不透。
+  - 证据：`batch.sh dark.list`、`light.list` → `out/sheet-dark.png`、`out/sheet-light.png`，其中 `d-thin`、`d-ultrathin` 是实心的。
 - **小实验：要不要改窗口本身**
   - 做法：一版把窗口设成 `isOpaque = false` 并往窗口框架里插视图，一版只把 `.behindWindow` 视图当作根视图的背景。
   - 结论：两版画面相同，后一版窗口仍是 `isOpaque = true`，不必碰窗口。放进 `containerBackground(for: .window)` 则不显示。
@@ -66,17 +66,16 @@
   - 选中标签由系统画成强调色。强调色跟随壁纸时会取到与玻璃相近的颜色，深色外观下几乎看不清；换成蓝色就清楚（`out/sheet-accent.png`）。侧栏样式没有这个问题。
 - **推测，没有验证**
   - macOS 14、15 上的样子。用到的接口都在 macOS 14 以内，但没有可用的机器。
-  - 打开「减弱透明度」后 `NSVisualEffectView` 自己变成不透明。
 
 ## 提议方案
 
-**一个开关，三个取值。** `SettingsConfiguration` 新增 `background`，与 `style` 互相独立：`style` 管怎么在页面间切换，`background` 管窗口的底色。三个入口在创建时读一次。
+**一个开关，三个取值。** `SettingsConfiguration` 新增 `background`，与 `style` 互相独立：`style` 管怎么在页面间切换，`background` 管窗口的底色。窗口控制器在创建时读一次；scene 与嵌入的 `SettingsRootView` 每次更新都用传入的值。
 
 - `.standard`：现状，默认值。
 - `.glass`：通透的一档，壁纸的颜色和明暗透得多。
 - `.thickGlass`：沉稳的一档，透得少，深浅外观下文字都更清楚。命名照 SwiftUI `Material` 的 `thick`。
 
-**底材用系统毛玻璃，不用 Liquid Glass 控件。** `NSVisualEffectView` 以 `.behindWindow` 混合，`.glass` 取 `.hudWindow`，`.thickGlass` 取 `.underWindowBackground`。它是界面最底下的一层，窗口仍是普通的不透明窗口，不改 `isOpaque` 与 `backgroundColor`。工具栏按钮、侧栏、开关的玻璃照旧由系统画。底材在窗口失去焦点时保持透明，和系统侧栏的表现一致。
+**底材用系统毛玻璃，不用 Liquid Glass 控件。** `NSVisualEffectView` 以 `.behindWindow` 混合，`.glass` 取 `.hudWindow`，`.thickGlass` 取 `.underWindowBackground`。它是界面最底下的一层，窗口仍是普通的不透明窗口，不改 `isOpaque` 与 `backgroundColor`。工具栏按钮、侧栏、开关的玻璃照旧由系统画。底材在窗口失去焦点时保持透明，和系统侧栏的表现一致；打开「减弱透明度」时由系统画成不透明。
 
 **去掉页面底色的位置按样式定。**
 
@@ -85,13 +84,19 @@
 
 因此 `SettingsForm` 不用改，页面写的是 `SettingsForm`、`Form` 还是 `List` 都有效。
 
-**工具栏样式的窗口让内容铺到标题栏下面。** 窗口控制器在玻璃底色时给窗口加 `.fullSizeContentView`，底材放在标签视图下面，标题栏与页面连成一片；窗口按页伸缩的规则与位置记忆不变。scene 的窗口本来就有这个标志。
+**工具栏样式的窗口让内容铺到标题栏下面。** 窗口控制器在玻璃底色时给窗口加 `.fullSizeContentView`，底材放在标签视图下面；窗口按页伸缩的规则与位置记忆不变。scene 的窗口本来就有这个标志。macOS 27 上标题栏与页面连成一片；macOS 26 上系统仍把标题栏画成实心色带，保留它，因为标题栏一透明，滚动的长页面就会和标题、标签叠在一起。
 
-**侧栏图标在玻璃上用单色。** 没指定颜色的 `.plainSymbol` 图标在玻璃底色时画成单色，和参照截图一致；指定了 `tint` 的、带底色方块的不变。`.standard` 时仍按 0053 用强调色。
+**玻璃底色的工具栏页面高度取整，并填满窗口的余量。** 内容铺到工具栏下面之后，页面必须正好接上标题栏：页面高度带小数时，macOS 26 会无休止地调整窗口、重新布局，窗口一打开就卡死；macOS 27 上页面会居中在余量里、碰不到标题栏，标题栏随即变成实心。所以页面高度向上取整，并接受最多 16 点的余量（scene 的窗口偶尔会比页面高 8 点）。`.standard` 不变。
+
+**窗口控制器在显示前先布局一次。** 否则玻璃底色的工具栏窗口打开时高 8 点，约 80 毫秒后才缩回去。
+
+**侧栏图标在玻璃上用单色。** 没指定颜色的 `.plainSymbol` 图标在玻璃底色时画成单色，和参照截图一致；指定了 `tint` 的不变；带底色方块的，方块底色不变，里面没有自己颜色的符号也跟着变成中性色。`.standard` 时仍按 0053 用强调色。
 
 **选中行跟随系统。** 侧栏有焦点时是强调色，没有焦点时是灰色，库不干预。
 
-**嵌入别处的 `SettingsRootView`** 同样支持：底材只铺满它自己的范围，在宿主窗口里透出的也是窗口背后的内容。
+**嵌入别处的 `SettingsRootView`** 同样支持：底材只铺满它自己的范围，不伸到旁边宿主自己的侧栏下面，在宿主窗口里透出的也是窗口背后的内容。
+
+**不在表单里的 `TextEditor` 会失去底色**：去底色作用在页面最外层的滚动视图上，有表单时是表单，没有时就是编辑框自己。页面写 `.scrollContentBackground(.visible)` 可以要回来，指南里写明。
 
 ### 非目标
 
@@ -99,7 +104,7 @@
 - **带描边方框的图标**（第一张参照截图的样式）：那是一种新的图标形状，没有宿主需要。
 - **整窗用 `NSGlassEffectView`**：实验里文字难认；它适合浮在内容上的小块控件。
 - **宿主自选任意材质或自定义底图**：两档够用，开放材质就要替每一种保证可读性。
-- **运行中切换底色**：与 `style` 一样在创建时读一次，宿主重建窗口即可。
+- **窗口控制器运行中切换底色**：与 `style` 一样在创建时读一次，宿主重建窗口即可。
 - **去掉标题栏下的淡分界、改工具栏选中标签的颜色**：都由系统画，没有公开接口能只改这一点。
 - **iOS、Mac Catalyst、visionOS**：那里没有 `SettingsConfiguration`，也没有「窗口背后」。
 
@@ -110,16 +115,20 @@
 | `Sources/UIFoundationSettingsUI/SettingsConfiguration.swift` · `SettingsConfiguration`，新增嵌套 `Background` | 修改 | 加 `background` 属性与 `init` 参数、三个静态取值、内部 `material` | 唯一的开关 | 1 |
 | `Sources/UIFoundationSettingsUI/SettingsBackground.swift` · `SettingsBackgroundMaterial` 与三个内部修饰符 | 新增 | 底材视图；铺底材、去页面底色、图标单色 | 两种样式与三个入口共用 | 2 |
 | `Sources/UIFoundationSettingsUI/SettingsRootView.swift` · `SettingsRootView`、`SettingsSidebarPageList`、`SettingsSearchResultsList`、`SettingsToolbarTabView` | 修改 | 侧栏分支在分栏容器外去底色；最外层铺底材；侧栏的行按底色着色 | 侧栏样式，以及 scene 与嵌入的入口 | 2、3 |
-| `Sources/UIFoundationSettingsUI/SettingsToolbarPage.swift` · `SettingsToolbarPage` | 修改 | 接收 `background`，在页面上去底色 | `TabView` 会重置外层设置 | 3 |
+| `Sources/UIFoundationSettingsUI/SettingsToolbarPage.swift` · `SettingsToolbarPage`、`SettingsToolbarPageHeightLayout` | 修改 | 接收 `background`，在页面上去底色；布局加 `fillsWindow`：高度取整、填满窗口余量 | `TabView` 会重置外层设置；页面要正好接上标题栏 | 3 |
 | `Sources/UIFoundationSettingsUI/SettingsTabViewController.swift` · `SettingsTabViewController` | 修改 | 玻璃底色时在标签视图下面放底材 | 窗口控制器那套工具栏样式 | 3 |
-| `Sources/UIFoundationSettingsUI/SettingsWindowController.swift` · `styleMask(for:)` | 修改 | 参数改为整个配置；玻璃加工具栏时带 `.fullSizeContentView` | 标题栏与页面连成一片 | 3 |
+| `Sources/UIFoundationSettingsUI/SettingsWindowController.swift` · `styleMask(for:)` | 修改 | 参数改为整个配置；玻璃加工具栏时带 `.fullSizeContentView`，显示前先布局一次 | 标题栏与页面连成一片；打开时高度不跳 | 3 |
 | `Tests/UIFoundationTests/Settings/SettingsConfigurationTests.swift` | 修改 | 默认值、三个取值与材质的对应 | 步骤 1 的行为 | 1 |
-| `Tests/UIFoundationTests/Settings/SettingsBackgroundTests.swift` | 新增 | 两种样式、窗口控制器与嵌入：底材的有无、材质、范围；页面底色；图标颜色 | 步骤 2、3 的行为 | 2、3 |
-| `Tests/UIFoundationTests/Settings/SettingsToolbarWindowTests.swift` | 修改 | 玻璃底色下窗口高度、标题、切换标签与位置恢复不变 | 步骤 3 的行为 | 3 |
+| `Tests/UIFoundationTests/Settings/SettingsBackgroundTests.swift` | 新增 | 两种样式、窗口控制器与嵌入：底材的有无、材质、范围；页面底色 | 步骤 2、3 的行为 | 2、3 |
+| `Tests/UIFoundationTests/Settings/SettingsPageIconTests.swift` | 修改 | 带颜色的图标在玻璃上不变 | 步骤 2 的行为 | 2 |
+| `Tests/UIFoundationTests/Settings/SettingsWindowChromeTests.swift`、`SettingsNavigationControlsTests.swift` | 修改 | 侧栏宽度、禁止折叠、工具栏项在玻璃底色下也跑一遍 | 步骤 2 的行为 | 2 |
+| `Tests/UIFoundationTests/Settings/SettingsToolbarPageTests.swift` | 修改 | 玻璃底色的页面高度取整、填满余量 | 步骤 3 的行为 | 3 |
+| `Tests/UIFoundationTests/Settings/SettingsWindowFrameRestorationTests.swift` | 修改 | 位置恢复在玻璃底色下也跑一遍 | 步骤 3 的行为 | 3 |
+| `Tests/UIFoundationTests/Settings/SettingsToolbarWindowTests.swift` | 修改 | 玻璃底色下窗口高度、打开时的高度、标题与切换标签不变 | 步骤 3 的行为 | 3 |
 | `Tests/UIFoundationTests/Settings/SettingsSceneTests.swift` | 修改 | 玻璃底色的 scene：底材铺满窗口 | 步骤 3 的行为 | 3 |
 | `UIFoundationExample-macOS/UIFoundationExample-macOS/Demos/SettingsDemoViewController.swift` | 修改 | 样式控件旁加「Standard / Glass / Thick Glass」 | 演示 | 4 |
 | `UIFoundationExample-macOS/UIFoundationExample-macOS/Demos/SettingsSceneRepresentationDemoViewController.swift` · `SettingsSceneRepresentationExample` | 修改 | 读启动参数 `-SettingsSceneBackground glass` 或 `thickGlass` | scene 在启动时注册，只能这样选 | 4 |
-| `Documentations/SettingsWindow.md` | 修改 | 新增「Glass background」一节；§4 的配置示例；§8 写明去底色的位置不能挪 | 指南与行为同批 | 5 |
+| `Documentations/SettingsWindow.md` | 修改 | 新增「Glass background」一节；§4 的配置示例；写明去底色的两个位置不能挪；§8 的测试说明 | 指南与行为同批 | 5 |
 | `Documentations/README.md` | 修改 | 设置窗口那一条提到玻璃底色 | 索引 | 5 |
 | `Documentations/Evolutions/README.md` | 修改 | 登记本提案 | 索引 | 5 |
 
@@ -135,7 +144,7 @@ SettingsConfiguration
 
 + SettingsBackground.swift (internal)
 +   SettingsBackgroundMaterial           NSViewRepresentable -> NSVisualEffectView, .behindWindow, .active
-+   View.settingsBackground(_:)          material behind the view, safe area ignored
++   View.settingsBackground(_:)          material behind the view, top and bottom safe area ignored
 +   View.settingsPageBackgroundRemoved(for:)   scrollContentBackground(.hidden)
 +   View.settingsSidebarIconTint(for:)         listItemTint(.monochrome), per row
 
@@ -151,9 +160,11 @@ SettingsRootView.body
     .toolbar
 ~     SettingsToolbarTabView
 ~       SettingsToolbarPage              + settingsPageBackgroundRemoved, on each page
+~         SettingsToolbarPageHeightLayout  + fillsWindow on glass: whole points, takes up to 16 pt left over
 
 SettingsWindowController
 ~ styleMask(for: configuration)          .toolbar + glass -> + .fullSizeContentView
+~ installToolbarContent()                glass -> + layoutIfNeeded() before the window shows
     .toolbar -> SettingsTabViewController : NSTabViewController
 +                 NSVisualEffectView     below the tab view
 ~                 SettingsToolbarPage    + settingsPageBackgroundRemoved
@@ -268,7 +279,7 @@ extension SettingsConfiguration {
 }
 
 public struct SettingsConfiguration {
-    /// What the window is drawn on. Read once, when the window, scene or root view is created.
+    /// What the window is drawn on, in either style.
     public var background: Background
 
     public init(
@@ -287,7 +298,7 @@ public struct SettingsConfiguration {
 
 用静态成员的 struct 而不是 enum，与 `Style` 一致，以后加一档不会破坏宿主的 `switch`。
 
-内部的底材与修饰符（草图已按 macOS 14 目标通过类型检查）：
+内部的底材与修饰符：
 
 ```swift
 @available(macOS 14.0, *)
@@ -320,7 +331,7 @@ extension View {
         if let material = background.material {
             self.background {
                 SettingsBackgroundMaterial(material: material)
-                    .ignoresSafeArea()
+                    .ignoresSafeArea(edges: .vertical)
                     .accessibilityHidden(true)
             }
         } else {
@@ -343,9 +354,23 @@ extension View {
 }
 ```
 
+工具栏页面的高度规则（`SettingsToolbarPageHeightLayout.sizeThatFits`）：
+
+```swift
+let pageHeight = min(idealSize.height, maximumHeight)
+guard fillsWindow else { return CGSize(width: idealSize.width, height: pageHeight) }
+
+let wholeHeight = pageHeight.rounded(.up)
+if let proposedHeight = proposal.height,
+   proposedHeight > wholeHeight, proposedHeight <= wholeHeight + Self.windowLeftover {
+    return CGSize(width: idealSize.width, height: proposedHeight)
+}
+return CGSize(width: idealSize.width, height: wholeHeight)
+```
+
 - **`.standard` 走原样返回的分支**，不写 `scrollContentBackground(.automatic)`：嵌入的宿主可能在外面设过这个值，写了会盖掉它。
 - **`listItemTint(nil)`** 表示沿用继承来的着色，所以 `.standard` 时行为不变。
-- **配置在创建时读一次**，两个 `if` 分支在视图的一生里不会切换，不会丢状态。
+- **`if` 分支只在标准底色与玻璃之间切换时换边**：scene 与嵌入的 `SettingsRootView` 传入的值变了才会发生，那时内容重建、页面的 `@State` 从头开始，指南里写明。
 - **`SettingsTabViewController`** 在 `viewDidLoad` 把底材加到 `view` 里、标签视图下面，随 `view` 的大小伸缩。
 - **`restoreFrameOrCenter()` 不改**：带 `.fullSizeContentView` 时内容尺寸等于窗口尺寸，取尺寸与设尺寸用的是同一套换算。
 
@@ -368,7 +393,7 @@ extension View {
 
 ## 落地步骤
 
-验收程序放在 `/tmp/spikes/settings-glass/acceptance/`，是一个以路径依赖引用本 worktree 的小可执行目标：把真实的 `SettingsWindowController`、`SettingsScene`、嵌入的 `SettingsRootView` 开在最底层，再用实验里的截图工具截图。不进仓库。
+验收程序在 `/tmp/spikes/settings-glass/real/`：把本分支 `Sources/UIFoundationSettingsUI` 的源文件和一个主程序直接编成一个可执行文件（去掉两个依赖设置存储的文件与日志宏），把真实的 `SettingsWindowController`、`SettingsScene`、嵌入的 `SettingsRootView` 开在最底层，再用实验里的截图工具截图。对着 `main` 的源文件另编一份作基线。不进仓库。
 
 1. **配置多一个 `background`** —— 改动地图里 `SettingsConfiguration.swift`、`SettingsConfigurationTests.swift`
    - 依赖：无
@@ -388,8 +413,8 @@ extension View {
      - 写 `SettingsForm` 与写 `Form` 的页面都没有自己的底色
      - 页内跳转出来的子页面也没有底色
      - 页面里的 `TextEditor` 保留自己的底色
-     - 没指定颜色的 `.plainSymbol` 图标在玻璃上是单色，在 `.standard` 上不变
-     - 指定了 `tint` 的图标与带底色方块的图标在玻璃上不变
+     - 没指定颜色的 `.plainSymbol` 图标在玻璃上是单色，在 `.standard` 上不变（颜色由系统合成时才上，进程内渲染一律是灰的，只能截图看）
+     - 指定了 `tint` 的图标与方块图标的底色在玻璃上不变
      - 搜索结果列表的图标与页面列表一致
      - 侧栏宽度、禁止折叠与后退 / 前进按钮不受影响
    - 验收：验收程序截 `.glass`、`.thickGlass` 的深浅外观、滚动到一半、跳到子页面、搜索中 → 与 `玻璃样式对比.png` 的观感一致；`.standard` 与改动前逐像素相同
@@ -400,10 +425,11 @@ extension View {
    - 行为：
      - 玻璃底色的窗口控制器窗口带 `.fullSizeContentView`，`.standard` 不带
      - 底材铺满整个窗口，切换标签后仍在标签视图下面
-     - 每一页的窗口高度与 `.standard` 相同
+     - 每一页的窗口高度与 `.standard` 相同，窗口一出现就是这个高度
+     - 页面高度是整数点，并填满窗口的余量；窗口在 macOS 26 上能打开
      - 窗口标题、与 navigator 的同步、位置恢复与 `.standard` 相同
      - scene 的窗口同样被底材铺满，每一页都没有自己的底色
-   - 验收：验收程序截窗口控制器与 scene，各切换一次标签 → 标题栏与页面连成一片，没有实心色带；打印的窗口高度与 `.standard` 相等
+   - 验收：验收程序截窗口控制器与 scene，各切换一次标签 → macOS 27 上标题栏与页面连成一片，没有实心色带；打印的窗口高度与 `.standard` 相等
    - 证据：（实现时填）
 
 C1. **检查点：两种样式、三个入口都能用** —— 依赖：步骤 2、3
@@ -433,6 +459,7 @@ C1. **检查点：两种样式、三个入口都能用** —— 依赖：步骤 
 
 ## 后续项
 
+- **标准底色下方块图标里的符号被侧栏染成强调色**：`main` 上就有，与玻璃无关，验收截图时看到，没有顺手改。
 - **侧栏分组标题**：用户已定另写一份提案，排在本提案之后。
 - **macOS 14、15 的实际观感**：没有可用的机器，等有宿主在这两个系统上启用时再看。
 
@@ -448,3 +475,7 @@ C1. **检查点：两种样式、三个入口都能用** —— 依赖：步骤 
 | 2026-12-26 | 底色与 `style` 分成两个属性 | 否了把玻璃做成第三种 `style`：那样工具栏样式就用不上玻璃 |
 | 2026-12-26 | 玻璃上的无色图标用单色 | 与参照截图一致；`.standard` 仍按 0053 用强调色 |
 | 2026-12-26 | Accepted | 用户批准，开始实现；五步都在当前会话里做，照提案跑验收 |
+| 2026-12-26 | 工具栏页面在玻璃上取整并填满余量 | 高度带小数时 macOS 26 打开窗口即卡死，macOS 27 标题栏变实心；否了让底材超出内容铺满窗口：标题栏自己仍画实心底 |
+| 2026-12-26 | macOS 26 的工具栏样式保留实心标题栏 | 否了 `titlebarAppearsTransparent`：滚动的内容会和标题、标签叠在一起 |
+| 2026-12-26 | 嵌入面板的底材只向上下伸出 | 审查发现它会伸到宿主自己的侧栏下面，实测成立 |
+| 2026-12-26 | 侧栏图标的单色只靠截图验收 | 颜色由系统合成时才上，测试进程里渲染不出来，图层也看不出差别 |

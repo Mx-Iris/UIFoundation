@@ -578,9 +578,9 @@ SettingsWindowController(configuration: SettingsConfiguration(title: "Settings",
 | `.glass` | Glass that lets the colours and the light of the desktop through. Secondary text loses some contrast over a busy desktop, most of all in the light appearance. |
 | `.thickGlass` | Glass that lets less through, so text stays clearer. |
 
-The window controller and the scene read it once, when they are created. An embedded
-`SettingsRootView` follows the value it is given; going from the standard background to glass, or
-back, rebuilds its content, and a page's `@State` starts over.
+The window controller reads it once, when it is created. A `SettingsScene` in an `App.body` and an
+embedded `SettingsRootView` follow the value they are given; going from the standard background to
+glass, or back, rebuilds the content, and a page's `@State` starts over.
 
 **The glass is a system blur material, not a Liquid Glass view.** It is an `NSVisualEffectView` that
 blends behind the window — `.hudWindow` for `.glass`, `.underWindowBackground` for `.thickGlass` —
@@ -594,8 +594,9 @@ What else looks different on glass:
 - **The sidebar keeps the system's own material.** On macOS 27 it is flush with the window, a
   hairline away from the page; on macOS 26 the system draws it as a raised, rounded panel.
 - **Untinted icons are one neutral colour.** A `.plainSymbol` without a `tint` takes the accent
-  colour on the standard background and a neutral one on glass. Tinted symbols and badges keep
-  theirs. The selected row follows the system either way: the accent colour while the sidebar has
+  colour on the standard background and a neutral one on glass. A tinted symbol keeps its colour and
+  a badge its fill; the glyph on a badge, which the sidebar tints as well, turns neutral. The selected
+  row follows the system either way: the accent colour while the sidebar has
   the focus, grey otherwise.
 - **A toolbar-style window runs its content under the title bar** (`.fullSizeContentView`), so that on
   macOS 27 the title bar and the page are one sheet. The pages still start below the toolbar and the

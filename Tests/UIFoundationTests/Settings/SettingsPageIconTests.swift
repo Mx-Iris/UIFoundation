@@ -131,7 +131,7 @@ struct SettingsPageIconSidebarTintTests {
         #expect(row.redPixelCount > 50, "the glyph should be drawn in its own red tint")
     }
 
-    @Test("on glass a tinted symbol and a badge keep their colour", arguments: appearances)
+    @Test("on glass a tinted symbol keeps its colour and a badge its fill", arguments: appearances)
     func colouredIconsKeepTheirColourOnGlass(appearance: NSAppearance.Name) async throws {
         let red = Color(red: 1, green: 0, blue: 0)
         for icon in [SettingsPage.Icon.plainSymbol("square.fill", tint: red), .symbol("square.fill", tint: red)] {

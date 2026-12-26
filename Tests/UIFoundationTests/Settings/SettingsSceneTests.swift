@@ -290,13 +290,17 @@ struct SettingsSceneTests {
         defer { window.close() }
 
         var failures: [String] = []
-        var previousPageScrollView: NSScrollView?
+        // The three pages differ in height, which tells them apart: SwiftUI may keep one scroll
+        // view for two pages made of the same types.
+        func pageHeights() -> [CGFloat] {
+            SettingsBackgroundInspector.pageScrollViews(in: window).compactMap { $0.documentView?.frame.height }
+        }
+        var previousPageHeights: [CGFloat] = []
         for pageIdentifier in ["general", "appearance", "fraction"] {
             navigator.navigate(to: pageIdentifier)
             let expectedTitle = pageIdentifier.capitalized
             await SettingsBackgroundInspector.settle(window) {
-                window.title == expectedTitle
-                    && SettingsBackgroundInspector.pageScrollViews(in: window).contains { $0 !== previousPageScrollView }
+                window.title == expectedTitle && !pageHeights().isEmpty && pageHeights() != previousPageHeights
             }
             // The title moves with the page; let the page itself lay out.
             await SettingsBackgroundInspector.settle(window)
@@ -309,14 +313,14 @@ struct SettingsSceneTests {
                 failures.append("\(pageIdentifier): \(sheets.count) sheets of glass under the whole window")
             }
             let pageScrollViews = SettingsBackgroundInspector.pageScrollViews(in: window)
-            if pageScrollViews.isEmpty || pageScrollViews.contains(where: { $0 === previousPageScrollView }) {
-                failures.append("\(pageIdentifier): the page is not on screen, or the one before it still is")
+            if pageScrollViews.isEmpty || pageHeights() == previousPageHeights {
+                failures.append("\(pageIdentifier): the page is not on screen, or the one before it still is: \(pageHeights())")
             }
             for pageScrollView in pageScrollViews
                 where SettingsBackgroundInspector.hasOpaqueFill(pageScrollView) != (background == .standard) {
                 failures.append("\(pageIdentifier): the page \(background == .standard ? "has no fill" : "covers the glass")")
             }
-            previousPageScrollView = pageScrollViews.last
+            previousPageHeights = pageHeights()
         }
         return failures
     }

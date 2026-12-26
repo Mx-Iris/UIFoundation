@@ -29,7 +29,8 @@ public struct SettingsPage: Identifiable {
         /// plain icon list rather than a grid of coloured tiles. On macOS,
         /// with no `tint` the glyph takes the sidebar's own colour, as a
         /// sidebar `Label`'s icon does: the accent colour, white in a selected
-        /// row (and, as Apple documents it, whatever `listItemTint(_:)` sets);
+        /// row (and, as Apple documents it, whatever `listItemTint(_:)` sets),
+        /// or one neutral colour when the settings window is drawn on glass;
         /// on other platforms it is the primary label colour. A `tint` colours
         /// it in every row.
         ///
