@@ -402,7 +402,7 @@ return CGSize(width: idealSize.width, height: wholeHeight)
      - 三个取值互不相等
      - `.standard` 没有材质，`.glass` 对应 `.hudWindow`，`.thickGlass` 对应 `.underWindowBackground`
    - 验收：只有单元测试：`SettingsConfigurationTests` → 退出码 0，末尾有汇总行
-   - 证据：（实现时填）
+   - 证据：MacBook 上 `swift test --traits Settings --filter Settings` → `SEGMENT settings exit 0`，`Test run with 291 tests in 28 suites passed`，含 `SettingsConfigurationTests`
 
 2. **侧栏样式的玻璃底色** —— `SettingsBackground.swift`、`SettingsRootView.swift` 的侧栏部分、`SettingsBackgroundTests.swift`
    - 依赖：步骤 1
@@ -418,7 +418,8 @@ return CGSize(width: idealSize.width, height: wholeHeight)
      - 搜索结果列表的图标与页面列表一致
      - 侧栏宽度、禁止折叠与后退 / 前进按钮不受影响
    - 验收：验收程序截 `.glass`、`.thickGlass` 的深浅外观、滚动到一半、跳到子页面、搜索中 → 与 `玻璃样式对比.png` 的观感一致；`.standard` 与改动前逐像素相同
-   - 证据：（实现时填）
+   - 证据：同一次运行里 `SettingsBackgroundTests`、`SettingsWindowChromeTests` 全过。截图 `a2-*`（八张）：两档深浅外观、滚动、子页面、搜索、普通 `Form` 都透，无色图标在页面列表与搜索结果里都是单色
+   - 证据：`.standard` 与 `main` 比对：详情区与工具栏逐像素相同；系统侧栏玻璃自己会在两种状态间波动，`main` 与 `main` 之间也一样，同状态的两张差 0
 
 3. **工具栏样式的玻璃底色** —— `SettingsToolbarPage.swift`、`SettingsTabViewController.swift`、`SettingsWindowController.swift`、`SettingsRootView.swift` 的 `SettingsToolbarTabView`，以及三个测试文件
    - 依赖：步骤 2
@@ -430,11 +431,13 @@ return CGSize(width: idealSize.width, height: wholeHeight)
      - 窗口标题、与 navigator 的同步、位置恢复与 `.standard` 相同
      - scene 的窗口同样被底材铺满，每一页都没有自己的底色
    - 验收：验收程序截窗口控制器与 scene，各切换一次标签 → macOS 27 上标题栏与页面连成一片，没有实心色带；打印的窗口高度与 `.standard` 相等
-   - 证据：（实现时填）
+   - 证据：`a3-*` 与 `vm-tabs*`：窗口高度两种底色都是 715 与 510；macOS 27 上标题栏与页面连成一片，窗口控制器与 scene 相同
+   - 证据：修复前 macOS 26 上窗口控制器打开即卡死（采样停在 `_changeWindowFrameFromConstraintsIfNecessary`），取整后行高 40、40.25、40.5、40.75 四种页面在窗口控制器与 scene 里都能打开
 
 C1. **检查点：两种样式、三个入口都能用** —— 依赖：步骤 2、3
    - 验收：在 macOS 27 与 macOS 26 虚拟机上，用验收程序各截一遍 `.glass` 的侧栏窗口、工具栏窗口、scene、嵌入面板 → 都透出背后内容、文字可读；完整测试按既有的分段方式跑完，每段都有汇总行
-   - 证据：（实现时填）
+   - 证据：macOS 27.2.1 与 26.6.2 各截侧栏窗口、工具栏窗口、scene 两种样式、嵌入面板，都透、文字可读；「减弱透明度」在 26.6.2 上变成不透明
+   - 证据：全 trait 分四段跑完，每段有汇总行；失败两条与 `main` 相同，见实测结果
 
 4. **示例 App** —— 两个 demo 文件
    - 依赖：步骤 3
@@ -451,7 +454,7 @@ C1. **检查点：两种样式、三个入口都能用** —— 依赖：步骤 
      - 指南写明工具栏样式里暗色强调色的选中标签可能看不清
      - 指南写明去底色的两个位置为什么不能挪
    - 验收：指南里的示例代码逐段放进验收程序编译 → 退出码 0
-   - 证据：（实现时填）
+   - 证据：指南的配置示例、`.glass` 示例与 `TextEditor` 写法放进真实源文件一起类型检查，0 个错误
 
 ## 实测结果
 
