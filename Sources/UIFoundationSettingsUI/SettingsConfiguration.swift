@@ -35,6 +35,46 @@ public struct SettingsConfiguration {
         let kind: Kind
     }
 
+    /// What the settings window is drawn on.
+    ///
+    /// ```swift
+    /// SettingsWindowController(configuration: SettingsConfiguration(background: .glass)) {
+    ///     SettingsPage("General", symbol: "gearshape") { GeneralPage() }
+    /// }
+    /// ```
+    ///
+    /// A page needs no change for either glass: its form keeps its cards and loses only the
+    /// opaque fill around them. Anything a page fills itself stays as opaque as it was; a
+    /// `TextEditor` outside a form is not such a thing, and loses its fill like a form does.
+    public struct Background: Hashable, Sendable {
+        /// The system's opaque window background. The default.
+        public static let standard = Background(kind: .standard)
+
+        /// One sheet of frosted glass under the whole window: the desktop and the windows behind
+        /// show through, blurred.
+        public static let glass = Background(kind: .glass)
+
+        /// Like ``glass``, but less shows through, so text stays clearer over a busy desktop.
+        public static let thickGlass = Background(kind: .thickGlass)
+
+        enum Kind: Hashable, Sendable {
+            case standard
+            case glass
+            case thickGlass
+        }
+
+        let kind: Kind
+
+        /// The material behind the window's content, or `nil` for the opaque background.
+        var material: NSVisualEffectView.Material? {
+            switch kind {
+            case .standard: nil
+            case .glass: .hudWindow
+            case .thickGlass: .underWindowBackground
+            }
+        }
+    }
+
     /// Window title used by ``SettingsWindowController``. Localize this in the host application.
     /// SwiftUI owns the title of a native ``SettingsScene``. Either way the selected page's title
     /// replaces it once a page is on screen.
@@ -43,6 +83,13 @@ public struct SettingsConfiguration {
     /// How the window lets the user move between pages. Read once, when the window, scene or
     /// root view is created.
     public var style: Style
+
+    /// What the window is drawn on, in either style.
+    ///
+    /// A window controller reads it once, when created. A ``SettingsScene`` and an embedded
+    /// ``SettingsRootView`` take the value they are given with every update; going from the
+    /// standard background to a glass one, or back, rebuilds their content.
+    public var background: Background
 
     /// Fixed width of the settings window's content in the ``Style/sidebar`` style.
     ///
@@ -77,6 +124,7 @@ public struct SettingsConfiguration {
     public init(
         title: String = "Settings",
         style: Style = .sidebar,
+        background: Background = .standard,
         contentWidth: CGFloat = 715,
         minimumContentHeight: CGFloat = 400,
         sidebarWidth: CGFloat = 185,
@@ -86,6 +134,7 @@ public struct SettingsConfiguration {
     ) {
         self.title = title
         self.style = style
+        self.background = background
         self.contentWidth = contentWidth
         self.minimumContentHeight = minimumContentHeight
         self.sidebarWidth = sidebarWidth

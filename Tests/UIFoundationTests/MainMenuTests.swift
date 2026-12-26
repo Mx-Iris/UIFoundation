@@ -187,8 +187,22 @@ struct MainMenuTests {
         #expect(NSFontManager.shared.fontMenu(false) === fontMenu)
     }
 
+    /// With a window open on purpose: AppKit lists the application's windows in the Window menu, below
+    /// a separator, as soon as the menu is wired. Other suites have windows open now and then, and
+    /// this test failed whenever they did.
     @Test("rewriting a special menu through the builder keeps it wired")
     func builderFormKeepsWiring() throws {
+        let openWindow = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        openWindow.isReleasedWhenClosed = false
+        openWindow.title = "Open Window"
+        openWindow.orderBack(nil)
+        defer { openWindow.close() }
+
         let mainMenu = MainMenu.menu {
             MainMenu.application(applicationName: "Example")
             MainMenu.window {
@@ -197,7 +211,8 @@ struct MainMenuTests {
         }
 
         let windowsMenu = try #require(mainMenu.items[1].submenu)
-        #expect(windowsMenu.items.map(\.title) == ["Minimize"])
+        #expect(windowsMenu.items.contains { $0.title == "Open Window" }, "AppKit no longer lists the open windows here")
+        #expect(windowsMenu.items.prefix { !$0.isSeparatorItem }.map(\.title) == ["Minimize"])
         #expect(NSApplication.shared.windowsMenu === windowsMenu)
     }
 

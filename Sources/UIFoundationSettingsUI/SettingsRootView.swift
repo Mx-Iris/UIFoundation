@@ -45,6 +45,7 @@ public struct SettingsRootView: View {
     private let pageIdentifiers: [SettingsPage.ID]
 
     private let style: SettingsConfiguration.Style
+    private let background: SettingsConfiguration.Background
     private let pageWidth: CGFloat
     private let sidebarWidth: CGFloat
     private let sidebarIconSize: CGFloat
@@ -69,9 +70,11 @@ public struct SettingsRootView: View {
 
     /// - Parameters:
     ///   - configuration: Window and sidebar customization. Embedded, this view
-    ///     uses the style, the sidebar and navigation-control values, and — in the
-    ///     toolbar style — `contentWidth` and `sidebarWidth` for the page width;
-    ///     the title and the window size belong to the window.
+    ///     uses the style, the background, the sidebar and navigation-control values,
+    ///     and — in the toolbar style — `contentWidth` and `sidebarWidth` for the page
+    ///     width; the title and the window size belong to the window. A glass
+    ///     background shows what is behind the window, and reaches past this view only
+    ///     into a safe area above and below it.
     ///   - navigator: Drives the selection and history. Defaults to one of the
     ///     view's own, starting on the first page.
     ///   - pages: Sidebar entries, in order.
@@ -96,6 +99,7 @@ public struct SettingsRootView: View {
         self.pages = resolvedPages
         self.pageIdentifiers = resolvedPages.map(\.id)
         self.style = configuration.style
+        self.background = configuration.background
         self.pageWidth = configuration.pageWidth
         self.sidebarWidth = configuration.sidebarWidth
         self.sidebarIconSize = configuration.sidebarIconSize
@@ -126,7 +130,8 @@ public struct SettingsRootView: View {
                         searchSession: searchSession,
                         showsSearchField: showsSearchField,
                         width: sidebarWidth,
-                        iconSize: sidebarIconSize
+                        iconSize: sidebarIconSize,
+                        background: background
                     )
                 } detail: {
                     SettingsDetailPane(
@@ -137,14 +142,19 @@ public struct SettingsRootView: View {
                     )
                 }
                 .settingsWindowChrome()
+                // Out here rather than in the detail pane, or the pages a page pushes turn
+                // opaque — see the modifier.
+                .settingsPageBackgroundRemoved(for: background)
             case .toolbar:
                 SettingsToolbarTabView(
                     pages: pages,
                     navigator: navigator,
-                    pageWidth: pageWidth
+                    pageWidth: pageWidth,
+                    background: background
                 )
             }
         }
+        .settingsBackground(background)
         .onChange(of: pageIdentifiers, initial: true) { _, availablePageIDs in
             navigator.pruneHistory(keeping: Set(availablePageIDs))
             if navigator.currentPageID == nil, let firstPageID = availablePageIDs.first {
@@ -164,6 +174,7 @@ private struct SettingsToolbarTabView: View {
     let pages: [SettingsPage]
     let navigator: SettingsNavigator
     let pageWidth: CGFloat
+    let background: SettingsConfiguration.Background
 
     var body: some View {
         @Bindable var boundNavigator = navigator
@@ -171,7 +182,7 @@ private struct SettingsToolbarTabView: View {
 
         TabView(selection: $boundNavigator.currentPageID) {
             ForEach(pages) { page in
-                SettingsToolbarPage(page: page, width: pageWidth, maximumHeight: maximumHeight)
+                SettingsToolbarPage(page: page, width: pageWidth, maximumHeight: maximumHeight, background: background)
                     .tabItem {
                         Label {
                             Text(page.title)
@@ -198,6 +209,7 @@ private struct SettingsSidebar: View {
     let showsSearchField: Bool
     let width: CGFloat
     let iconSize: CGFloat
+    let background: SettingsConfiguration.Background
 
     var body: some View {
         Group {
@@ -207,10 +219,11 @@ private struct SettingsSidebar: View {
                     searchIndex: searchIndex,
                     navigator: navigator,
                     searchSession: searchSession,
-                    iconSize: iconSize
+                    iconSize: iconSize,
+                    background: background
                 )
             } else {
-                SettingsSidebarPageList(pages: pages, navigator: navigator, iconSize: iconSize)
+                SettingsSidebarPageList(pages: pages, navigator: navigator, iconSize: iconSize, background: background)
             }
         }
         // The sidebar cannot be collapsed (see `settingsWindowChrome()`), so the
@@ -247,6 +260,7 @@ private struct SettingsSidebarPageList: View {
     let pages: [SettingsPage]
     let navigator: SettingsNavigator
     let iconSize: CGFloat
+    let background: SettingsConfiguration.Background
 
     var body: some View {
         // A key-path binding into the navigator rather than a hand-written
@@ -262,6 +276,7 @@ private struct SettingsSidebarPageList: View {
             } icon: {
                 SettingsPageIcon(page.icon, size: iconSize)
             }
+            .settingsSidebarIconTint(for: background)
         }
     }
 }
@@ -277,6 +292,7 @@ private struct SettingsSidebarSearchContent: View {
     let navigator: SettingsNavigator
     let searchSession: SettingsSearchSession
     let iconSize: CGFloat
+    let background: SettingsConfiguration.Background
 
     var body: some View {
         @Bindable var boundSession = searchSession
@@ -284,7 +300,7 @@ private struct SettingsSidebarSearchContent: View {
 
         Group {
             if query.allSatisfy(\.isWhitespace) {
-                SettingsSidebarPageList(pages: pages, navigator: navigator, iconSize: iconSize)
+                SettingsSidebarPageList(pages: pages, navigator: navigator, iconSize: iconSize, background: background)
             } else {
                 let results = searchIndex.results(for: query)
                 if results.isEmpty {
@@ -295,7 +311,8 @@ private struct SettingsSidebarSearchContent: View {
                         results: results,
                         navigator: navigator,
                         searchSession: searchSession,
-                        iconSize: iconSize
+                        iconSize: iconSize,
+                        background: background
                     )
                 }
             }
@@ -317,6 +334,7 @@ private struct SettingsSearchResultsList: View {
     let navigator: SettingsNavigator
     let searchSession: SettingsSearchSession
     let iconSize: CGFloat
+    let background: SettingsConfiguration.Background
 
     var body: some View {
         @Bindable var boundSession = searchSession
@@ -327,6 +345,7 @@ private struct SettingsSearchResultsList: View {
                 pageIcon: pages.first { $0.id == result.id.pageID }?.icon,
                 iconSize: iconSize
             )
+            .settingsSidebarIconTint(for: background)
         }
         .onChange(of: searchSession.selectedResultID) { _, selectedResultID in
             guard let selectedResultID else { return }

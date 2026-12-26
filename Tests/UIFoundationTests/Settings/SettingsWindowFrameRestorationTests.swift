@@ -119,6 +119,10 @@ struct SettingsWindowFrameRestorationTests {
 
     private static let toolbarConfiguration = SettingsConfiguration(style: .toolbar)
 
+    /// On glass the window's content runs under the title bar, so its content size is its whole
+    /// size; restoring has to come out the same.
+    static let toolbarBackgrounds: [SettingsConfiguration.Background] = [.standard, .glass]
+
     @Test("the toolbar style keeps its frame under a name of its own")
     func toolbarStyleUsesItsOwnAutosaveName() throws {
         let typeName = Self.autosaveName(for: ToolbarAutosaveNameProbeWindowController.self)
@@ -142,8 +146,8 @@ struct SettingsWindowFrameRestorationTests {
         #expect(window.frame.origin != sidebarFrame.origin)
     }
 
-    @Test("the toolbar style restores where the window was, not how tall it was")
-    func toolbarStyleRestoresOnlyTheTopLeft() throws {
+    @Test("the toolbar style restores where the window was, not how tall it was", arguments: toolbarBackgrounds)
+    func toolbarStyleRestoresOnlyTheTopLeft(background: SettingsConfiguration.Background) throws {
         let typeName = Self.autosaveName(for: ToolbarTopLeftProbeWindowController.self)
         let toolbarAutosaveName = "\(typeName).toolbar"
         let toolbarDefaultsKey = Self.defaultsKey(for: toolbarAutosaveName)
@@ -154,7 +158,10 @@ struct SettingsWindowFrameRestorationTests {
         let storedFrame = NSRect(x: 150, y: 120, width: 530, height: 760)
         Self.storeFrame(storedFrame, under: toolbarAutosaveName)
 
-        let controller = ToolbarTopLeftProbeWindowController(configuration: Self.toolbarConfiguration, pages: Self.probePages)
+        let controller = ToolbarTopLeftProbeWindowController(
+            configuration: SettingsConfiguration(style: .toolbar, background: background),
+            pages: Self.probePages
+        )
 
         let window = try #require(Self.loadedWindow(of: controller))
         #expect(window.frame.minX == storedFrame.minX)
@@ -162,8 +169,8 @@ struct SettingsWindowFrameRestorationTests {
         #expect(window.frame.height < storedFrame.height, "the one-line page should set a short window, got \(window.frame.height) pt")
     }
 
-    @Test("a restored toolbar window taller than the stored one stays on the screen")
-    func toolbarStyleRestoredWindowStaysOnScreen() throws {
+    @Test("a restored toolbar window taller than the stored one stays on the screen", arguments: toolbarBackgrounds)
+    func toolbarStyleRestoredWindowStaysOnScreen(background: SettingsConfiguration.Background) throws {
         let typeName = Self.autosaveName(for: ToolbarOnScreenProbeWindowController.self)
         let toolbarAutosaveName = "\(typeName).toolbar"
         let toolbarDefaultsKey = Self.defaultsKey(for: toolbarAutosaveName)
@@ -188,7 +195,10 @@ struct SettingsWindowFrameRestorationTests {
                 },
             ]
         }
-        let controller = ToolbarOnScreenProbeWindowController(configuration: Self.toolbarConfiguration, pages: tallPages)
+        let controller = ToolbarOnScreenProbeWindowController(
+            configuration: SettingsConfiguration(style: .toolbar, background: background),
+            pages: tallPages
+        )
 
         let window = try #require(Self.loadedWindow(of: controller))
         #expect(window.frame.height > storedFrame.height)

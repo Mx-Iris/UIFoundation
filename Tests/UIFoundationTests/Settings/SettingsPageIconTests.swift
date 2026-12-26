@@ -54,6 +54,7 @@ struct SettingsPageIconSidebarTintTests {
 
     private static func renderedRow<Icon: View>(
         appearance: NSAppearance.Name,
+        background: SettingsConfiguration.Background = .standard,
         @ViewBuilder icon: () -> Icon
     ) async throws -> RenderedRow {
         let sidebar = List {
@@ -62,6 +63,7 @@ struct SettingsPageIconSidebarTintTests {
             } icon: {
                 icon()
             }
+            .settingsSidebarIconTint(for: background)
         }
         .listStyle(.sidebar)
         .frame(width: 240, height: 80)
@@ -127,6 +129,17 @@ struct SettingsPageIconSidebarTintTests {
             SettingsPageIcon(.plainSymbol("square.fill", tint: Color(red: 1, green: 0, blue: 0)), size: 20)
         }
         #expect(row.redPixelCount > 50, "the glyph should be drawn in its own red tint")
+    }
+
+    @Test("on glass a tinted symbol keeps its colour and a badge its fill", arguments: appearances)
+    func colouredIconsKeepTheirColourOnGlass(appearance: NSAppearance.Name) async throws {
+        let red = Color(red: 1, green: 0, blue: 0)
+        for icon in [SettingsPage.Icon.plainSymbol("square.fill", tint: red), .symbol("square.fill", tint: red)] {
+            let row = try await Self.renderedRow(appearance: appearance, background: .glass) {
+                SettingsPageIcon(icon, size: 20)
+            }
+            #expect(row.redPixelCount > 50, "\(icon) lost its red")
+        }
     }
 
     @Test("a badge icon keeps its own fill", arguments: appearances)

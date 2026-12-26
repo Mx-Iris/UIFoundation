@@ -65,6 +65,63 @@ struct SettingsToolbarPageTests {
         #expect(cappedHeight == 200)
     }
 
+    /// Not a whole number of points tall, on a glass window that hangs macOS 26 as it opens.
+    @Test("on glass a page is a whole number of points tall", arguments: [40, 40.25, 40.5, 40.75])
+    func glassPageIsAWholeNumberOfPointsTall(rowHeight: CGFloat) {
+        let page = SettingsPage("Fraction", plainSymbol: "gearshape") {
+            SettingsForm { Text("Row").frame(height: rowHeight) }
+        }
+        func height(on background: SettingsConfiguration.Background) -> CGFloat {
+            Self.fittingSize(of: SettingsToolbarPage(
+                page: page,
+                width: Self.pageWidth,
+                maximumHeight: Self.unlimitedHeight,
+                background: background
+            )).height
+        }
+
+        let glassHeight = height(on: .glass)
+        // The hosting view rounds the standard page's height itself, down as well as up.
+        let standardHeight = height(on: .standard)
+        #expect(glassHeight == glassHeight.rounded(), "\(glassHeight) pt")
+        #expect(glassHeight >= standardHeight && glassHeight <= standardHeight + 1, "glass \(glassHeight) pt, standard \(standardHeight) pt")
+    }
+
+    /// The height a two-row page takes on `background` when offered its own and `excess` more,
+    /// beside its own.
+    private static func heights(
+        offeringExcess excess: CGFloat,
+        background: SettingsConfiguration.Background
+    ) -> (taken: CGFloat, own: CGFloat) {
+        let hostingController = NSHostingController(rootView: SettingsToolbarPage(
+            page: formPage(rows: 2),
+            width: pageWidth,
+            maximumHeight: unlimitedHeight,
+            background: background
+        ))
+        let ownHeight = hostingController.view.fittingSize.height
+        let offeredSize = CGSize(width: pageWidth, height: max(0, ownHeight + excess))
+        return (hostingController.sizeThatFits(in: offeredSize).height, ownHeight)
+    }
+
+    @Test("on glass a page takes up the few points its window leaves over", arguments: [0.25, 1, 8, 16])
+    func glassPageTakesUpWhatItsWindowLeavesOver(leftover: CGFloat) {
+        let onGlass = Self.heights(offeringExcess: leftover, background: .glass)
+        #expect(onGlass.taken == onGlass.own + leftover)
+
+        let onStandard = Self.heights(offeringExcess: leftover, background: .standard)
+        #expect(onStandard.taken == onStandard.own)
+    }
+
+    /// Offered nothing, too little, or far more than a window leaves over: what a window asks with
+    /// to find its size.
+    @Test("on glass a page still sizes its window by its own height", arguments: [-10_000, -10, 0, 17, 40, 10_000])
+    func glassPageKeepsItsOwnHeightOtherwise(excess: CGFloat) {
+        let heights = Self.heights(offeringExcess: excess, background: .glass)
+        #expect(heights.taken == heights.own)
+        #expect(heights.own == Self.heights(offeringExcess: 0, background: .standard).own)
+    }
+
     @Test("the page is as wide as it is told")
     func widthIsTheConfiguredPageWidth() {
         #expect(Self.toolbarPageSize(rows: 2).width == Self.pageWidth)

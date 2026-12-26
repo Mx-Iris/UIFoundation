@@ -24,6 +24,7 @@ final class SettingsTabViewController: NSTabViewController {
     private let navigator: SettingsNavigator
 
     private let pageWidth: CGFloat
+    private let background: SettingsConfiguration.Background
 
     /// True while `viewDidLoad` adds the tab items. `NSTabView` selects the first item it is
     /// given and reports that through `tabView(_:didSelect:)`; passed on, it would record a
@@ -41,6 +42,7 @@ final class SettingsTabViewController: NSTabViewController {
         self.pages = pages
         self.navigator = navigator
         self.pageWidth = configuration.pageWidth
+        self.background = configuration.background
         super.init(nibName: nil, bundle: nil)
 
         // Before anything loads the view: the style decides what view it builds.
@@ -62,11 +64,18 @@ final class SettingsTabViewController: NSTabViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
 
+        installBackground()
+
         let maximumHeight = SettingsToolbarPage.maximumHeight(on: nil)
         isBuildingTabs = true
         for page in pages {
             let hostingController = NSHostingController(
-                rootView: SettingsToolbarPage(page: page, width: pageWidth, maximumHeight: maximumHeight)
+                rootView: SettingsToolbarPage(
+                    page: page,
+                    width: pageWidth,
+                    maximumHeight: maximumHeight,
+                    background: background
+                )
             )
             hostingController.sizingOptions = [.preferredContentSize]
             hostingController.title = page.title
@@ -84,6 +93,17 @@ final class SettingsTabViewController: NSTabViewController {
         isBuildingTabs = false
 
         observeNavigator()
+    }
+
+    /// One sheet of glass below the tab view, not one per page: it stays where it is while the
+    /// pages change over it. It reaches under the toolbar because the window's content does —
+    /// see `SettingsWindowController.styleMask(for:)`.
+    private func installBackground() {
+        guard let material = background.material else { return }
+        let effectView = SettingsBackgroundMaterial.makeEffectView(material: material)
+        effectView.frame = view.bounds
+        effectView.autoresizingMask = [.width, .height]
+        view.addSubview(effectView, positioned: .below, relativeTo: nil)
     }
 
     override func viewWillAppear() {

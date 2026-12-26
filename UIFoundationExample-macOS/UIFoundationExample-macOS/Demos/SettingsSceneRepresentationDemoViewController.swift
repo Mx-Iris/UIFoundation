@@ -25,8 +25,9 @@ protocol SettingsSceneRepresentationPresenting: AnyObject {
 /// `AppDelegate` owns this object for the lifetime of the process and the demo
 /// controller only asks it to present a page.
 ///
-/// Because the scene is registered at launch, its style is picked at launch too:
-/// pass `-SettingsSceneStyle toolbar` to see the pages as toolbar tabs.
+/// Because the scene is registered at launch, its style and background are picked at
+/// launch too: pass `-SettingsSceneStyle toolbar` to see the pages as toolbar tabs, and
+/// `-SettingsSceneBackground glass` or `thickGlass` to see them on glass.
 /// `UserDefaults` reads launch arguments of that shape as defaults.
 @available(macOS 26.0, *)
 @MainActor
@@ -38,13 +39,21 @@ final class SettingsSceneRepresentationExample: SettingsSceneRepresentationPrese
     /// The launch argument that switches the scene to the toolbar style.
     static let styleDefaultsKey = "SettingsSceneStyle"
 
+    /// The launch argument that puts the scene on glass.
+    static let backgroundDefaultsKey = "SettingsSceneBackground"
+
     init() {
         let navigator = SettingsNavigator(initialPageID: SettingsSceneRepresentationExamplePage.registration.rawValue)
         let style: SettingsConfiguration.Style = UserDefaults.standard.string(forKey: Self.styleDefaultsKey) == "toolbar"
             ? .toolbar
             : .sidebar
+        let background: SettingsConfiguration.Background = switch UserDefaults.standard.string(forKey: Self.backgroundDefaultsKey) {
+        case "glass": .glass
+        case "thickGlass": .thickGlass
+        default: .standard
+        }
         let settingsScene = SettingsScene(
-            configuration: SettingsConfiguration(style: style, sidebarIconSize: 15),
+            configuration: SettingsConfiguration(style: style, background: background, sidebarIconSize: 15),
             navigator: navigator
         ) {
             SettingsPage(
