@@ -563,7 +563,7 @@ which view gets built.
 `SettingsConfiguration(background: .glass)` draws the window on one sheet of frosted glass: the
 desktop and the windows behind show through, blurred, and the cards of the forms float on it. Both
 styles and all three entry points honour it, and the pages need no change
-([proposal](Evolutions/draft-settings-glass-background.md)):
+([Evolution 0056](Evolutions/0056-settings-glass-background.md)):
 
 ```swift
 SettingsWindowController(configuration: SettingsConfiguration(title: "Settings", background: .glass)) {

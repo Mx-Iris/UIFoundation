@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 设置窗口的玻璃样式</title>
+<title>0056 - 设置窗口的玻璃样式</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,16 +177,16 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 设置窗口的玻璃样式</h1>
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">0056</span></p>
+  <h1><span class="proposal-number">0056</span> 设置窗口的玻璃样式</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-26</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-settings-glass-background.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0056-settings-glass-background.md</code></dd></div>
     <div><dt>关联提案</dt><dd><a href="0007-settings-scene.md">0007</a>（<code>SettingsScene</code>）、<a href="0008-top-level-settings-configuration.md">0008</a>（<code>SettingsConfiguration</code>）、<a href="0047-settings-toolbar-style.md">0047</a>（工具栏标签样式）、<a href="0053-sidebar-plain-symbol-tint.md">0053</a>（侧栏单色图标的着色）</dd></div>
-    <div><dt>实现分支</dt><dd><code>feature/settings-glass-background</code></dd></div>
+    <div><dt>实现分支 / PR</dt><dd><code>feature/settings-glass-background</code></dd></div>
     <div><dt>配套文档</dt><dd>使用指南 <a href="../SettingsWindow.md"><code>SettingsWindow.md</code></a> 的「Glass background」一节</dd></div>
   </dl>
 </header>
@@ -777,7 +777,7 @@ return CGSize(width: idealSize.width, height: wholeHeight)</code></pre>
 <section id="log">
   <h2>决策日志</h2>
 <details>
-<summary>14 条，最近一条：实现完成</summary>
+<summary>15 条，最近一条：Implemented</summary>
 <div class="details-body">
 <div class="table-wrap">
 <table>
@@ -797,6 +797,7 @@ return CGSize(width: idealSize.width, height: wholeHeight)</code></pre>
 <tr><td class="numeric">2026-12-26</td><td>侧栏图标的单色只靠截图验收</td><td>颜色由系统合成时才上，测试进程里渲染不出来，图层也看不出差别</td></tr>
 <tr><td class="numeric">2026-12-26</td><td><code>MainMenuTests</code> 随这次一起改</td><td>它断言 Windows 菜单只有一项，而 AppKit 会列出当时开着的窗口；新增的窗口测试让它更常撞上，改成主动开一个窗口、只核对分隔线以上</td></tr>
 <tr><td class="numeric">2026-12-26</td><td>实现完成</td><td>自审三轮，验收与测试见「实测结果」；待用户看过后收尾</td></tr>
+<tr><td class="numeric">2026-12-26</td><td>Implemented</td><td>用户看过后收尾，合进 <code>main</code>，编号 0056。使用指南已同批更新；原因与坑都写在指南里，不另写实现说明；没有新术语；插件 skill 不讲设置窗口的配置，不用改</td></tr>
 </tbody>
 </table>
 </div>
