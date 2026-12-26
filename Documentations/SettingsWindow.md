@@ -5,7 +5,8 @@
 > forms, and a settings model that persists itself. The host writes an `@Observable` reference model
 > and a list of pages; saving, debouncing, loading and change notification come with the box.
 > A search field finds pages, and the settings a page declares, then opens the page, scrolls to the
-> setting and briefly outlines it ([§ Search](#search)).
+> setting and briefly outlines it ([§ Search](#search)). One more configuration value draws the
+> window on frosted glass ([§ Glass background](#glass-background)).
 >
 > Ships behind the opt-in SPM trait `Settings`, in two modules — `UIFoundationSettings` (the model
 > layer) and `UIFoundationSettingsUI` (the presentation layer). The model layer builds on every
@@ -28,6 +29,7 @@
 - [3. Reading and writing settings](#3-reading-and-writing-settings)
 - [4. Choosing a presentation](#4-choosing-a-presentation)
   - [Toolbar style](#toolbar-style)
+  - [Glass background](#glass-background)
 - [5. Page navigation](#5-page-navigation)
   - [Search](#search)
 - [6. Persistence](#6-persistence)
@@ -324,14 +326,15 @@ Both full presentations come from [Evolution 0007](Evolutions/0007-settings-scen
 share one initializer shape, one public configuration and one public navigator.
 
 `SettingsConfiguration` is the single place for window and sidebar customization
-([Evolution 0008](Evolutions/0008-top-level-settings-configuration.md)): window title, style and
-size, sidebar width and icon size, navigation-control visibility, and search-field visibility.
+([Evolution 0008](Evolutions/0008-top-level-settings-configuration.md)): window title, style,
+background and size, sidebar width and icon size, navigation-control visibility, and search-field visibility.
 The same value can be passed to all three entry points:
 
 ```swift
 let configuration = SettingsConfiguration(
     title: "Settings",
     style: .sidebar,                 // or .toolbar — see "Toolbar style" below
+    background: .standard,           // or .glass, .thickGlass — see "Glass background" below
     contentWidth: 715,
     minimumContentHeight: 400,
     sidebarWidth: 185,
@@ -458,6 +461,7 @@ sidebar `Label` does: the app's accent colour, white in a selected row — the l
 settings sidebars. Apple documents that `listItemTint(_:)` on the list changes that colour; this library has
 measured only that an inactive window draws the glyph grey whatever the list tint says. Pass a `tint` to colour
 it the same in every row, selected or not. In the toolbar style the glyph is a template image the toolbar tints either way.
+On a [glass background](#glass-background) an untinted glyph is drawn in one neutral colour instead of the accent colour.
 On iOS, Mac Catalyst and visionOS an untinted glyph stays in the primary label colour.
 
 `.plainSymbol` is not the same as `.symbol(name, tint: .clear)`: clearing the tint removes the badge
@@ -551,6 +555,75 @@ tab view as it loads, which selects the first one again and reports it — a win
 `viewDidLoad`, and that first selection is kept from the navigator inside the same synchronous call.
 And the tab style is set in the initializer, before anything loads the view, because it decides
 which view gets built.
+
+### Glass background
+
+`SettingsConfiguration(background: .glass)` draws the window on one sheet of frosted glass: the
+desktop and the windows behind show through, blurred, and the cards of the forms float on it. Both
+styles and all three entry points honour it, and the pages need no change
+([proposal](Evolutions/draft-settings-glass-background.md)):
+
+```swift
+SettingsWindowController(configuration: SettingsConfiguration(title: "Settings", background: .glass)) {
+    SettingsPage("General", id: "general", plainSymbol: "gearshape") { GeneralPage() }
+    SettingsPage("Updates", id: "updates", plainSymbol: "arrow.down.circle") { UpdatesPage() }
+}
+```
+
+| Value | The window is drawn on |
+|---|---|
+| `.standard` (default) | The system's opaque window background. |
+| `.glass` | Glass that lets the colours and the light of the desktop through. Secondary text loses some contrast over a busy desktop, most of all in the light appearance. |
+| `.thickGlass` | Glass that lets less through, so text stays clearer. |
+
+Like the style it is read once, when the window, scene or root view is created.
+
+**The glass is a system blur material, not a Liquid Glass view.** It is an `NSVisualEffectView` that
+blends behind the window — `.hudWindow` for `.glass`, `.underWindowBackground` for `.thickGlass` —
+and it works from macOS 14. An `NSGlassEffectView` the size of a window was tried: it blurs so
+little that the pattern of a wallpaper shows through the text. The window itself stays opaque and
+keeps its background colour; nothing about it is changed. The glass stays in a window that is not
+key, as the system's own sidebar does.
+
+What else looks different on glass:
+
+- **The sidebar keeps the system's own material.** On macOS 27 it is flush with the window, a
+  hairline away from the page; on macOS 26 the system draws it as a raised, rounded panel.
+- **Untinted icons are one neutral colour.** A `.plainSymbol` without a `tint` takes the accent
+  colour on the standard background and a neutral one on glass. Tinted symbols and badges keep
+  theirs. The selected row follows the system either way: the accent colour while the sidebar has
+  the focus, grey otherwise.
+- **A toolbar-style window runs its content under the title bar** (`.fullSizeContentView`), so the
+  title bar and the page are one sheet. The pages still start below the toolbar and the window is as
+  tall as on the standard background.
+- **A page loses its opaque fill, and nothing else.** `SettingsForm`, a bare `Form` and a `List` all
+  do, the pages a page pushes included. The cards, and a `TextEditor` or list inside a form, keep
+  theirs; so does anything the page fills itself, which then covers the glass.
+- **An embedded `SettingsRootView`** has the glass under itself only, and shows what is behind the
+  window, not what is behind the panel in the host's window.
+
+**In the toolbar style the selected tab can be hard to read.** The system draws it in the accent
+colour. With a dark accent colour — one that follows the wallpaper, say — on glass in the dark
+appearance, the selected tab's icon and label all but disappear (measured on macOS 27.2; the default
+blue is fine). No public API changes only that colour, so a host whose users will meet it is better
+off with the sidebar style or the standard background. The sidebar style does not have the problem.
+
+**Where the page's fill is removed must not move.** It is `scrollContentBackground(.hidden)`, and
+putting it in the obvious place fails without a word, on part of the pages only (measured on macOS
+27.2):
+
+- In the sidebar style it is **around the `NavigationSplitView`**. Inside the detail column it
+  reaches the page but not the pages that page pushes: a `NavigationStack` in there gives them the
+  environment from outside the split view, custom values included, and they turn opaque.
+- In the toolbar style it is **on each page**. Around the `TabView` it never reaches the tabs of a
+  `Settings` scene.
+- For `.standard` neither modifier is applied, not even as `.automatic`: that would override a value
+  a host set around an embedded root view.
+
+Not verified: how it looks on macOS 14 and 15, where every API used exists.
+
+A screenshot of one window cannot show any of this: a capture of the window alone draws what is
+behind the material as flat grey. Capture a region of the screen instead.
 
 ### On iOS, Mac Catalyst and visionOS
 
@@ -1467,6 +1540,12 @@ exit condition fails — and records one more when `DONE` is missing, so a child
 with status 0 fails instead of passing silently. The child waits by yielding, not sleeping, and lets
 the main queue drain once the window is found: the chrome configurator restyles the window from a
 queued block, and a check made before it runs would pass whatever the configurator does.
+
+`SettingsBackgroundTests` guards the [glass background](#glass-background): one sheet under the
+whole window, title bar included, under the tabs of a toolbar window as they change, and no page —
+a pushed one or a bare `Form` included — filling itself in front of it. The scene has a test per style
+in `SettingsSceneTests`, the neutral icons are in `SettingsPageIconTests`, and the toolbar window's
+heights, titles and restored position run on glass too.
 
 `SettingsToolbarWindowTests` keeps real time out of its waits with a test hook: it sets the tab view
 controller's `transitionOptions` to `[]`, so a tab switch resizes the window at once instead of
