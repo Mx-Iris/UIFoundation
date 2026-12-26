@@ -126,6 +126,7 @@
 | `Tests/UIFoundationTests/Settings/SettingsWindowFrameRestorationTests.swift` | 修改 | 位置恢复在玻璃底色下也跑一遍 | 步骤 3 的行为 | 3 |
 | `Tests/UIFoundationTests/Settings/SettingsToolbarWindowTests.swift` | 修改 | 玻璃底色下窗口高度、打开时的高度、标题与切换标签不变 | 步骤 3 的行为 | 3 |
 | `Tests/UIFoundationTests/Settings/SettingsSceneTests.swift` | 修改 | 玻璃底色的 scene：底材铺满窗口 | 步骤 3 的行为 | 3 |
+| `Tests/UIFoundationTests/MainMenuTests.swift` | 修改 | 重建 Windows 菜单的测试不再受别的套件开着的窗口影响 | 新的窗口测试让它更容易失败 | 3 |
 | `UIFoundationExample-macOS/UIFoundationExample-macOS/Demos/SettingsDemoViewController.swift` | 修改 | 样式控件旁加「Standard / Glass / Thick Glass」 | 演示 | 4 |
 | `UIFoundationExample-macOS/UIFoundationExample-macOS/Demos/SettingsSceneRepresentationDemoViewController.swift` · `SettingsSceneRepresentationExample` | 修改 | 读启动参数 `-SettingsSceneBackground glass` 或 `thickGlass` | scene 在启动时注册，只能这样选 | 4 |
 | `Documentations/SettingsWindow.md` | 修改 | 新增「Glass background」一节；§4 的配置示例；写明去底色的两个位置不能挪；§8 的测试说明 | 指南与行为同批 | 5 |
@@ -437,7 +438,7 @@ return CGSize(width: idealSize.width, height: wholeHeight)
 C1. **检查点：两种样式、三个入口都能用** —— 依赖：步骤 2、3
    - 验收：在 macOS 27 与 macOS 26 虚拟机上，用验收程序各截一遍 `.glass` 的侧栏窗口、工具栏窗口、scene、嵌入面板 → 都透出背后内容、文字可读；完整测试按既有的分段方式跑完，每段都有汇总行
    - 证据：macOS 27.2.1 与 26.6.2 各截侧栏窗口、工具栏窗口、scene 两种样式、嵌入面板，都透、文字可读；「减弱透明度」在 26.6.2 上变成不透明
-   - 证据：全 trait 分四段跑完，每段有汇总行；失败两条与 `main` 相同，见实测结果
+   - 证据：全 trait 分四段跑完，每段有汇总行，结果见「实测结果」
 
 4. **示例 App** —— 两个 demo 文件
    - 依赖：步骤 3
@@ -458,7 +459,20 @@ C1. **检查点：两种样式、三个入口都能用** —— 依赖：步骤 
 
 ## 实测结果
 
-实现后填写。
+最终代码在 MacBook Pro（macOS 27.2.1、Xcode 27.2）上的验证：
+
+| 跑了什么 | 结果 |
+|---|---|
+| `Settings` trait，设置相关的 28 个套件 | 291 个测试全过 |
+| 全 trait，四段合计 | 除下面一条外全过；最大的一段 983 个测试、121 个套件 |
+| `QuickActionBarPresentationTests` 第 35 行 | 失败，同一台机器上的 `main` 也失败在同一行，与本提案无关 |
+| 示例 App | @@EXAMPLE@@ |
+
+默认外观与 `main` 比对：窗口控制器的工具栏样式、scene 的工具栏样式逐像素相同；侧栏样式的差异只在系统侧栏玻璃的范围内，`main` 自己两次截图也有同样的波动。
+
+与预期不符的三处，都在验收里才发现，已改进正文：工具栏页面高度带小数时 macOS 26 卡死、macOS 27 标题栏变实心；玻璃窗口打开时先高 8 点再缩回；macOS 26 的工具栏样式标题栏始终是实心的。
+
+没做的验证：macOS 14、15 上没有看过；工具栏样式长页面只看过静止的滚动位置，没有看过滚动过程。
 
 ## 后续项
 
@@ -482,3 +496,4 @@ C1. **检查点：两种样式、三个入口都能用** —— 依赖：步骤 
 | 2026-12-26 | macOS 26 的工具栏样式保留实心标题栏 | 否了 `titlebarAppearsTransparent`：滚动的内容会和标题、标签叠在一起 |
 | 2026-12-26 | 嵌入面板的底材只向上下伸出 | 审查发现它会伸到宿主自己的侧栏下面，实测成立 |
 | 2026-12-26 | 侧栏图标的单色只靠截图验收 | 颜色由系统合成时才上，测试进程里渲染不出来，图层也看不出差别 |
+| 2026-12-26 | `MainMenuTests` 随这次一起改 | 它断言 Windows 菜单只有一项，而 AppKit 会列出当时开着的窗口；新增的窗口测试让它更常撞上，改成主动开一个窗口、只核对分隔线以上 |
