@@ -40,12 +40,15 @@ struct SettingsBackgroundMaterial: NSViewRepresentable {
 extension View {
     /// Puts the glass of `background` under this view, title bar included. The standard
     /// background adds nothing.
+    ///
+    /// Only the vertical safe area is ignored: that is where the title bar is. To the sides an
+    /// embedded root view can have the host's own sidebar, which the glass must not run under.
     @ViewBuilder
     func settingsBackground(_ background: SettingsConfiguration.Background) -> some View {
         if let material = background.material {
             self.background {
                 SettingsBackgroundMaterial(material: material)
-                    .ignoresSafeArea()
+                    .ignoresSafeArea(edges: .vertical)
                     .accessibilityHidden(true)
             }
         } else {

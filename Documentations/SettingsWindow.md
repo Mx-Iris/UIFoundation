@@ -458,8 +458,8 @@ SettingsPage("General", id: "general", plainSymbol: "gearshape") { GeneralPage()
 
 On macOS, a `.plainSymbol` glyph without a `tint` takes the sidebar's own colour, as the icon of a
 sidebar `Label` does: the app's accent colour, white in a selected row — the look of Xcode's and Finder's
-settings sidebars. Apple documents that `listItemTint(_:)` on the list changes that colour; this library has
-measured only that an inactive window draws the glyph grey whatever the list tint says. Pass a `tint` to colour
+settings sidebars. Apple documents `listItemTint(_:)` as changing that colour; measured on macOS 27.2, it does so
+on a row and has no effect on the list, and an inactive window draws the glyph grey either way. Pass a `tint` to colour
 it the same in every row, selected or not. In the toolbar style the glyph is a template image the toolbar tints either way.
 On a [glass background](#glass-background) an untinted glyph is drawn in one neutral colour instead of the accent colour.
 On iOS, Mac Catalyst and visionOS an untinted glyph stays in the primary label colour.
@@ -576,7 +576,9 @@ SettingsWindowController(configuration: SettingsConfiguration(title: "Settings",
 | `.glass` | Glass that lets the colours and the light of the desktop through. Secondary text loses some contrast over a busy desktop, most of all in the light appearance. |
 | `.thickGlass` | Glass that lets less through, so text stays clearer. |
 
-Like the style it is read once, when the window, scene or root view is created.
+The window controller and the scene read it once, when they are created. An embedded
+`SettingsRootView` follows the value it is given; going from the standard background to glass, or
+back, rebuilds its content, and a page's `@State` starts over.
 
 **The glass is a system blur material, not a Liquid Glass view.** It is an `NSVisualEffectView` that
 blends behind the window — `.hudWindow` for `.glass`, `.underWindowBackground` for `.thickGlass` —
@@ -597,10 +599,12 @@ What else looks different on glass:
   title bar and the page are one sheet. The pages still start below the toolbar and the window is as
   tall as on the standard background.
 - **A page loses its opaque fill, and nothing else.** `SettingsForm`, a bare `Form` and a `List` all
-  do, the pages a page pushes included. The cards, and a `TextEditor` or list inside a form, keep
-  theirs; so does anything the page fills itself, which then covers the glass.
-- **An embedded `SettingsRootView`** has the glass under itself only, and shows what is behind the
-  window, not what is behind the panel in the host's window.
+  do, the pages a page pushes included. The cards, and a `TextEditor` inside a form, keep theirs; so
+  does anything the page fills itself, which then covers the glass. A `TextEditor` that is not in a
+  form is what loses its fill on a page without one: give it back with
+  `.scrollContentBackground(.visible)` on the editor.
+- **An embedded `SettingsRootView`** has the glass under itself only, never under a host's sidebar
+  beside it, and shows what is behind the window, not what is behind the panel in the host's window.
 
 **In the toolbar style the selected tab can be hard to read.** The system draws it in the accent
 colour. With a dark accent colour — one that follows the wallpaper, say — on glass in the dark
@@ -620,7 +624,8 @@ putting it in the obvious place fails without a word, on part of the pages only 
 - For `.standard` neither modifier is applied, not even as `.automatic`: that would override a value
   a host set around an embedded root view.
 
-Not verified: how it looks on macOS 14 and 15, where every API used exists.
+Not verified: how it looks on macOS 14 and 15, where every API used exists, and with Reduce
+Transparency on, where the system is expected to draw the material opaque.
 
 A screenshot of one window cannot show any of this: a capture of the window alone draws what is
 behind the material as flat grey. Capture a region of the screen instead.

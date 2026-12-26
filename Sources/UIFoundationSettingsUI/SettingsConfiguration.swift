@@ -44,7 +44,8 @@ public struct SettingsConfiguration {
     /// ```
     ///
     /// A page needs no change for either glass: its form keeps its cards and loses only the
-    /// opaque fill around them. Anything a page fills itself stays as opaque as it was.
+    /// opaque fill around them. Anything a page fills itself stays as opaque as it was; a
+    /// `TextEditor` outside a form is not such a thing, and loses its fill like a form does.
     public struct Background: Hashable, Sendable {
         /// The system's opaque window background. The default.
         public static let standard = Background(kind: .standard)
@@ -83,8 +84,11 @@ public struct SettingsConfiguration {
     /// root view is created.
     public var style: Style
 
-    /// What the window is drawn on, in either style. Read once, when the window, scene or root
-    /// view is created.
+    /// What the window is drawn on, in either style.
+    ///
+    /// A window controller or a scene reads it once, when created. An embedded
+    /// ``SettingsRootView`` takes the value it is given with every update; going from the standard
+    /// background to a glass one, or back, rebuilds its content.
     public var background: Background
 
     /// Fixed width of the settings window's content in the ``Style/sidebar`` style.
