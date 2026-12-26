@@ -1,5 +1,6 @@
 #if Settings && os(macOS)
 
+import AppKit
 import SwiftUI
 import Testing
 
@@ -80,6 +81,34 @@ struct SettingsConfigurationTests {
         #expect(configuration.style == .toolbar)
         #expect(controller.configuration.style == .toolbar)
         #expect(settingsScene.configuration.style == .toolbar)
+    }
+
+    @Test("the default background is the opaque one, and the three backgrounds differ")
+    func defaultBackgroundIsStandard() {
+        #expect(SettingsConfiguration().background == .standard)
+        #expect(Set([SettingsConfiguration.Background.standard, .glass, .thickGlass]).count == 3)
+    }
+
+    @Test("only the glass backgrounds have a material, each its own")
+    func onlyGlassBackgroundsHaveAMaterial() {
+        #expect(SettingsConfiguration.Background.standard.material == nil)
+        #expect(SettingsConfiguration.Background.glass.material == .hudWindow)
+        #expect(SettingsConfiguration.Background.thickGlass.material == .underWindowBackground)
+    }
+
+    @Test("the background survives the initializer and reaches every entry point")
+    func backgroundRoundTripsThroughInitializer() {
+        let configuration = SettingsConfiguration(style: .toolbar, background: .thickGlass)
+        let controller = SettingsWindowController(configuration: configuration) {
+            SettingsPage("General", symbol: "gearshape") { Text("general") }
+        }
+        let settingsScene = SettingsScene(configuration: configuration) {
+            SettingsPage("General", symbol: "gearshape") { Text("general") }
+        }
+
+        #expect(configuration.style == .toolbar)
+        #expect(controller.configuration.background == .thickGlass)
+        #expect(settingsScene.configuration.background == .thickGlass)
     }
 
     @Test("a toolbar page is as wide as the sidebar style's detail column")
