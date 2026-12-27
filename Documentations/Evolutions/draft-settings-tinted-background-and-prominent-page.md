@@ -304,6 +304,7 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
 | MacBook Pro（macOS 27.2.1），全部 trait 一起编译 | 通过，含 `AppKitPlus` |
 | 同上，设置相关的 33 个套件，分 11 组各自跑 | 334 个测试全过 |
 | 同上，其余套件分 4 段 | 除 `QuickActionBarPresentationTests` 第 35 行外全过，那一行 `main` 上也失败 |
+| 示例 App（MacBook Pro） | 编译成功。上游 `swift-tree-sitter` 没有 0.25 版的标签，在临时副本里钉到原来 0.25.0 的提交上再编，仓库里没有改 |
 | macOS 26.6.2 虚拟机，`Settings` trait，设置相关的 33 个套件加宏的 1 个 | 351 个测试，除下面两行外全过；新增与改过的测试都在内 |
 | `SettingsToolbarWindowTests` 的 5 处失败 | `main` 在同一台虚拟机上失败在同样的行、同样的数字，与本提案无关 |
 | `SettingsBackgroundTests` 第 237 行（嵌入面板的玻璃范围） | 同上，`main` 也失败 |

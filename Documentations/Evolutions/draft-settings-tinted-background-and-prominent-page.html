@@ -654,6 +654,7 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
 <tr><td>MacBook Pro（macOS 27.2.1），全部 trait 一起编译</td><td>通过，含 <code>AppKitPlus</code></td></tr>
 <tr><td>同上，设置相关的 33 个套件，分 11 组各自跑</td><td>334 个测试全过</td></tr>
 <tr><td>同上，其余套件分 4 段</td><td>除 <code>QuickActionBarPresentationTests</code> 第 35 行外全过，那一行 <code>main</code> 上也失败</td></tr>
+<tr><td>示例 App（MacBook Pro）</td><td>编译成功。上游 <code>swift-tree-sitter</code> 没有 0.25 版的标签，在临时副本里钉到原来 0.25.0 的提交上再编，仓库里没有改</td></tr>
 <tr><td>macOS 26.6.2 虚拟机，<code>Settings</code> trait，设置相关的 33 个套件加宏的 1 个</td><td>351 个测试，除下面两行外全过；新增与改过的测试都在内</td></tr>
 <tr><td><code>SettingsToolbarWindowTests</code> 的 5 处失败</td><td><code>main</code> 在同一台虚拟机上失败在同样的行、同样的数字，与本提案无关</td></tr>
 <tr><td><code>SettingsBackgroundTests</code> 第 237 行（嵌入面板的玻璃范围）</td><td>同上，<code>main</code> 也失败</td></tr>
