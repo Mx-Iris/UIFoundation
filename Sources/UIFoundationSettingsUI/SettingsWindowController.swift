@@ -194,17 +194,20 @@ open class SettingsWindowController: XiblessWindowController<SettingsWindow> {
         }
     }
 
-    /// Redraws a window that is loaded, its top-left corner staying where it is.
+    /// Redraws a window that is loaded, in the frame it has.
     private func updateWindowBackground() {
-        let topLeft = NSPoint(x: contentWindow.frame.minX, y: contentWindow.frame.maxY)
+        let frame = contentWindow.frame
         applyWindowBackground()
         switch configuration.style.kind {
         case .sidebar:
             (contentViewController as? NSHostingController<SettingsWindowContent>)?.rootView = sidebarContent
         case .toolbar:
             (contentViewController as? SettingsTabViewController)?.background = configuration.background
+            // A page is as tall on every background, and so is the window. The layout that follows
+            // a change of the style mask says otherwise for a moment: it goes by an estimate of the
+            // toolbar's height, and made the window 11 pt shorter on macOS 26.6.
             contentWindow.layoutIfNeeded()
-            contentWindow.setFrameTopLeftPoint(topLeft)
+            contentWindow.setFrame(frame, display: true)
         }
     }
 

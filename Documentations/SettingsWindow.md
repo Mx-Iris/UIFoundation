@@ -6,13 +6,15 @@
 > and a list of pages; saving, debouncing, loading and change notification come with the box.
 > A search field finds pages, and the settings a page declares, then opens the page, scrolls to the
 > setting and briefly outlines it ([§ Search](#search)). One more configuration value draws the
-> window on frosted glass ([§ Glass background](#glass-background)).
+> window on frosted glass ([§ Glass background](#glass-background)) or in a colour of the app's
+> ([§ Tinted background](#tinted-background)), and a page can take the place the Apple Account has in
+> System Settings ([§ Prominent pages](#prominent-pages-and-setting-rows)).
 >
 > Ships behind the opt-in SPM trait `Settings`, in two modules — `UIFoundationSettings` (the model
 > layer) and `UIFoundationSettingsUI` (the presentation layer). The model layer builds on every
 > platform Observation does — macOS 14, iOS 17, Mac Catalyst 17, tvOS 17, watchOS 10, visionOS 1 —
 > and its sources are wrapped in `#if Settings`. In the presentation layer, what a page is written
-> with — `AppSettings`, `SettingsForm`, `SettingsPage`, `SettingsPageIcon` — builds on macOS 14, iOS 17,
+> with — `AppSettings`, `SettingsForm`, `SettingsRow`, `SettingsPage`, `SettingsPageIcon` — builds on macOS 14, iOS 17,
 > Mac Catalyst 17 and visionOS 1, so one SwiftUI page serves both; the hosts differ: the window on
 > macOS, `SettingsViewController` / `SettingsNavigationStack` on iOS, Mac Catalyst and visionOS
 > ([§ On iOS](#on-ios-mac-catalyst-and-visionos)). tvOS and watchOS get the store only.
@@ -30,6 +32,8 @@
 - [4. Choosing a presentation](#4-choosing-a-presentation)
   - [Toolbar style](#toolbar-style)
   - [Glass background](#glass-background)
+  - [Tinted background](#tinted-background)
+  - [Prominent pages and setting rows](#prominent-pages-and-setting-rows)
 - [5. Page navigation](#5-page-navigation)
   - [Search](#search)
 - [6. Persistence](#6-persistence)
@@ -110,9 +114,10 @@ settingsWindowController.showWindow(nil)
 ```
 
 A full worked example lives in the demo browser — `UIFoundationExample-macOS`, the **Settings
-Window** entry (`Demos/SettingsDemoViewController.swift`): a seven-page settings panel for an
+Window** entry (`Demos/SettingsDemoViewController.swift`): an eight-page settings panel for an
 imaginary workbench app in its own window, with a page list that changes with the settings
-themselves, and a row of host-side controls that drive the window's navigation from outside it.
+themselves, a prominent Server page made of `SettingsRow`s, and a row of host-side controls that drive
+the window's navigation and background from outside it.
 
 **Scoped to its own split view.** Embedding the panel inside an app that has its own sidebar leaves
 that sidebar exactly as the host configured it — see [§8](#sidebar-collapsing).
@@ -125,7 +130,7 @@ window. A module that only reads settings depends on `UIFoundationSettings` and 
 | Module | Contains |
 |---|---|
 | `UIFoundationSettings` | `SettingsStorage` / `FileSystemSettingsStorage`, `SettingsModel`, `SettingsStore`, `PersistentSettings`, the `@SettingsModel` / `@PersistenceIgnored` / `@CloudSynchronized` macros, `PersistedProperty`, and `SettingsCloudSynchronization`. Imports neither AppKit nor SwiftUI. |
-| `UIFoundationSettingsUI` | `SettingsWindowController` / `SettingsWindow`, `SettingsScene`, `SettingsRootView`, `SettingsConfiguration` (with its `Style`), `SettingsPage` + `@SettingsPageBuilder`, `SettingsForm`, `SettingsPageIcon`, `SettingsNavigator`, the `AppSettings` property wrapper, the `settingsStyle` environment value, `SettingsCloudSynchronizationToggle`, and search: `SettingsSearchItem` + `@SettingsSearchItemBuilder` and the `settingsSearchTarget(_:)` modifier. |
+| `UIFoundationSettingsUI` | `SettingsWindowController` / `SettingsWindow`, `SettingsScene`, `SettingsRootView`, `SettingsConfiguration` (with its `Style`), `SettingsPage` + `@SettingsPageBuilder`, `SettingsForm`, `SettingsRow`, `SettingsPageIcon`, `SettingsNavigator`, the `AppSettings` property wrapper, the `settingsStyle` environment value, `SettingsCloudSynchronizationToggle`, and search: `SettingsSearchItem` + `@SettingsSearchItemBuilder` and the `settingsSearchTarget(_:)` modifier. |
 
 Neither module joins the `UIFoundation` umbrella. That kept their macOS 14 floor off every consumer
 while the package deployed lower; the package floor is macOS 14 too now, and whether to fold them in
@@ -334,7 +339,7 @@ The same value can be passed to all three entry points:
 let configuration = SettingsConfiguration(
     title: "Settings",
     style: .sidebar,                 // or .toolbar — see "Toolbar style" below
-    background: .standard,           // or .glass, .thickGlass — see "Glass background" below
+    background: .standard,           // or .glass, .thickGlass, .tinted(…) — see the two sections below
     contentWidth: 715,
     minimumContentHeight: 400,
     sidebarWidth: 185,
@@ -578,9 +583,11 @@ SettingsWindowController(configuration: SettingsConfiguration(title: "Settings",
 | `.glass` | Glass that lets the colours and the light of the desktop through. Secondary text loses some contrast over a busy desktop, most of all in the light appearance. |
 | `.thickGlass` | Glass that lets less through, so text stays clearer. |
 
-The window controller reads it once, when it is created. A `SettingsScene` in an `App.body` and an
-embedded `SettingsRootView` follow the value they are given; going from the standard background to
-glass, or back, rebuilds the content, and a page's `@State` starts over.
+The background can change while the window is open. Set `SettingsWindowController.background`; a
+`SettingsScene` in an `App.body` and an embedded `SettingsRootView` follow the value they are given.
+The pages keep their state and the window its size. Only an embedded root view is different: going
+from the standard background to another one, or back, rebuilds its content, and a page's `@State`
+starts over.
 
 **The glass is a system blur material, not a Liquid Glass view.** It is an `NSVisualEffectView` that
 blends behind the window — `.hudWindow` for `.glass`, `.underWindowBackground` for `.thickGlass` —
@@ -630,8 +637,9 @@ putting it in the obvious place fails without a word, on part of the pages only 
   environment from outside the split view, custom values included, and they turn opaque.
 - In the toolbar style it is **on each page**. Around the `TabView` it never reaches the tabs of a
   `Settings` scene.
-- For `.standard` neither modifier is applied, not even as `.automatic`: that would override a value
-  a host set around an embedded root view.
+- For `.standard` an embedded root view gets neither, not even as `.automatic`: that would override a
+  value a host set around it. In this library's own windows it is `.automatic`, so that the page is
+  the same view on every background and is not rebuilt when the background changes.
 
 **A toolbar-style page on glass must be a whole number of points tall and fill its window.** A form's
 ideal height can have a fraction. With the content under the toolbar, macOS 26.6 then resizes the
@@ -652,6 +660,107 @@ With Reduce Transparency on, the system draws the glass as an opaque background 
 A screenshot of one window cannot show any of this: a capture of the window alone draws what is
 behind the material as flat grey. Capture a region of the screen instead.
 
+### Tinted background
+
+`SettingsConfiguration(background: .tinted(theme.backgroundColor))` draws the window in one opaque
+colour — title bar, sidebar and page — for an app whose other windows have the colour of a theme
+([Evolution draft](Evolutions/draft-settings-tinted-background-and-prominent-page.md)). Cards keep
+the system's translucent fill and float on it; the sidebar is a hairline away from the page on macOS
+27, an outlined panel of the same colour on macOS 26.
+
+```swift
+SettingsConfiguration(background: .tinted(theme.backgroundColor))
+
+// A colour for each appearance
+SettingsConfiguration(background: .tinted(light: theme.lightBackground, dark: theme.darkBackground))
+
+// The user picked another theme while the window is open
+settingsWindowController.background = .tinted(newTheme.backgroundColor)
+```
+
+- **The colour does not change the appearance.** Text and controls keep following the light or dark
+  appearance of the window, so a dark theme's colour in the light appearance gives dark text on a dark
+  window. Give a colour for each, or set the window's `appearance` along with the theme.
+- **The colour should be opaque.** A translucent one is drawn over what is there — over itself in the
+  sidebar, which would then differ from the page.
+- **Pages behave as on glass**: they lose the opaque fill around their cards and nothing else, a
+  `TextEditor` outside a form included, and icons without a tint of their own are one neutral colour.
+- **An embedded `SettingsRootView`** colours itself and leaves the host's window and toolbar alone.
+- **`SettingsWindowController` sets its window's `backgroundColor`**, and makes the title bar
+  transparent where that is needed for it to have the colour. A subclass that sets either itself
+  loses one of the two.
+
+**The tint is drawn twice, and the title bar three ways.** Each looks like one too many (all measured
+on macOS 27.2 and 26.6):
+
+- *Under the root view and again under the sidebar column.* The system draws the sidebar's glass over
+  the first, and the desktop shows through it. Hiding the list's own background does not help, nor
+  does `containerBackground(_:for: .window)`.
+- *A toolbar-style window controller* paints the window and starts its content below the title bar, not
+  under it as on glass: on macOS 26 the title bar would stay a grey band otherwise, and a long page
+  would run through the tabs.
+- *A sidebar-style window controller* on macOS 27 has a transparent title bar **and** a strip of the
+  tint over the content behind it. Without the first the title bar is a shade lighter than the page;
+  without the second the page scrolls through the title.
+- *A scene* uses `toolbarBackground(_:for: .windowToolbar)`, which has no effect in a window
+  controller's window. It hangs on a clear view behind the content; around the content it would
+  rebuild the pages whenever a tint came or went.
+- On macOS 26 the sidebar style gets none of the three: its title bar has the page's colour already,
+  and a coloured one cuts off the top edge of the sidebar's panel.
+
+Not verified: how it looks on macOS 14 and 15, where every API used exists.
+
+### Prominent pages and setting rows
+
+`prominent(subtitle:)` lists a page at the top of the sidebar, in a group of its own, with a larger,
+round icon and a line of text under the title — an account, a server, a licence:
+
+```swift
+SettingsPage("Server", id: "server", symbol: "server.rack", tint: .indigo) { ServerPage() }
+    .prominent { Text(server.isRunning ? "Running" : "Stopped") }
+
+SettingsPage("Account", id: "account", icon: .image(Image("Portrait"))) { AccountPage() }
+    .prominent(subtitle: "name@example.com")
+```
+
+- **The closure's text stays up to date by itself.** What it reads from an `@Observable` model redraws
+  that line and nothing else. The string is fixed when the page list is built.
+- **Only the listing changes.** The window still opens on the first page *declared*: declare the
+  prominent page first to open on it, later to open on another. History and search treat it like any
+  page.
+- **The icon is 1.4 times `sidebarIconSize`** — 28 pt beside the default 20. A badge is a circle; a
+  `plainSymbol` without a tint takes the label's colour, not the accent colour the sidebar gives the
+  ordinary pages'.
+- **In the toolbar style it is an ordinary tab**, where it was declared, without the subtitle.
+- On iOS, Mac Catalyst and visionOS the list puts it in a section of its own at the top. Compiled
+  for the three, not looked at.
+
+`SettingsRow` is the row such a page is made of, and works in any `Form`: a title, a line under it, an
+icon in front, controls at the end.
+
+```swift
+SettingsForm {
+    Section {
+        SettingsRow("Server", subtitle: "Running for 4 days", icon: .symbol("server.rack", tint: .indigo)) {
+            Button("Stop…", role: .destructive) { server.stop() }
+        }
+    }
+    Section("Version") {
+        SettingsRow("Installed") {
+            Text("1.0.1")
+        } details: {
+            Text("Bundled with the app.")
+            Link("What’s New", destination: releaseNotesURL)
+                .foregroundStyle(.tint)
+        }
+    }
+}
+```
+
+The first trailing closure is always the controls; `details:` takes the place of the subtitle when one
+line of text is not enough. Details are small and secondary, a link among them included unless it is
+given `.foregroundStyle(.tint)`. With an icon, 32 pt and round, the title is semibold.
+
 ### On iOS, Mac Catalyst and visionOS
 
 There is no settings window there: the pages are a list, each row pushing its page, as in the system
@@ -661,7 +770,7 @@ Settings app ([Evolution 0043](Evolutions/0043-settings-ui-on-ios.md)).
   give the pages in `super.init(title:pages:)`, present an instance. Its Done button dismisses it.
 - `SettingsNavigationStack` is the same list as a SwiftUI view, for a SwiftUI app's sheet. Its Done
   button calls `onDone`, or dismisses the presentation when that is `nil`.
-- The pages are the macOS ones: `SettingsPage`, `SettingsForm` and `@AppSettings` work unchanged. A
+- The pages are the macOS ones: `SettingsPage`, `SettingsForm`, `SettingsRow` and `@AppSettings` work unchanged. A
   page that reaches for AppKit itself (a colour conversion through `NSColor`, an `NSViewRepresentable`)
   needs a UIKit branch of its own.
 - Rows draw `SettingsPageIcon` at 29 points. A `plainSymbol` icon is a monochrome glyph there; use

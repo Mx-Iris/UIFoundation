@@ -50,6 +50,10 @@
   - 做法：在页面上加 `toolbarBackground(_:for: .windowToolbar)`。
   - 结论：两个系统上标题栏都变成同一种颜色，长页面滚动时内容从标题栏下面消失、不叠字；不加时 macOS 26 是灰带，macOS 27 是略浅的一条。
   - 证据：`out/sheet5.png` 六张。
+- **小实验：侧栏样式的窗口控制器，macOS 27 的标题栏**
+  - 做法：量标题栏与页面的像素；再试透明标题栏、`toolbarBackground`、透明标题栏加一条同色的不透明条。
+  - 结论：不处理时标题栏比页面略浅（深色例子里 33,23,60 对 24,16,49）；`toolbarBackground` 在这种窗口里不起作用；只设透明标题栏，滚动的内容会和标题叠字；加上同色条后完全同色，滚上去的内容被挡住。
+  - 证据：`c-plain`、`c-clear`、`c-clear-scroll`、`c-plain-scroll`（`out/c.png`、`out/d.png`）。
 - **推测，没有验证**：macOS 14、15 上的样子（没有机器；用到的接口都在 macOS 14 以内）；iOS、visionOS 上置顶页面与设置行的样子（没有启动模拟器）。
 
 ## 提议方案
@@ -60,11 +64,12 @@
 - 颜色应当不透明；半透明的会叠在窗口自己的底色上，宿主自负可读性。
 - **不改外观。** 文字颜色仍跟随系统的深浅外观。深色主题配浅色外观会看不清字，宿主给 `light:dark:` 两种颜色，或自己设 `window.appearance`。
 - 整窗一种颜色：根视图下面铺一层，侧栏那一列再铺一层，标题栏按入口处理：
-  - 窗口控制器的工具栏样式：窗口底色设为该颜色，标题栏透明，内容仍从工具栏下面开始。
-  - scene：用 `toolbarBackground` 给标题栏上色。侧栏样式只在 macOS 27 起这样做；macOS 26 上本来就同色，加了反而切掉侧栏圆角块的顶边。
-  - 窗口控制器的侧栏样式、嵌入的 `SettingsRootView`：不用处理；嵌入时绝不给宿主窗口的工具栏上色。
+  - 窗口控制器：窗口底色设为该颜色，标题栏透明。工具栏样式的内容仍从工具栏下面开始；侧栏样式的内容会滚到标题栏后面，所以在那里再盖一条同色的不透明条。
+  - scene：用 `toolbarBackground` 给标题栏上色。
+  - 侧栏样式在 macOS 26 上不处理标题栏：本来就同色，加了反而切掉侧栏圆角块的顶边。
+  - 嵌入的 `SettingsRootView`：绝不给宿主窗口的底色与工具栏上色。
 - 页面自己的底色、无色图标用中性色，都沿用玻璃底色的规则。
-- **窗口开着时能换。** `SettingsWindowController` 加可读写的 `background`，任意两种底色之间都能换。换颜色时页面状态保留；在系统底色与其他底色之间切换会重建内容，页面的 `@State` 从头开始，与 0056 对 scene 写明的一致。
+- **窗口开着时能换。** `SettingsWindowController` 加可读写的 `background`，任意两种底色之间都能换，窗口的位置与大小不变，页面不重建、`@State` 保留。scene 也一样，0056 里「切换会重建内容」的限制随之取消；只有嵌入的 `SettingsRootView` 在系统底色与其他底色之间切换时仍会重建，因为不能覆盖宿主在外面设的值。
 
 ### 置顶页面
 
@@ -78,6 +83,7 @@
 ### 设置行
 
 - 新增 `SettingsRow`：标题必填，说明、图标可省，右侧控件用尾随闭包写。说明需要放链接或多行时，用 `details:` 闭包代替字符串。
+- 右侧控件竖直居中；说明里的链接默认也是次要色，要强调色就写 `.foregroundStyle(.tint)`。
 - 有图标时标题半粗，没有时常规，与截图一致。图标是 32 点的圆形，取值与页面图标同一个类型 `SettingsPage.Icon`。
 - 放在任何 `Form` 的 `Section` 里都能用，与页面是不是置顶无关；三个平台都有。
 
@@ -100,9 +106,9 @@
 | `Sources/UIFoundationSettingsUI/SettingsConfiguration.swift` · `SettingsConfiguration.Background` | 修改 | 加 `.tinted(_:)`、`.tinted(light:dark:)`，内部 `isStandard`、`tint` | 开关 | 1 |
 | `Sources/UIFoundationSettingsUI/SettingsTint.swift` · `SettingsTint` | 新增 | 深浅两种颜色与随外观变化的 `NSColor` / `Color` | 窗口底色与 SwiftUI 共用一份 | 1 |
 | `Sources/UIFoundationSettingsUI/SettingsBackground.swift` · 内部修饰符 | 修改 | 铺颜色；侧栏列再铺一层；判断改用 `isStandard`；scene 标题栏上色 | 整窗同色 | 1 |
-| `Sources/UIFoundationSettingsUI/SettingsRootView.swift` · `SettingsSidebar`、`SettingsSidebarPageList` | 修改 | 侧栏列铺颜色；置顶页面自成一组 | 同上；置顶入口 | 1、3 |
-| `Sources/UIFoundationSettingsUI/SettingsToolbarPage.swift` | 修改 | 判断改用 `isStandard` | 着色也填满窗口 | 1 |
-| `Sources/UIFoundationSettingsUI/SettingsWindowController.swift` · `SettingsWindowController` | 修改 | `configuration` 改为 `private(set) var`；加 `background`；着色时设窗口底色与透明标题栏 | 工具栏样式同色；运行中可换 | 1、2 |
+| `Sources/UIFoundationSettingsUI/SettingsRootView.swift` · `SettingsRootView`、`SettingsSidebar`、`SettingsSidebarPageList` | 修改 | 侧栏列铺颜色；内部的 `ownsWindow`；置顶页面自成一组 | 同上；换底色不重建页面；置顶入口 | 1、2、3 |
+| `Sources/UIFoundationSettingsUI/SettingsToolbarPage.swift` | 修改 | 判断改用 `isStandard`；`ownsWindow` | 着色也填满窗口；换底色不重建页面 | 1、2 |
+| `Sources/UIFoundationSettingsUI/SettingsWindowController.swift` · `SettingsWindowController`，新增内部的 `SettingsWindowContent` | 修改 | `configuration` 改为 `private(set) var`；加 `background`；着色时设窗口底色与透明标题栏 | 标题栏同色；运行中可换 | 1、2 |
 | `Sources/UIFoundationSettingsUI/SettingsTabViewController.swift` | 修改 | 底色可更新 | 运行中可换 | 2 |
 | `Sources/UIFoundationSettingsUI/SettingsScene.swift` | 修改 | 标题栏上色 | scene 同色 | 1 |
 | `Sources/UIFoundationSettingsUI/SettingsPage.swift` · `SettingsPage` | 修改 | 加 `prominent(subtitle:)` 两种写法；内部把页面分成两组 | 置顶入口 | 3 |
@@ -113,7 +119,8 @@
 | `Tests/UIFoundationTests/Settings/SettingsConfigurationTests.swift`、`SettingsBackgroundTests.swift`、`SettingsSceneTests.swift` | 修改 | 着色底色的取值、铺满范围、运行中切换 | 步骤 1、2 的行为 | 1、2 |
 | `Tests/UIFoundationTests/Settings/SettingsProminentPageTests.swift`、`SettingsRowTests.swift` | 新增 | 置顶页面与设置行 | 步骤 3、4 的行为 | 3、4 |
 | `UIFoundationExample-macOS/UIFoundationExample-macOS/Demos/SettingsDemoViewController.swift` | 修改 | 底色控件加「Tinted」；加一个置顶的 Server 页 | 演示 | 5 |
-| `Documentations/SettingsWindow.md`、`Documentations/README.md`、`Documentations/Evolutions/README.md`、`AGENTS.md` | 修改 | 两节新内容、配置示例、索引；`AGENTS.md` 只加会静默出错的一条 | 指南与行为同批 | 5 |
+| `UIFoundationExample-macOS/UIFoundationExample-macOS/Demos/SettingsSceneRepresentationDemoViewController.swift` | 修改 | 启动参数 `-SettingsSceneBackground tinted` | 演示 | 5 |
+| `Documentations/SettingsWindow.md`、`Documentations/README.md`、`Documentations/Evolutions/README.md` | 修改 | 两节新内容、配置示例、索引 | 指南与行为同批 | 5 |
 
 ## 架构图
 
@@ -124,8 +131,9 @@ SettingsConfiguration.Background
   .standard | .glass | .thickGlass
 + .tinted(Color) | .tinted(light:dark:)      -> SettingsTint -> dynamic NSColor
 
-SettingsRootView
+SettingsRootView                             + ownsWindow: in this library's own window
 ~ settingsBackground                         glass sheet, or + the tint colour
+~ settingsPageBackgroundRemoved              own window: one view for every background, never rebuilt
   NavigationSplitView
     SettingsSidebar
 +     settingsSidebarBackground              the tint again: the system's sidebar glass covers the root's
@@ -135,11 +143,12 @@ SettingsRootView
     SettingsDetailPane
 
 SettingsScene
-+ settingsWindowToolbarTint                  toolbarBackground(tint, for: .windowToolbar)
++ settingsSceneToolbarTint                   toolbarBackground(tint, for: .windowToolbar)
 
 SettingsWindowController
 + background { get set }                     repaints an open window
-~ toolbar style + tint                       window.backgroundColor, titlebarAppearsTransparent
+~ tint                                       window.backgroundColor, titlebarAppearsTransparent
++ settingsTitleBarTint (sidebar style)       a strip of the tint over what scrolls behind the title bar
 
 + SettingsRow                                LabeledContent: icon, title, details | accessory
 ```
@@ -148,10 +157,10 @@ SettingsWindowController
 
 ```text
 host: controller.background = .tinted(theme.color)
-  sidebar style  -> NSHostingController.rootView replaced -> SwiftUI updates in place
-  toolbar style  -> applyToolbarBackground()
-                      window: styleMask, backgroundColor, titlebarAppearsTransparent
-                      SettingsTabViewController.background
+  updateWindowBackground()
+    applyWindowBackground()        window: styleMask, backgroundColor, titlebarAppearsTransparent
+    sidebar style  -> NSHostingController.rootView replaced -> SwiftUI updates in place
+    toolbar style  -> SettingsTabViewController.background
                         NSVisualEffectView added / removed
                         each page's hosting controller rootView.background
 ```
@@ -266,14 +275,13 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
      - 深浅两种颜色各在自己的外观下取到
      - 着色窗口里没有铺满窗口的毛玻璃
      - 页面与跳转出来的子页面没有自己的底色
-     - 工具栏样式的窗口底色就是该颜色、标题栏透明、不带 `.fullSizeContentView`
+     - 窗口底色就是该颜色；工具栏样式标题栏透明、不带 `.fullSizeContentView`
      - 嵌入的根视图不改宿主窗口的底色与标题栏
 2. **运行中换底色** —— 步骤 2 的各行
    - 行为：
      - 窗口打开前设的 `background` 在打开时生效
-     - 侧栏样式开着时换颜色，页面的 `@State` 保留
-     - 工具栏样式在任意两种底色之间切换，窗口的底材、底色、标题栏都对，左上角与宽度不变
-     - 设成相同的值什么都不做
+     - 两种样式在任意两种底色之间切换，底材、窗口底色、标题栏、页面底色都对
+     - 切换时页面不重建，窗口的位置与大小不变
 3. **置顶页面** —— 步骤 3 的各行
    - 行为：
      - 置顶页面排在其他页面前面，各自保持声明顺序
@@ -302,5 +310,8 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
 | 2026-12-27 | 可选工序 | 只做了小实验（侧栏与标题栏能否同色）；其余没用 |
 | 2026-12-27 | 不逆向参照的 App | 用户定，只照截图做 |
 | 2026-12-27 | 工具栏样式用窗口底色加透明标题栏 | 否了照玻璃让内容铺到标题栏下面：macOS 26 上标题栏是灰带 |
+| 2026-12-27 | 换底色不重建页面 | 原先切换系统底色时页面重建，窗口先高 24 点再缩回；而「开关主题」正是在设置窗口里做的，所以在库自己的窗口里改成始终同一个视图 |
+| 2026-12-27 | 侧栏样式的标题栏加同色条 | 否了只设透明标题栏：滚动的内容会和标题叠字 |
+| 2026-12-27 | `AGENTS.md` 不加条目 | 没有会静默出错、又影响其他组件的规则，原因与坑都在指南里 |
 | 2026-12-27 | 提案由实现者自审 | 用户没有要求派 subagent，按流程降级 |
 | 2026-12-27 | 开始实现 | — |

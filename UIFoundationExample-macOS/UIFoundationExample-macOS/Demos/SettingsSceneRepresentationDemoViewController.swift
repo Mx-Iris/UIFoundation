@@ -27,7 +27,7 @@ protocol SettingsSceneRepresentationPresenting: AnyObject {
 ///
 /// Because the scene is registered at launch, its style and background are picked at
 /// launch too: pass `-SettingsSceneStyle toolbar` to see the pages as toolbar tabs, and
-/// `-SettingsSceneBackground glass` or `thickGlass` to see them on glass.
+/// `-SettingsSceneBackground glass`, `thickGlass` or `tinted` to see them on glass or on a colour.
 /// `UserDefaults` reads launch arguments of that shape as defaults.
 @available(macOS 26.0, *)
 @MainActor
@@ -39,7 +39,7 @@ final class SettingsSceneRepresentationExample: SettingsSceneRepresentationPrese
     /// The launch argument that switches the scene to the toolbar style.
     static let styleDefaultsKey = "SettingsSceneStyle"
 
-    /// The launch argument that puts the scene on glass.
+    /// The launch argument that puts the scene on glass or on a colour.
     static let backgroundDefaultsKey = "SettingsSceneBackground"
 
     init() {
@@ -50,6 +50,10 @@ final class SettingsSceneRepresentationExample: SettingsSceneRepresentationPrese
         let background: SettingsConfiguration.Background = switch UserDefaults.standard.string(forKey: Self.backgroundDefaultsKey) {
         case "glass": .glass
         case "thickGlass": .thickGlass
+        case "tinted": .tinted(
+            light: Color(.sRGB, red: 0.98, green: 0.95, blue: 0.88),
+            dark: Color(.sRGB, red: 0.09, green: 0.08, blue: 0.16)
+        )
         default: .standard
         }
         let settingsScene = SettingsScene(

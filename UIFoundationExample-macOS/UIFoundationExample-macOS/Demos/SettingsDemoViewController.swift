@@ -5,7 +5,7 @@
 //  A full settings panel for an imaginary workbench app, built on
 //  `UIFoundationSettings` / `UIFoundationSettingsUI`.
 //
-//  It is deliberately a real panel rather than a toy: seven pages of settings a
+//  It is deliberately a real panel rather than a toy: eight pages of settings a
 //  tool app would actually have, including a page list that changes with the
 //  settings themselves. Between them the pages exercise every part of the API —
 //  all three page-icon shapes, conditional and repeated page registration, both
@@ -15,9 +15,11 @@
 //
 //  The panel opens in its own `SettingsWindowController` window — where a
 //  settings panel belongs — in either style: a sidebar of pages, or the pages
-//  as toolbar tabs with the window taking each page's height — and on any of the
-//  three backgrounds, two of them glass. The same pages serve them all; only
-//  `SettingsConfiguration` changes. Keep it open beside the demo: the counter panels here
+//  as toolbar tabs with the window taking each page's height — and on any of four
+//  backgrounds, two of them glass and one a colour, which an open window changes
+//  to in place. The same pages serve them all; only `SettingsConfiguration`
+//  changes. The Server page is a prominent one, at the top of the sidebar with a
+//  status that follows its model, and is made of `SettingsRow`s. Keep it open beside the demo: the counter panels here
 //  read the same settings, so editing anything over there moves them, which is
 //  what makes three otherwise-invisible properties of the design visible —
 //  key-path invalidation, debounced writes, and whole-model replacement.
@@ -304,6 +306,68 @@ final class WorkbenchSettings: PersistentSettings {
 /// Collapses the model parameter so pages read `@WorkbenchSetting(\.general)`.
 @available(macOS 14.0, *)
 typealias WorkbenchSetting<Value> = AppSettings<WorkbenchSettings, Value>
+
+// MARK: - Server
+
+/// An imaginary server, for the prominent page: its status shows under the page's title in the
+/// sidebar and changes there when the page starts or stops it.
+@available(macOS 14.0, *)
+@MainActor
+@Observable
+final class WorkbenchServer {
+    static let shared = WorkbenchServer()
+
+    var isRunning = true
+
+    var statusDescription: String {
+        isRunning ? "Running" : "Stopped"
+    }
+}
+
+/// An account-style page: every row is a `SettingsRow`.
+@available(macOS 14.0, *)
+private struct ServerSettingsPage: View {
+    private var server: WorkbenchServer { .shared }
+
+    @State private var isPaired = false
+
+    var body: some View {
+        SettingsForm {
+            Section {
+                SettingsRow(
+                    "Workbench Server",
+                    subtitle: server.isRunning ? "Running for 4 days" : "Not running",
+                    icon: .symbol("server.rack", tint: .indigo)
+                ) {
+                    Button(server.isRunning ? "Stop Server" : "Start Server") {
+                        server.isRunning.toggle()
+                    }
+                }
+            }
+
+            Section("Pair from Another Device") {
+                SettingsRow(
+                    isPaired ? "Paired" : "Setup Required",
+                    subtitle: isPaired ? "Your other devices can reach this Mac." : "Pair a device to reach this Mac from it."
+                ) {
+                    Button(isPaired ? "Unpair" : "Set Up", systemImage: "qrcode") {
+                        isPaired.toggle()
+                    }
+                }
+            }
+
+            Section("Server Version") {
+                SettingsRow("Installed") {
+                    Text("1.0.1")
+                } details: {
+                    Text("Bundled with the app.")
+                    Link("What’s New", destination: URL(string: "https://github.com/Mx-Iris/UIFoundation")!)
+                        .foregroundStyle(.tint)
+                }
+            }
+        }
+    }
+}
 
 // MARK: - Counting storage
 
@@ -848,6 +912,12 @@ private func workbenchSettingsPages(
     showsDeveloperPage: Bool,
     workspacesForPages: [WorkbenchSettings.Workspace]
 ) -> [SettingsPage] {
+    SettingsPage("Server", id: "server", symbol: "server.rack", tint: .indigo) {
+        ServerSettingsPage()
+    }
+    .searchKeywords(["account", "remote"])
+    .prominent { Text(WorkbenchServer.shared.statusDescription) }
+
     SettingsPage("General", id: "general", symbol: "gearshape") {
         GeneralSettingsPage()
     }
@@ -1020,7 +1090,7 @@ final class SettingsDemoViewController: NSViewController {
     /// pages the history may still name.
     private let settingsNavigator = SettingsNavigator(initialPageID: "general")
 
-    /// The style the next window opens in. The configuration is fixed when a window is built,
+    /// The style the next window opens in. It is fixed when a window is built,
     /// so switching closes an open window and opens it again in the other style.
     private var settingsStyle: SettingsConfiguration.Style = .sidebar
 
@@ -1031,15 +1101,23 @@ final class SettingsDemoViewController: NSViewController {
         action: nil
     )
 
-    /// What the next window is drawn on, in the order of ``backgroundControl``'s segments.
+    /// What the window is drawn on, in the order of ``backgroundControl``'s segments.
     private static let settingsBackgrounds: [(background: SettingsConfiguration.Background, name: String, summary: String)] = [
         (.standard, "standard", "the default, the system's opaque window background."),
         (.glass, "glass", "frosted glass under the whole window; the desktop shows through."),
         (.thickGlass, "thickGlass", "glass that lets less through, so text stays clearer."),
+        (
+            .tinted(
+                light: Color(.sRGB, red: 0.98, green: 0.95, blue: 0.88),
+                dark: Color(.sRGB, red: 0.09, green: 0.08, blue: 0.16)
+            ),
+            "tinted(light:dark:)",
+            "one colour under the whole window, another in the dark appearance."
+        ),
     ]
 
     private let backgroundControl = NSSegmentedControl(
-        labels: ["Standard", "Glass", "Thick Glass"],
+        labels: ["Standard", "Glass", "Thick Glass", "Tinted"],
         trackingMode: .selectOne,
         target: nil,
         action: nil
@@ -1125,7 +1203,7 @@ final class SettingsDemoViewController: NSViewController {
         backgroundControl.selectedSegment = 0
         backgroundControl.target = self
         backgroundControl.action = #selector(changeSettingsBackground)
-        backgroundControl.toolTip = "Rebuilds the window with SettingsConfiguration(background: .standard), .glass or .thickGlass."
+        backgroundControl.toolTip = "Sets SettingsWindowController.background, which redraws an open window in place."
         let backgroundLabel = NSTextField(labelWithString: "Background")
         backgroundLabel.textColor = .secondaryLabelColor
 
@@ -1269,13 +1347,13 @@ final class SettingsDemoViewController: NSViewController {
 
     @objc
     private func changeSettingsBackground() {
-        rebuildSettingsWindow()
         let selection = Self.settingsBackgrounds[backgroundControl.selectedSegment]
-        statusLabel.stringValue = "SettingsConfiguration(background: .\(selection.name)): \(selection.summary)"
+        settingsWindowController?.background = selection.background
+        statusLabel.stringValue = "SettingsWindowController.background = .\(selection.name): \(selection.summary)"
     }
 
-    /// The configuration is fixed when a window is built, so a change closes an open window and
-    /// opens another.
+    /// The style is fixed when a window is built, so a change closes an open window and opens
+    /// another.
     private func rebuildSettingsWindow() {
         let windowWasVisible = settingsWindowController?.isWindowLoaded == true
             && settingsWindowController?.window?.isVisible == true
