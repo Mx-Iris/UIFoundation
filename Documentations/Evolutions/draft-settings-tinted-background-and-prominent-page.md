@@ -299,7 +299,30 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
 
 ## 实测结果
 
-实现后填写。
+| 跑了什么 | 结果 |
+|---|---|
+| macOS 26.6.2 虚拟机，`Settings` trait，设置相关的 34 个套件 | 351 个测试，除下面两行外全过；新增与改过的测试都在内 |
+| `SettingsToolbarWindowTests` 的 5 处失败 | `main` 在同一台虚拟机上失败在同样的行、同样的数字，与本提案无关 |
+| `SettingsBackgroundTests` 第 237 行（嵌入面板的玻璃范围） | 同上，`main` 也失败 |
+| iOS 17、Mac Catalyst 17、visionOS 1 的类型检查 | 都通过 |
+| 除 `AppKitPlus` 外全部 trait 一起编译（虚拟机） | 通过 |
+| 默认外观与 `main` 逐像素比对（macOS 27.2.1） | 工具栏样式、scene、玻璃的差异为 0；侧栏样式在系统侧栏玻璃处于同一状态时差异为 0 |
+
+截图验收在 macOS 27.2.1 与 26.6.2 上各做了一遍：三个入口、两种样式、深浅外观、滚动、运行中换底色。
+
+- 窗口控制器与 scene 在任意两种底色之间切换，页面都只出现过一次，窗口位置与大小不变。
+- 与预期不符、已改进正文的：换到或换出系统底色时页面会重建，窗口先高 24 点再缩回；换到玻璃时 macOS 26 上窗口瞬间矮 11 点；macOS 27 侧栏样式的标题栏比页面略浅。
+
+没做的验证：
+
+- macOS 27 上没有跑单元测试：按约定要在 MacBook 上跑，而那要先推送功能分支。
+- 带 `AppKitPlus` 的全 trait 编译与示例 App 编译：虚拟机的 Xcode 装不进它们，本机的编译队列还没轮到。新加的属性名在 AppKitPlus 的公开接口里查过，没有重名。
+- macOS 14、15 没有看过；iOS、Mac Catalyst、visionOS 只确认能编译，没有看过界面。
+
+## 后续项
+
+- **macOS 26 上原有的 6 处测试失败**（上表两行）：`main` 上就有，不在这条分支上修。
+- **侧栏分组**：截图里也有，0056 已定另写提案。
 
 ## 决策日志
 
@@ -315,3 +338,4 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
 | 2026-12-27 | `AGENTS.md` 不加条目 | 没有会静默出错、又影响其他组件的规则，原因与坑都在指南里 |
 | 2026-12-27 | 提案由实现者自审 | 用户没有要求派 subagent，按流程降级 |
 | 2026-12-27 | 开始实现 | — |
+| 2026-12-27 | 实现完成 | 待用户看过，并在 macOS 27 上补跑测试后收尾 |

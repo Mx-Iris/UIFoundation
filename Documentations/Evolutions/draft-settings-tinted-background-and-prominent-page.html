@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 设置窗口的着色底色与置顶页面</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 设置窗口的着色底色与置顶页面</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-27</dd></div>
+    <div><dt>作者</dt><dd>JH</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-settings-tinted-background-and-prominent-page.md</code></dd></div>
+    <div><dt>关联提案</dt><dd><a href="0056-settings-glass-background.md">0056</a>（玻璃底色）、<a href="0047-settings-toolbar-style.md">0047</a>（工具栏标签样式）、<a href="0043-settings-ui-on-ios.md">0043</a>（iOS 列表）、<a href="0053-sidebar-plain-symbol-tint.md">0053</a>（侧栏单色图标的着色）</dd></div>
+    <div><dt>实现分支 / PR</dt><dd><code>feature/settings-tinted-background-and-account-page</code></dd></div>
+    <div><dt>配套文档</dt><dd>使用指南 <a href="../SettingsWindow.md"><code>SettingsWindow.md</code></a> 的「Tinted background」「Prominent pages and setting rows」两节</dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">前期调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+<p>设置窗口多三样东西，都照用户给的第三方 App 截图做：</p>
+<ul>
+<li><strong>着色底色</strong>：整个窗口（标题栏、侧栏、页面）铺宿主给的一种颜色，卡片浮在上面；窗口开着时可以换。
+</li>
+<li><strong>置顶页面</strong>：侧栏最上面一个大一号的入口，圆图标、标题，下面一行会更新的状态，像系统设置里的 Apple 账户。
+</li>
+<li><strong>设置行</strong>：页面里「图标 + 标题 + 说明 + 右侧控件」的一行，拼账户式页面用。
+</li></ul>
+</section>
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 560" role="img" aria-label="What changes in the settings presentation layer">
+    <rect class="group" x="10" y="10" width="300" height="160" rx="10"/>
+    <text class="group-label" x="22" y="30">SettingsConfiguration.Background</text>
+    <rect class="box-kept" x="25" y="44" width="270" height="34" rx="6"/><text x="35" y="66">.standard | .glass | .thickGlass</text>
+    <rect class="box-added" x="25" y="90" width="270" height="64" rx="6"/><text x="35" y="110">.tinted(_:), .tinted(light:dark:)</text><text class="caption" x="35" y="128">SettingsTint: a colour per appearance</text><text class="caption" x="35" y="144">nativeColor (AppKit), color (SwiftUI)</text>
+
+    <rect class="group" x="370" y="10" width="620" height="290" rx="10"/>
+    <text class="group-label" x="382" y="30">SettingsRootView</text>
+    <rect class="box-changed" x="385" y="44" width="590" height="44" rx="6"/><text x="395" y="62">settingsBackground, outermost</text><text class="caption" x="395" y="79">glass or tint; the content is the same view on every background</text>
+    <rect class="box-changed" x="385" y="100" width="285" height="188" rx="6"/><text x="395" y="120">SettingsSidebar</text>
+    <rect class="box-added" x="397" y="132" width="261" height="44" rx="6"/><text x="407" y="150">settingsSidebarBackground</text><text class="caption" x="407" y="167">the tint, over the sidebar glass</text>
+    <rect class="box-added" x="397" y="184" width="261" height="44" rx="6"/><text x="407" y="202">Section: prominent pages</text><text class="caption" x="407" y="219">SettingsProminentPageLabel</text>
+    <rect class="box-kept" x="397" y="236" width="261" height="40" rx="6"/><text x="407" y="261">Section: the other pages</text>
+    <rect class="box-kept" x="690" y="100" width="285" height="96" rx="6"/><text x="700" y="120">SettingsDetailPane</text>
+    <rect class="box-added" x="702" y="132" width="261" height="50" rx="6"/><text x="712" y="151">SettingsRow, in the host's page</text><text class="caption" x="712" y="169">icon, title, details | accessory</text>
+    <rect class="box-changed" x="690" y="210" width="285" height="78" rx="6"/><text x="700" y="230">SettingsToolbarPage</text><text class="caption" x="700" y="248">ownsWindow: never rebuilt when</text><text class="caption" x="700" y="264">the background changes</text>
+
+    <rect class="group" x="10" y="190" width="300" height="110" rx="10"/>
+    <text class="group-label" x="22" y="210">SettingsScene</text>
+    <rect class="box-added" x="25" y="224" width="270" height="60" rx="6"/><text x="35" y="244">settingsSceneToolbarTint</text><text class="caption" x="35" y="264">toolbarBackground, .windowToolbar</text>
+
+    <rect class="group" x="10" y="320" width="980" height="230" rx="10"/>
+    <text class="group-label" x="22" y="340">SettingsWindowController</text>
+    <rect class="box-added" x="25" y="354" width="290" height="50" rx="6"/><text x="35" y="373">background { get set }</text><text class="caption" x="35" y="391">repaints an open window in place</text>
+    <rect class="box-changed" x="25" y="430" width="290" height="70" rx="6"/><text x="35" y="450">applyWindowBackground()</text><text class="caption" x="35" y="468">styleMask, backgroundColor,</text><text class="caption" x="35" y="484">titlebarAppearsTransparent</text>
+    <rect class="box-changed" x="375" y="354" width="290" height="50" rx="6"/><text x="385" y="373">Sidebar style: SettingsWindowContent</text><text class="caption" x="385" y="391">hosting controller's rootView replaced</text>
+    <rect class="box-added" x="375" y="430" width="290" height="70" rx="6"/><text x="385" y="450">settingsTitleBarTint</text><text class="caption" x="385" y="468">a strip of the tint over what scrolls</text><text class="caption" x="385" y="484">behind the title bar</text>
+    <rect class="box-changed" x="695" y="354" width="280" height="50" rx="6"/><text x="705" y="373">Toolbar style</text><text class="caption" x="705" y="391">SettingsTabViewController.background</text>
+    <rect class="box-kept" x="695" y="430" width="280" height="70" rx="6"/><text x="705" y="450">Each tab's hosting controller</text><text class="caption" x="705" y="468">rootView.background; glass sheet</text><text class="caption" x="705" y="484">added or removed below the tabs</text>
+
+    <path class="arrow" d="M 310 66 L 385 66"/>
+    <path class="arrow" d="M 160 154 L 160 224"/>
+    <path class="arrow" d="M 170 404 L 170 430"/>
+    <path class="arrow" d="M 315 379 L 375 379"/>
+    <path class="arrow" d="M 520 404 L 520 430"/>
+    <path class="arrow" d="M 315 415 L 345 415 L 345 342 L 835 342 L 835 354"/>
+    <path class="arrow" d="M 835 404 L 835 430"/>
+  </svg>
+  </div>
+  <p class="figure-caption">颜色铺两次：系统的侧栏玻璃画在根视图的颜色上面，会透出壁纸，所以侧栏那一列里再铺一次。</p>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 400" role="img" aria-label="Sidebar style wireframe with a prominent page">
+    <rect class="box-changed" x="10" y="10" width="980" height="380" rx="14"/>
+    <text class="group-label" x="110" y="34">SettingsWindow : NSWindow</text><text class="caption" x="320" y="34">one colour: title bar, sidebar and page</text>
+    <circle class="box-kept" cx="38" cy="30" r="7"/><circle class="box-kept" cx="60" cy="30" r="7"/><circle class="box-kept" cx="82" cy="30" r="7"/>
+    <rect class="box-kept" x="25" y="50" width="270" height="325" rx="8"/>
+    <rect class="box-kept" x="38" y="62" width="244" height="28" rx="6"/><text class="caption" x="48" y="81">search field</text>
+    <rect class="box-added" x="38" y="102" width="244" height="56" rx="8"/><circle class="box-kept" cx="64" cy="130" r="16"/><text x="90" y="126">Server</text><text class="caption" x="90" y="146">Running (follows the model)</text>
+    <rect class="box-kept" x="38" y="180" width="244" height="34" rx="6"/><text x="48" y="202">General</text>
+    <rect class="box-kept" x="38" y="222" width="244" height="34" rx="6"/><text x="48" y="244">Appearance</text>
+    <rect class="box-kept" x="38" y="264" width="244" height="34" rx="6"/><text x="48" y="286">Updates</text>
+    <text class="caption" x="38" y="330">prominent pages: a group of</text><text class="caption" x="38" y="346">their own at the top</text>
+    <rect class="box-kept" x="315" y="50" width="660" height="34" rx="6"/><text x="325" y="72">[&lt; | &gt;]  Server</text>
+    <rect class="box-added" x="315" y="98" width="660" height="60" rx="10"/><circle class="box-kept" cx="344" cy="128" r="17"/><text x="372" y="124">Rex Server</text><text class="caption" x="372" y="143">Running for 4d 3h</text><text class="caption" x="700" y="124">SettingsRow with an icon</text><rect class="box-kept" x="868" y="113" width="94" height="28" rx="6"/><text class="caption" x="880" y="132">Stop Server…</text>
+    <text x="325" y="188">Pair from Another Device</text>
+    <rect class="box-added" x="315" y="198" width="660" height="56" rx="10"/><text x="330" y="222">Set Up Required</text><text class="caption" x="330" y="241">Sign in to get a remote address.</text><text class="caption" x="700" y="222">without an icon</text><rect class="box-kept" x="868" y="212" width="94" height="28" rx="6"/><text class="caption" x="894" y="231">Set Up…</text>
+    <text x="325" y="284">Server Version</text>
+    <rect class="box-added" x="315" y="294" width="660" height="72" rx="10"/><text x="330" y="317">Installed</text><text class="caption" x="330" y="335">Bundled with Rex.</text><text class="caption" x="330" y="353">What's new</text><text class="caption" x="700" y="335">details: in place of the subtitle</text><text class="caption" x="925" y="335">1.0.1</text>
+  </svg>
+  </div>
+  <p class="figure-caption">macOS 27 的侧栏贴边；macOS 26 的侧栏是同一种颜色的圆角块，只剩描边。工具栏样式里置顶页面就是一个普通标签。</p>
+  <h3>层级</h3>
+  <div class="tree">
+  <ul>
+    <li><span class="node node-changed">SettingsWindowController <span class="type">: XiblessWindowController&lt;SettingsWindow&gt;</span></span>
+      <ul>
+        <li><span class="node">NSHostingController</span>
+          <ul>
+            <li><span class="node node-changed">SettingsRootView <span class="type">: View</span></span>
+              <ul>
+                <li><span class="node">NavigationSplitView</span>
+                  <ul>
+                    <li><span class="node node-changed">SettingsSidebar</span>
+                      <ul>
+                        <li><span class="node">List</span><span class="note">selection: SettingsNavigator.currentPageID</span>
+                          <ul>
+                            <li><span class="node node-added">Section</span>
+                              <ul><li><span class="node node-added">SettingsProminentPageLabel <span class="type">: View</span></span><span class="note">说明文字单独观察模型</span></li></ul>
+                            </li>
+                            <li><span class="node">Section</span>
+                              <ul><li><span class="node">Label + SettingsPageIcon</span></li></ul>
+                            </li>
+                          </ul>
+                        </li>
+                      </ul>
+                    </li>
+                    <li><span class="node">SettingsDetailPane</span>
+                      <ul>
+                        <li><span class="node">host page <span class="type">: SettingsForm</span></span>
+                          <ul><li><span class="node node-added">SettingsRow <span class="type">: View</span></span><span class="note">accessory：宿主的控件</span></li></ul>
+                        </li>
+                      </ul>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+  </div>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+<div class="table-wrap">
+<table>
+<thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+<tbody>
+<tr><td><code>Sources/UIFoundationSettingsUI/SettingsConfiguration.swift</code> · <code>SettingsConfiguration.Background</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>.tinted(_:)</code>、<code>.tinted(light:dark:)</code>，内部 <code>isStandard</code>、<code>tint</code></td><td>开关</td><td class="numeric">1</td></tr>
+<tr><td><code>Sources/UIFoundationSettingsUI/SettingsTint.swift</code> · <code>SettingsTint</code></td><td><span class="tag tag-added">新增</span></td><td>深浅两种颜色与随外观变化的 <code>NSColor</code> / <code>Color</code></td><td>窗口底色与 SwiftUI 共用一份</td><td class="numeric">1</td></tr>
+<tr><td><code>Sources/UIFoundationSettingsUI/SettingsBackground.swift</code> · 内部修饰符</td><td><span class="tag tag-changed">修改</span></td><td>铺颜色；侧栏列再铺一层；判断改用 <code>isStandard</code>；scene 标题栏上色</td><td>整窗同色</td><td class="numeric">1</td></tr>
+<tr><td><code>Sources/UIFoundationSettingsUI/SettingsRootView.swift</code> · <code>SettingsRootView</code>、<code>SettingsSidebar</code>、<code>SettingsSidebarPageList</code></td><td><span class="tag tag-changed">修改</span></td><td>侧栏列铺颜色；内部的 <code>ownsWindow</code>；置顶页面自成一组</td><td>同上；换底色不重建页面；置顶入口</td><td class="numeric">1、2、3</td></tr>
+<tr><td><code>Sources/UIFoundationSettingsUI/SettingsToolbarPage.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>判断改用 <code>isStandard</code>；<code>ownsWindow</code></td><td>着色也填满窗口；换底色不重建页面</td><td class="numeric">1、2</td></tr>
+<tr><td><code>Sources/UIFoundationSettingsUI/SettingsWindowController.swift</code> · <code>SettingsWindowController</code>，新增内部的 <code>SettingsWindowContent</code></td><td><span class="tag tag-changed">修改</span></td><td><code>configuration</code> 改为 <code>private(set) var</code>；加 <code>background</code>；着色时设窗口底色与透明标题栏</td><td>标题栏同色；运行中可换</td><td class="numeric">1、2</td></tr>
+<tr><td><code>Sources/UIFoundationSettingsUI/SettingsTabViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>底色可更新</td><td>运行中可换</td><td class="numeric">2</td></tr>
+<tr><td><code>Sources/UIFoundationSettingsUI/SettingsScene.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>标题栏上色</td><td>scene 同色</td><td class="numeric">1</td></tr>
+<tr><td><code>Sources/UIFoundationSettingsUI/SettingsPage.swift</code> · <code>SettingsPage</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>prominent(subtitle:)</code> 两种写法；内部把页面分成两组</td><td>置顶入口</td><td class="numeric">3</td></tr>
+<tr><td><code>Sources/UIFoundationSettingsUI/SettingsProminentPageLabel.swift</code></td><td><span class="tag tag-added">新增</span></td><td>置顶入口那一行</td><td>macOS 与 iOS 共用</td><td class="numeric">3</td></tr>
+<tr><td><code>Sources/UIFoundationSettingsUI/SettingsPageIcon.swift</code> · <code>SettingsPageIcon</code></td><td><span class="tag tag-changed">修改</span></td><td>内部可选圆形</td><td>置顶入口与设置行</td><td class="numeric">3</td></tr>
+<tr><td><code>Sources/UIFoundationSettingsUI/SettingsNavigationStack.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>置顶页面自成一组</td><td>iOS 等平台</td><td class="numeric">3</td></tr>
+<tr><td><code>Sources/UIFoundationSettingsUI/SettingsRow.swift</code> · <code>SettingsRow</code></td><td><span class="tag tag-added">新增</span></td><td>设置行</td><td>页面内容</td><td class="numeric">4</td></tr>
+<tr><td><code>Tests/UIFoundationTests/Settings/SettingsConfigurationTests.swift</code>、<code>SettingsBackgroundTests.swift</code>、<code>SettingsSceneTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>着色底色的取值、铺满范围、运行中切换</td><td>步骤 1、2 的行为</td><td class="numeric">1、2</td></tr>
+<tr><td><code>Tests/UIFoundationTests/Settings/SettingsProminentPageTests.swift</code>、<code>SettingsRowTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>置顶页面与设置行</td><td>步骤 3、4 的行为</td><td class="numeric">3、4</td></tr>
+<tr><td><code>UIFoundationExample-macOS/UIFoundationExample-macOS/Demos/SettingsDemoViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>底色控件加「Tinted」；加一个置顶的 Server 页</td><td>演示</td><td class="numeric">5</td></tr>
+<tr><td><code>UIFoundationExample-macOS/UIFoundationExample-macOS/Demos/SettingsSceneRepresentationDemoViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>启动参数 <code>-SettingsSceneBackground tinted</code></td><td>演示</td><td class="numeric">5</td></tr>
+<tr><td><code>Documentations/SettingsWindow.md</code>、<code>Documentations/README.md</code>、<code>Documentations/Evolutions/README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>两节新内容、配置示例、索引</td><td>指南与行为同批</td><td class="numeric">5</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="proposal">
+  <h2>提议方案</h2>
+<h3>着色底色</h3>
+<ul>
+<li><code>SettingsConfiguration.Background</code> 加 <code>.tinted(_:)</code>，另有 <code>.tinted(light:dark:)</code> 给深浅外观各一种颜色。
+</li>
+<li>颜色应当不透明；半透明的会叠在窗口自己的底色上，宿主自负可读性。
+</li>
+<li><strong>不改外观。</strong> 文字颜色仍跟随系统的深浅外观。深色主题配浅色外观会看不清字，宿主给 <code>light:dark:</code> 两种颜色，或自己设 <code>window.appearance</code>。
+</li>
+<li>整窗一种颜色：根视图下面铺一层，侧栏那一列再铺一层，标题栏按入口处理：
+<ul>
+<li>窗口控制器：窗口底色设为该颜色，标题栏透明。工具栏样式的内容仍从工具栏下面开始；侧栏样式的内容会滚到标题栏后面，所以在那里再盖一条同色的不透明条。
+</li>
+<li>scene：用 <code>toolbarBackground</code> 给标题栏上色。
+</li>
+<li>侧栏样式在 macOS 26 上不处理标题栏：本来就同色，加了反而切掉侧栏圆角块的顶边。
+</li>
+<li>嵌入的 <code>SettingsRootView</code>：绝不给宿主窗口的底色与工具栏上色。
+</li></ul>
+</li>
+<li>页面自己的底色、无色图标用中性色，都沿用玻璃底色的规则。
+</li>
+<li><strong>窗口开着时能换。</strong> <code>SettingsWindowController</code> 加可读写的 <code>background</code>，任意两种底色之间都能换，窗口的位置与大小不变，页面不重建、<code>@State</code> 保留。scene 也一样，0056 里「切换会重建内容」的限制随之取消；只有嵌入的 <code>SettingsRootView</code> 在系统底色与其他底色之间切换时仍会重建，因为不能覆盖宿主在外面设的值。
+</li></ul>
+<h3>置顶页面</h3>
+<ul>
+<li><code>SettingsPage</code> 加 <code>prominent(subtitle:)</code>。带这个标记的页面排在侧栏最上面，自成一组，与下面的页面隔开；几个都带的按声明顺序排。
+</li>
+<li>一行是圆形图标（边长是 <code>sidebarIconSize</code> 的 1.4 倍，默认 28 点）、半粗标题、下面一行小号次要色文字。
+</li>
+<li>说明文字可以是固定字符串，也可以是一段视图；视图读到的 <code>@Observable</code> 模型变了，只重画这一行。
+</li>
+<li><strong>只改位置和样子，不改初始页面</strong>：窗口仍从声明的第一页打开。想让它先出现就写在第一个，想从「通用」打开就写在后面。
+</li>
+<li>搜索时与其他页面一样出现在结果里。工具栏样式没有地方放大图标和说明，它就是一个普通标签，位置按声明顺序。
+</li>
+<li>iOS、Mac Catalyst、visionOS 的列表同样把它放在最上面的单独一组。
+</li></ul>
+<h3>设置行</h3>
+<ul>
+<li>新增 <code>SettingsRow</code>：标题必填，说明、图标可省，右侧控件用尾随闭包写。说明需要放链接或多行时，用 <code>details:</code> 闭包代替字符串。
+</li>
+<li>右侧控件竖直居中；说明里的链接默认也是次要色，要强调色就写 <code>.foregroundStyle(.tint)</code>。
+</li>
+<li>有图标时标题半粗，没有时常规，与截图一致。图标是 32 点的圆形，取值与页面图标同一个类型 <code>SettingsPage.Icon</code>。
+</li>
+<li>放在任何 <code>Form</code> 的 <code>Section</code> 里都能用，与页面是不是置顶无关；三个平台都有。
+</li></ul>
+<h3>没有询问就采用的假设</h3>
+<ul>
+<li>接口叫 <code>prominent</code> 而不叫 <code>account</code>：截图里它是「Server」，角色是「突出的一页」，不限于账户；Apple 也用 prominence 这个词（<code>headerProminence</code>、<code>badgeProminence</code>）。
+</li>
+<li>着色底色上的无色图标用中性色，不用强调色：强调色可能与底色相近而看不见。
+</li></ul>
+<h3>非目标</h3>
+<ul>
+<li><strong>侧栏分组</strong>（截图里页面之间的间隔）：0056 已定另写提案。
+</li>
+<li><strong>按颜色自动切换深浅外观</strong>：窗口外观由宿主管，自动改会和宿主的设置打架。
+</li>
+<li><strong>给卡片、控件单独配色</strong>：卡片是系统的半透明填充，叠在颜色上已经协调。
+</li>
+<li><strong>没有提供单独的「账户页」模板</strong>：截图右侧就是 <code>SettingsForm</code> 加四个设置行，再封一层没有新能力。
+</li></ul>
+</section>
+<section id="motivation">
+  <h2>动机</h2>
+<ul>
+<li><strong>窗口的颜色跟不上 App 的主题。</strong> 有主题的 App（终端、编辑器）主窗口用主题色，设置窗口只能是系统底色或毛玻璃（<code>SettingsConfiguration.Background</code> 只有 <code>.standard</code>、<code>.glass</code>、<code>.thickGlass</code>，<code>SettingsConfiguration.swift:52</code>）。
+</li>
+<li><strong>宿主自己加颜色盖不住侧栏。</strong> 在根视图下面铺一层颜色，侧栏仍透出壁纸（见前期调研），要改到库内部的侧栏那一列。
+</li>
+<li><strong>侧栏每一页长得一样。</strong> <code>SettingsSidebarPageList</code> 只有一种行，「服务器正在运行」「已登录某账户」这类状态没有地方放。
+</li>
+<li><strong>页面里没有带图标和说明的行。</strong> <code>SettingsForm</code> 之外库不提供页面内容，每个宿主都要自己排图标、两行文字和按钮。
+</li></ul>
+</section>
+<section id="design">
+  <h2>详细设计</h2>
+<details>
+<summary>公开接口</summary>
+<div class="details-body">
+<pre><code>extension SettingsConfiguration.Background {
+    /// One opaque colour under the whole window, sidebar and title bar included.
+    public static func tinted(_ color: Color) -&gt; Self
+    /// A colour for each appearance.
+    public static func tinted(light: Color, dark: Color) -&gt; Self
+}
+
+extension SettingsWindowController {
+    /// What the window is drawn on. Set it to repaint an open window.
+    public var background: SettingsConfiguration.Background { get set }
+}
+
+extension SettingsPage {
+    /// Lists this page above the others, with a larger, round icon and a line of text under its title.
+    public func prominent(subtitle: String? = nil) -&gt; SettingsPage
+    public func prominent&lt;Subtitle: View&gt;(
+        @ViewBuilder subtitle: @MainActor @escaping () -&gt; Subtitle
+    ) -&gt; SettingsPage
+}
+
+/// A row of a settings page: a title with a line beneath it, an icon in front, controls at the end.
+public struct SettingsRow&lt;Accessory: View, Details: View&gt;: View {
+    public init(
+        _ title: String,
+        icon: SettingsPage.Icon? = nil,
+        @ViewBuilder accessory: () -&gt; Accessory,
+        @ViewBuilder details: () -&gt; Details
+    )
+}
+
+extension SettingsRow where Details == Text? {
+    public init(
+        _ title: String,
+        subtitle: String? = nil,
+        icon: SettingsPage.Icon? = nil,
+        @ViewBuilder accessory: () -&gt; Accessory
+    )
+}
+
+extension SettingsRow where Accessory == EmptyView, Details == Text? {
+    public init(_ title: String, subtitle: String? = nil, icon: SettingsPage.Icon? = nil)
+}</code></pre>
+<ul>
+<li><strong><code>Background</code> 仍是 <code>Hashable</code>、<code>Sendable</code></strong>，内部的 <code>Kind</code> 多一个带 <code>SettingsTint</code> 的取值；<code>Color</code> 两者都满足。
+</li>
+<li><strong><code>SettingsTint.nsColor</code></strong> 两种颜色相同时直接转换，不同时用 <code>NSColor(name:dynamicProvider:)</code>，外观变化时系统自己重取。
+</li>
+<li><strong>第一个尾随闭包总是右侧控件</strong>，两种 <code>init</code> 一致，<code>details:</code> 带标签。
+</li></ul>
+</div>
+</details>
+</section>
+<section id="research">
+  <h2>前期调研</h2>
+<details>
+<summary>现状代码与小实验</summary>
+<div class="details-body">
+<h3>现状代码</h3>
+<ul>
+<li>底色是否为系统底色，各处都用 <code>background.material != nil</code> 判断：<code>SettingsBackground.swift</code> 三处、<code>SettingsTabViewController.swift:102</code>、<code>SettingsToolbarPage.swift:80</code>、<code>SettingsWindowController.swift:91</code>。着色没有材质，要换成别的判断。
+</li>
+<li>窗口控制器的 <code>configuration</code> 是 <code>let</code>，底色在创建时读一次；scene 与嵌入的 <code>SettingsRootView</code> 每次更新都用传入的值。
+</li>
+<li>初始页面是声明的第一页（<code>SettingsWindowController.swift:71</code>、<code>SettingsRootView.swift</code> 的 <code>init</code>）。
+</li>
+<li>下游 RuntimeViewer、XCOrganizer、LocalizationStudio、ReverseEngineeringToolbox、LookInside、LyricsX 都经 <code>SettingsConfiguration</code> 与 <code>SettingsPage</code> 接入。
+</li></ul>
+<h3>验证过什么</h3>
+<p>环境是 macOS 27.2.1 与 macOS 26.6.2 虚拟机，程序在 <code>/tmp/spikes/settings-tint/</code>，用的是本库源文件的副本，没有建分支。截图办法同 0056。</p>
+<ul>
+<li><strong>小实验：怎么让侧栏也是同一种颜色</strong>
+<ul>
+<li>做法：根视图下面铺颜色，侧栏那一列分别不处理、去掉列表底色、再铺一次颜色、用 <code>containerBackground(for: .window)</code>。
+</li>
+<li>结论：只有在侧栏那一列里再铺一次颜色有效，整窗同色，侧栏与页面隔一条细线；其余三种都透出壁纸，因为系统的侧栏玻璃画在根视图的颜色上面。macOS 26 上侧栏仍是浮起的圆角块，颜色相同，只剩描边。
+</li>
+<li>证据：<code>out/sheet.png</code> 的 <code>none</code>、<code>hidden</code>、<code>fill</code>、<code>container</code>；<code>out26/sheet.png</code> 的 <code>dark-sidebar</code>、<code>light-sidebar</code>。
+</li></ul>
+</li>
+<li><strong>小实验：窗口控制器的工具栏样式</strong>
+<ul>
+<li>做法：一版照玻璃的做法让内容铺到标题栏下面，一版只设 <code>window.backgroundColor</code> 与 <code>titlebarAppearsTransparent</code>。
+</li>
+<li>结论：后一版两个系统上标题栏都与页面同色；内容不在标题栏下面，长页面滚动时不会与标签叠字。前一版在 macOS 26 上标题栏是一条灰带。
+</li>
+<li>证据：<code>tabs-full</code>、<code>tabs-window</code>、<code>tabs-window-long</code> 两个系统各一张。
+</li></ul>
+</li>
+<li><strong>小实验：scene 的标题栏</strong>
+<ul>
+<li>做法：在页面上加 <code>toolbarBackground(_:for: .windowToolbar)</code>。
+</li>
+<li>结论：两个系统上标题栏都变成同一种颜色，长页面滚动时内容从标题栏下面消失、不叠字；不加时 macOS 26 是灰带，macOS 27 是略浅的一条。
+</li>
+<li>证据：<code>out/sheet5.png</code> 六张。
+</li></ul>
+</li>
+<li><strong>小实验：侧栏样式的窗口控制器，macOS 27 的标题栏</strong>
+<ul>
+<li>做法：量标题栏与页面的像素；再试透明标题栏、<code>toolbarBackground</code>、透明标题栏加一条同色的不透明条。
+</li>
+<li>结论：不处理时标题栏比页面略浅（深色例子里 33,23,60 对 24,16,49）；<code>toolbarBackground</code> 在这种窗口里不起作用；只设透明标题栏，滚动的内容会和标题叠字；加上同色条后完全同色，滚上去的内容被挡住。
+</li>
+<li>证据：<code>c-plain</code>、<code>c-clear</code>、<code>c-clear-scroll</code>、<code>c-plain-scroll</code>（<code>out/c.png</code>、<code>out/d.png</code>）。
+</li></ul>
+</li>
+<li><strong>推测，没有验证</strong>：macOS 14、15 上的样子（没有机器；用到的接口都在 macOS 14 以内）；iOS、visionOS 上置顶页面与设置行的样子（没有启动模拟器）。
+</li></ul>
+</div>
+</details>
+</section>
+<section id="impact">
+  <h2>影响</h2>
+<h3>源码兼容性（source compatibility）</h3>
+<p>纯新增。<code>SettingsWindowController.configuration</code> 从 <code>let</code> 变成只读的 <code>var</code>，读它的代码照常编译。</p>
+<h3>下游影响</h3>
+<p>本仓库内只动 <code>UIFoundationSettingsUI</code> 与示例 App。RuntimeViewer、XCOrganizer、LocalizationStudio、ReverseEngineeringToolbox、LookInside、LyricsX 不改代码就没有变化。</p>
+<h3>文档与示例</h3>
+<ul>
+<li>与 0056 一起进 <code>0.58.0</code>，发布说明三句：<code>.tinted</code> 底色、<code>prominent</code> 页面、<code>SettingsRow</code>。
+</li>
+<li>随库插件的两个 skill 不讲设置窗口的界面，不用改，插件版本不动。
+</li></ul>
+</section>
+<section id="steps">
+  <h2>落地步骤</h2>
+<ol>
+<li><strong>着色底色</strong> —— 改动地图里步骤 1 的各行
+<ul>
+<li>行为：
+<ul>
+<li><code>.tinted(_:)</code> 与 <code>.standard</code> 及另一种颜色都不相等；相同颜色相等
+</li>
+<li>深浅两种颜色各在自己的外观下取到
+</li>
+<li>着色窗口里没有铺满窗口的毛玻璃
+</li>
+<li>页面与跳转出来的子页面没有自己的底色
+</li>
+<li>窗口底色就是该颜色；工具栏样式标题栏透明、不带 <code>.fullSizeContentView</code>
+</li>
+<li>嵌入的根视图不改宿主窗口的底色与标题栏
+</li></ul>
+</li></ul>
+</li>
+<li><strong>运行中换底色</strong> —— 步骤 2 的各行
+<ul>
+<li>行为：
+<ul>
+<li>窗口打开前设的 <code>background</code> 在打开时生效
+</li>
+<li>两种样式在任意两种底色之间切换，底材、窗口底色、标题栏、页面底色都对
+</li>
+<li>切换时页面不重建，窗口的位置与大小不变
+</li></ul>
+</li></ul>
+</li>
+<li><strong>置顶页面</strong> —— 步骤 3 的各行
+<ul>
+<li>行为：
+<ul>
+<li>置顶页面排在其他页面前面，各自保持声明顺序
+</li>
+<li>没有置顶页面时列表与现在相同
+</li>
+<li>初始页面仍是声明的第一页
+</li>
+<li>选中置顶页面与选中普通页面一样记进历史
+</li>
+<li>说明文字读的模型变了，那一行跟着变
+</li>
+<li>搜索能找到置顶页面
+</li>
+<li>工具栏样式里标签顺序不变
+</li></ul>
+</li></ul>
+</li>
+<li><strong>设置行</strong> —— 步骤 4 的各行
+<ul>
+<li>行为：
+<ul>
+<li>只有标题、带说明、带图标、带右侧控件、带自定义说明，都能放进表单并有内容高度
+</li>
+<li>带图标的行比不带的高
+</li></ul>
+</li></ul>
+</li>
+<li><strong>示例与文档</strong> —— 步骤 5 的各行
+</li></ol>
+</section>
+<section id="results">
+  <h2>实测结果</h2>
+<div class="table-wrap">
+<table>
+<thead><tr><th>跑了什么</th><th>结果</th></tr></thead>
+<tbody>
+<tr><td>macOS 26.6.2 虚拟机，<code>Settings</code> trait，设置相关的 34 个套件</td><td>351 个测试，除下面两行外全过；新增与改过的测试都在内</td></tr>
+<tr><td><code>SettingsToolbarWindowTests</code> 的 5 处失败</td><td><code>main</code> 在同一台虚拟机上失败在同样的行、同样的数字，与本提案无关</td></tr>
+<tr><td><code>SettingsBackgroundTests</code> 第 237 行（嵌入面板的玻璃范围）</td><td>同上，<code>main</code> 也失败</td></tr>
+<tr><td>iOS 17、Mac Catalyst 17、visionOS 1 的类型检查</td><td>都通过</td></tr>
+<tr><td>除 <code>AppKitPlus</code> 外全部 trait 一起编译（虚拟机）</td><td>通过</td></tr>
+<tr><td>默认外观与 <code>main</code> 逐像素比对（macOS 27.2.1）</td><td>工具栏样式、scene、玻璃的差异为 0；侧栏样式在系统侧栏玻璃处于同一状态时差异为 0</td></tr>
+</tbody>
+</table>
+</div>
+<p>截图验收在 macOS 27.2.1 与 26.6.2 上各做了一遍：三个入口、两种样式、深浅外观、滚动、运行中换底色。</p>
+<ul>
+<li>窗口控制器与 scene 在任意两种底色之间切换，页面都只出现过一次，窗口位置与大小不变。
+</li>
+<li>与预期不符、已改进正文的：换到或换出系统底色时页面会重建，窗口先高 24 点再缩回；换到玻璃时 macOS 26 上窗口瞬间矮 11 点；macOS 27 侧栏样式的标题栏比页面略浅。
+</li></ul>
+<p>没做的验证：</p>
+<ul>
+<li>macOS 27 上没有跑单元测试：按约定要在 MacBook 上跑，而那要先推送功能分支。
+</li>
+<li>带 <code>AppKitPlus</code> 的全 trait 编译与示例 App 编译：虚拟机的 Xcode 装不进它们，本机的编译队列还没轮到。新加的属性名在 AppKitPlus 的公开接口里查过，没有重名。
+</li>
+<li>macOS 14、15 没有看过；iOS、Mac Catalyst、visionOS 只确认能编译，没有看过界面。
+</li></ul>
+</section>
+<section id="follow-ups">
+  <h2>后续项</h2>
+<ul>
+<li><strong>macOS 26 上原有的 6 处测试失败</strong>（上表两行）：<code>main</code> 上就有，不在这条分支上修。
+</li>
+<li><strong>侧栏分组</strong>：截图里也有，0056 已定另写提案。
+</li></ul>
+</section>
+<section id="log">
+  <h2>决策日志</h2>
+<details>
+<summary>全部决策</summary>
+<div class="details-body">
+<div class="table-wrap">
+<table>
+<thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td class="numeric">2026-12-27</td><td>Created as Draft</td><td>用户给出第三方 App 的设置窗口截图，要求加着色样式与类似账户的入口</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>方案由用户在对话里确认</td><td>用户选定：由库提供行组件；写完提案直接实现，不推送</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>可选工序</td><td>只做了小实验（侧栏与标题栏能否同色）；其余没用</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>不逆向参照的 App</td><td>用户定，只照截图做</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>工具栏样式用窗口底色加透明标题栏</td><td>否了照玻璃让内容铺到标题栏下面：macOS 26 上标题栏是灰带</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>换底色不重建页面</td><td>原先切换系统底色时页面重建，窗口先高 24 点再缩回；而「开关主题」正是在设置窗口里做的，所以在库自己的窗口里改成始终同一个视图</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>侧栏样式的标题栏加同色条</td><td>否了只设透明标题栏：滚动的内容会和标题叠字</td></tr>
+<tr><td class="numeric">2026-12-27</td><td><code>AGENTS.md</code> 不加条目</td><td>没有会静默出错、又影响其他组件的规则，原因与坑都在指南里</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>提案由实现者自审</td><td>用户没有要求派 subagent，按流程降级</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>开始实现</td><td>—</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>实现完成</td><td>待用户看过，并在 macOS 27 上补跑测试后收尾</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
