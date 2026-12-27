@@ -664,7 +664,7 @@ behind the material as flat grey. Capture a region of the screen instead.
 
 `SettingsConfiguration(background: .tinted(theme.backgroundColor))` draws the window in the app's own
 colour, title bar included, for an app whose other windows have the colour of a theme
-([Evolution draft](Evolutions/draft-settings-tinted-background-and-prominent-page.md)). Cards keep
+([Evolution 0057](Evolutions/0057-settings-tinted-background-and-prominent-page.md)). Cards keep
 the system's translucent fill and float on it; the sidebar is a hairline away from the page on macOS
 27, an outlined panel on macOS 26.
 
