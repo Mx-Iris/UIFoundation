@@ -673,7 +673,7 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
 <thead><tr><th>跑了什么</th><th>结果</th></tr></thead>
 <tbody>
 <tr><td>MacBook Pro（macOS 27.2.1），全部 trait 一起编译</td><td>通过，含 <code>AppKitPlus</code></td></tr>
-<tr><td>同上，设置相关的 33 个套件，分 11 组各自跑</td><td>334 个测试全过</td></tr>
+<tr><td>同上，设置相关的 34 个套件，分 11 组各自跑</td><td>340 个测试全过</td></tr>
 <tr><td>同上，其余套件分 4 段</td><td>除 <code>QuickActionBarPresentationTests</code> 第 35 行外全过，那一行 <code>main</code> 上也失败</td></tr>
 <tr><td>示例 App（MacBook Pro）</td><td>编译成功。上游 <code>swift-tree-sitter</code> 没有 0.25 版的标签，在临时副本里钉到原来 0.25.0 的提交上再编，仓库里没有改</td></tr>
 <tr><td>macOS 26.6.2 虚拟机，<code>Settings</code> trait，设置相关的 33 个套件加宏的 1 个</td><td>351 个测试，除下面两行外全过；新增与改过的测试都在内</td></tr>
@@ -684,7 +684,7 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
 </tbody>
 </table>
 </div>
-<p>截图验收在 macOS 27.2.1 与 26.6.2 上各做了一遍：三个入口、两种样式、深浅外观、滚动、运行中换底色。</p>
+<p>截图验收在 macOS 27.2.1 与 26.6.2 上各做了一遍：三个入口、两种样式、深浅外观、滚动、运行中换底色。侧栏变浅之后只在 macOS 27.2.1 上重做过：黑、近黑、深紫、浅米色四种颜色，两列与各自上方的标题栏同色。</p>
 <ul>
 <li>窗口控制器与 scene 在任意两种底色之间切换，页面都只出现过一次，窗口位置与大小不变。
 </li>
@@ -692,6 +692,8 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
 </li></ul>
 <p>没做的验证：</p>
 <ul>
+<li>侧栏变浅的这一版没有在 macOS 26 上看过、测过：虚拟机当时连不上。表里 26.6.2 的结果是之前整窗一种颜色的那一版。
+</li>
 <li>macOS 14、15 没有看过；iOS、Mac Catalyst、visionOS 只确认能编译，没有看过界面。
 </li></ul>
 </section>
