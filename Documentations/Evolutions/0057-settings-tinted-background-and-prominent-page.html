@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 设置窗口的着色底色与置顶页面</title>
+<title>0057 - 设置窗口的着色底色与置顶页面</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,14 +177,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 设置窗口的着色底色与置顶页面</h1>
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">0057</span></p>
+  <h1><span class="proposal-number">0057</span> 设置窗口的着色底色与置顶页面</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-28</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-settings-tinted-background-and-prominent-page.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0057-settings-tinted-background-and-prominent-page.md</code></dd></div>
     <div><dt>关联提案</dt><dd><a href="0056-settings-glass-background.md">0056</a>（玻璃底色）、<a href="0047-settings-toolbar-style.md">0047</a>（工具栏标签样式）、<a href="0043-settings-ui-on-ios.md">0043</a>（iOS 列表）、<a href="0053-sidebar-plain-symbol-tint.md">0053</a>（侧栏单色图标的着色）</dd></div>
     <div><dt>实现分支 / PR</dt><dd><code>feature/settings-tinted-background-and-account-page</code></dd></div>
     <div><dt>配套文档</dt><dd>使用指南 <a href="../SettingsWindow.md"><code>SettingsWindow.md</code></a> 的「Tinted background」「Prominent pages and setting rows」两节</dd></div>
@@ -700,6 +700,8 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
 <section id="follow-ups">
   <h2>后续项</h2>
 <ul>
+<li><strong>在 macOS 26 上看一遍侧栏变浅的这一版</strong>：收尾时虚拟机连不上；那边标题栏的做法没有变，只有侧栏那一列的颜色变了。
+</li>
 <li><strong>macOS 26 上原有的 6 处测试失败</strong>（上表两行）：<code>main</code> 上就有，不在这条分支上修。
 </li>
 <li><strong>侧栏分组</strong>：截图里也有，0056 已定另写提案。
@@ -730,6 +732,7 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
 <tr><td class="numeric">2026-12-28</td><td>在感知亮度上加固定步长</td><td>否了混入固定比例的白色：深色上明显，浅色上看不出</td></tr>
 <tr><td class="numeric">2026-12-28</td><td>标题栏的同色条只盖内容列</td><td>盖满整宽会把侧栏上方也变成页面色；scene 的侧栏样式随之不用 <code>toolbarBackground</code>，它整条只能一种颜色</td></tr>
 <tr><td class="numeric">2026-12-28</td><td>示例加预设颜色与取色器</td><td>用户要求</td></tr>
+<tr><td class="numeric">2026-12-28</td><td>Implemented</td><td>用户看过后收尾，合进 <code>main</code>，编号 0057。使用指南已同批更新，原因与坑都写在指南里，不另写实现说明；没有新术语；插件 skill 不讲设置窗口的界面，不用改</td></tr>
 </tbody>
 </table>
 </div>

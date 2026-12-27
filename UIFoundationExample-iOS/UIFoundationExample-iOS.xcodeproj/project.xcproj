@@ -42,6 +42,7 @@
             },
           ],
         },
+        { "path": "AppIcon.icon", "target-membership": [ "UIFoundationExample-iOS/resources" ] },
         { "path": "Assets.xcassets", "target-membership": [ "UIFoundationExample-iOS/resources" ] },
         {
           "kind": "variant-group",
