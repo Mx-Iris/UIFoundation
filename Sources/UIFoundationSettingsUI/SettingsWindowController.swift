@@ -174,7 +174,7 @@ open class SettingsWindowController: XiblessWindowController<SettingsWindow> {
     /// is all of it, rather than a view below the tabs as the glass is: on macOS 26 the title bar
     /// would stay a grey band above that. Nothing scrolls under the title bar there, since the
     /// content starts below it; in the sidebar style it does, and the content covers that place with
-    /// a strip of the tint — see ``SwiftUI/View/settingsTitleBarTint(for:)``.
+    /// a strip of the tint — see ``SwiftUI/View/settingsTitleBarTint(_:)``.
     private func applyWindowBackground() {
         let runsUnderTitleBar = Self.styleMask(for: configuration).contains(.fullSizeContentView)
         if contentWindow.styleMask.contains(.fullSizeContentView) != runsUnderTitleBar {
@@ -186,7 +186,7 @@ open class SettingsWindowController: XiblessWindowController<SettingsWindow> {
                 untintedWindowColor = contentWindow.backgroundColor
             }
             contentWindow.backgroundColor = tint.nativeColor
-            contentWindow.titlebarAppearsTransparent = configuration.tintsTitleBar
+            contentWindow.titlebarAppearsTransparent = configuration.needsTransparentTitleBar
         } else if let untintedWindowColor {
             contentWindow.backgroundColor = untintedWindowColor
             contentWindow.titlebarAppearsTransparent = false
@@ -269,7 +269,6 @@ private struct SettingsWindowContent: View {
     var body: some View {
         SettingsRootView(configuration: configuration, navigator: navigator, ownsWindow: true, pages: { pages })
             .settingsContentFrame(configuration)
-            .settingsTitleBarTint(for: configuration)
     }
 }
 

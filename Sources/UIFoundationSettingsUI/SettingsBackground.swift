@@ -62,34 +62,36 @@ extension View {
         }
     }
 
-    /// Puts the tint of `background` under the sidebar column, a second time.
+    /// Puts the tint's sidebar colour, a little lighter than the page's, under the sidebar column.
     ///
-    /// The one under the whole root view does not show there: the system draws the sidebar's glass
-    /// over it, and the desktop through that. Taking the list's own background away leaves the
-    /// glass, and `containerBackground(_:for: .window)` does not cover it either (all measured on
-    /// macOS 27.2). On glass there is nothing to add — the sidebar is glass already.
+    /// The page's colour under the whole root view would not show there in any case: the system
+    /// draws the sidebar's glass over it, and the desktop through that. Taking the list's own
+    /// background away leaves the glass, and `containerBackground(_:for: .window)` does not cover it
+    /// either (all measured on macOS 27.2). On glass there is nothing to add — the sidebar is glass
+    /// already.
     func settingsSidebarBackground(_ background: SettingsConfiguration.Background) -> some View {
         self.background {
             if let tint = background.tint {
-                tint.color
+                tint.sidebarColor
                     .ignoresSafeArea(edges: .vertical)
                     .accessibilityHidden(true)
             }
         }
     }
 
-    /// Colours the title bar and toolbar of a ``SettingsScene``'s window with the tint of its
-    /// background; without it they are a band of the system's colour — grey on macOS 26, a shade
-    /// lighter than the tint on macOS 27.
+    /// Colours the title bar and toolbar of a toolbar-style ``SettingsScene``'s window with the tint
+    /// of its background; without it they are a band of the system's colour — grey on macOS 26, a
+    /// shade lighter than the tint on macOS 27.
     ///
-    /// Not for an embedded ``SettingsRootView``, where this would colour the host's toolbar. In a
-    /// ``SettingsWindowController``'s window it has no effect; see ``settingsTitleBarTint(for:)``.
+    /// Not for the sidebar style, whose title bar has two colours; see
+    /// ``settingsTitleBarTint(_:)``. Not for an embedded ``SettingsRootView`` either, where this
+    /// would colour the host's toolbar. In a ``SettingsWindowController``'s window it has no effect.
     ///
     /// Set on a view behind the content, from where it reaches the window all the same, so that the
     /// content keeps its state when a tint comes or goes.
     func settingsSceneToolbarTint(for configuration: SettingsConfiguration) -> some View {
         self.background {
-            if let tint = configuration.background.tint, configuration.tintsTitleBar {
+            if let tint = configuration.background.tint, configuration.style == .toolbar {
                 Color.clear
                     .toolbarBackground(tint.color, for: .windowToolbar)
                     .toolbarBackground(.visible, for: .windowToolbar)
@@ -98,12 +100,15 @@ extension View {
         }
     }
 
-    /// The same for the sidebar style of ``SettingsWindowController``: a strip of the tint over the
-    /// content where the title bar is, which the controller makes transparent. The strip hides what
-    /// scrolls up there; a transparent title bar alone lets it run through the title.
-    func settingsTitleBarTint(for configuration: SettingsConfiguration) -> some View {
+    /// The same for the detail column of the sidebar style: a strip of the tint over the content
+    /// where the title bar is, which the window makes transparent. The strip hides what scrolls up
+    /// there; a transparent title bar alone lets it run through the title.
+    ///
+    /// Over the detail column only. Above the sidebar the title bar shows the sidebar's own colour,
+    /// so the two columns stay apart up to the top edge of the window. `nil` adds nothing.
+    func settingsTitleBarTint(_ tint: SettingsTint?) -> some View {
         overlay(alignment: .top) {
-            if let tint = configuration.background.tint, configuration.tintsTitleBar {
+            if let tint {
                 Color.clear
                     .frame(height: 0)
                     .background(tint.color, ignoresSafeAreaEdges: .top)
@@ -156,11 +161,13 @@ extension View {
 
 @available(macOS 14.0, *)
 extension SettingsConfiguration {
-    /// Whether the title bar has to be given the tint of a window of this library's.
+    /// Whether a window of this library's has to have a transparent title bar for it to show the
+    /// tint.
     ///
     /// Not in the sidebar style on macOS 26: the bar has the page's colour there already, and a
     /// coloured one cuts the top edge off the raised sidebar panel.
-    var tintsTitleBar: Bool {
+    var needsTransparentTitleBar: Bool {
+        guard background.tint != nil else { return false }
         if style == .toolbar {
             return true
         }

@@ -57,8 +57,9 @@ public struct SettingsConfiguration {
         /// Like ``glass``, but less shows through, so text stays clearer over a busy desktop.
         public static let thickGlass = Background(kind: .thickGlass)
 
-        /// One colour under the whole window, sidebar and title bar included — the background of
-        /// the app's theme, say.
+        /// The window in one colour, title bar included — the background of the app's theme, say.
+        ///
+        /// The colour is the page's. The sidebar gets one made from it, a little lighter.
         ///
         /// ```swift
         /// SettingsConfiguration(background: .tinted(theme.backgroundColor))

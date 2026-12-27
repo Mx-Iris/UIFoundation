@@ -51,10 +51,16 @@ extension View {
     ///
     /// This modifier is intentionally used only by ``SettingsScene``; an
     /// independently embedded ``SettingsRootView`` must not restyle its host.
-    func settingsSceneWindowChrome(toolbarStyle: NSWindow.ToolbarStyle) -> some View {
+    ///
+    /// - Parameter hasTransparentTitleBar: For a tinted window; see
+    ///   ``SwiftUI/View/settingsTitleBarTint(_:)``.
+    func settingsSceneWindowChrome(toolbarStyle: NSWindow.ToolbarStyle, hasTransparentTitleBar: Bool) -> some View {
         background(
-            SettingsSceneChromeConfigurator(toolbarStyle: toolbarStyle)
-                .accessibilityHidden(true),
+            SettingsSceneChromeConfigurator(
+                toolbarStyle: toolbarStyle,
+                hasTransparentTitleBar: hasTransparentTitleBar
+            )
+            .accessibilityHidden(true),
         )
     }
 }
@@ -62,20 +68,27 @@ extension View {
 @available(macOS 14.0, *)
 private struct SettingsSceneChromeConfigurator: NSViewRepresentable {
     let toolbarStyle: NSWindow.ToolbarStyle
+    let hasTransparentTitleBar: Bool
 
     func makeNSView(context: Context) -> NSView {
-        ConfiguratorView(toolbarStyle: toolbarStyle)
+        ConfiguratorView(toolbarStyle: toolbarStyle, hasTransparentTitleBar: hasTransparentTitleBar)
     }
 
     func updateNSView(_ nativeView: NSView, context: Context) {
-        (nativeView as? ConfiguratorView)?.scheduleConfiguration()
+        guard let configuratorView = nativeView as? ConfiguratorView else { return }
+        configuratorView.hasTransparentTitleBar = hasTransparentTitleBar
+        configuratorView.scheduleConfiguration()
     }
 
     private final class ConfiguratorView: NSView {
         private let toolbarStyle: NSWindow.ToolbarStyle
+        var hasTransparentTitleBar: Bool
+        /// So that a title bar this view never touched is left alone.
+        private var madeTitleBarTransparent = false
 
-        init(toolbarStyle: NSWindow.ToolbarStyle) {
+        init(toolbarStyle: NSWindow.ToolbarStyle, hasTransparentTitleBar: Bool) {
             self.toolbarStyle = toolbarStyle
+            self.hasTransparentTitleBar = hasTransparentTitleBar
             super.init(frame: .zero)
         }
 
@@ -94,6 +107,10 @@ private struct SettingsSceneChromeConfigurator: NSViewRepresentable {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 window?.toolbarStyle = toolbarStyle
+                if hasTransparentTitleBar != madeTitleBarTransparent {
+                    window?.titlebarAppearsTransparent = hasTransparentTitleBar
+                    madeTitleBarTransparent = hasTransparentTitleBar
+                }
             }
         }
     }

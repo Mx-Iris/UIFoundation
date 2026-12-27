@@ -59,6 +59,10 @@ public struct SettingsRootView: View {
     /// See ``SwiftUI/View/settingsPageBackgroundRemoved(for:ownsWindow:)``.
     private let ownsWindow: Bool
 
+    /// See ``SwiftUI/View/settingsTitleBarTint(_:)``. Only in this library's own window, which has
+    /// the transparent title bar that goes with it.
+    private let titleBarTint: SettingsTint?
+
     private let providedNavigator: SettingsNavigator?
     private let providedSearchSession: SettingsSearchSession?
 
@@ -116,6 +120,7 @@ public struct SettingsRootView: View {
             hasDeclaredSearchEntries: searchIndex.hasDeclaredSearchEntries
         )
         self.ownsWindow = ownsWindow
+        self.titleBarTint = ownsWindow && configuration.needsTransparentTitleBar ? configuration.background.tint : nil
         self.providedNavigator = navigator
         self.providedSearchSession = searchSession
         _ownNavigator = State(initialValue: SettingsNavigator(initialPageID: resolvedPages.first?.id))
@@ -147,6 +152,7 @@ public struct SettingsRootView: View {
                         searchSession: searchSession,
                         showsNavigationControls: showsNavigationControls
                     )
+                    .settingsTitleBarTint(titleBarTint)
                 }
                 .settingsWindowChrome()
                 // Out here rather than in the detail pane, or the pages a page pushes turn

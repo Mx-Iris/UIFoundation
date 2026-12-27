@@ -662,11 +662,15 @@ behind the material as flat grey. Capture a region of the screen instead.
 
 ### Tinted background
 
-`SettingsConfiguration(background: .tinted(theme.backgroundColor))` draws the window in one opaque
-colour — title bar, sidebar and page — for an app whose other windows have the colour of a theme
+`SettingsConfiguration(background: .tinted(theme.backgroundColor))` draws the window in the app's own
+colour, title bar included, for an app whose other windows have the colour of a theme
 ([Evolution draft](Evolutions/draft-settings-tinted-background-and-prominent-page.md)). Cards keep
 the system's translucent fill and float on it; the sidebar is a hairline away from the page on macOS
-27, an outlined panel of the same colour on macOS 26.
+27, an outlined panel on macOS 26.
+
+The colour is the page's. **The library makes the sidebar's from it, a small step lighter** — 12, 14,
+18 beside a page of 10, 12, 15 — and the step looks the same size on a dark and on a light colour. On a
+white page the sidebar is white too, and only the hairline is left.
 
 ```swift
 SettingsConfiguration(background: .tinted(theme.backgroundColor))
@@ -681,8 +685,8 @@ settingsWindowController.background = .tinted(newTheme.backgroundColor)
 - **The colour does not change the appearance.** Text and controls keep following the light or dark
   appearance of the window, so a dark theme's colour in the light appearance gives dark text on a dark
   window. Give a colour for each, or set the window's `appearance` along with the theme.
-- **The colour should be opaque.** A translucent one is drawn over what is there — over itself in the
-  sidebar, which would then differ from the page.
+- **The colour should be opaque.** A translucent one is drawn over what is there: over the page's in the
+  sidebar, which then differs from the page by more than the small step.
 - **Pages behave as on glass**: they lose the opaque fill around their cards and nothing else, a
   `TextEditor` outside a form included, and icons without a tint of their own are one neutral colour.
 - **An embedded `SettingsRootView`** colours itself and leaves the host's window and toolbar alone.
@@ -693,17 +697,19 @@ settingsWindowController.background = .tinted(newTheme.backgroundColor)
 **The tint is drawn twice, and the title bar three ways.** Each looks like one too many (all measured
 on macOS 27.2 and 26.6):
 
-- *Under the root view and again under the sidebar column.* The system draws the sidebar's glass over
-  the first, and the desktop shows through it. Hiding the list's own background does not help, nor
+- *Under the root view and again, lighter, under the sidebar column.* The system draws the sidebar's
+  glass over the first, and the desktop shows through it. Hiding the list's own background does not help, nor
   does `containerBackground(_:for: .window)`.
 - *A toolbar-style window controller* paints the window and starts its content below the title bar, not
   under it as on glass: on macOS 26 the title bar would stay a grey band otherwise, and a long page
   would run through the tabs.
-- *A sidebar-style window controller* on macOS 27 has a transparent title bar **and** a strip of the
-  tint over the content behind it. Without the first the title bar is a shade lighter than the page;
-  without the second the page scrolls through the title.
-- *A scene* uses `toolbarBackground(_:for: .windowToolbar)`, which has no effect in a window
-  controller's window. It hangs on a clear view behind the content; around the content it would
+- *The sidebar style* on macOS 27, window controller and scene alike, has a transparent title bar
+  **and** a strip of the page's colour over the detail column behind it. Without the first the title
+  bar is a shade lighter than the page; without the second the page scrolls through the title. The
+  strip covers the detail column only, so that above the sidebar the title bar has the sidebar's
+  colour.
+- *A toolbar-style scene* uses `toolbarBackground(_:for: .windowToolbar)`, which has no effect in a
+  window controller's window and only one colour for the whole width. It hangs on a clear view behind the content; around the content it would
   rebuild the pages whenever a tint came or went.
 - On macOS 26 the sidebar style gets none of the three: its title bar has the page's colour already,
   and a coloured one cuts off the top edge of the sidebar's panel.

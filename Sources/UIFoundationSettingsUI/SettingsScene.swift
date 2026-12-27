@@ -62,7 +62,11 @@ public struct SettingsScene: Scene {
                 ownsWindow: true,
                 pages: { pages }
             )
-            .settingsSceneWindowChrome(toolbarStyle: configuration.style == .toolbar ? .preference : .unified)
+            .settingsSceneWindowChrome(
+                toolbarStyle: configuration.style == .toolbar ? .preference : .unified,
+                // The toolbar style's title bar is coloured through SwiftUI, below.
+                hasTransparentTitleBar: configuration.style == .sidebar && configuration.needsTransparentTitleBar
+            )
             .settingsContentFrame(configuration)
             .settingsSceneToolbarTint(for: configuration)
         }

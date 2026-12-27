@@ -17,7 +17,8 @@
 //  settings panel belongs — in either style: a sidebar of pages, or the pages
 //  as toolbar tabs with the window taking each page's height — and on any of four
 //  backgrounds, two of them glass and one a colour, which an open window changes
-//  to in place. The same pages serve them all; only `SettingsConfiguration`
+//  to in place. The colour comes from a preset or from the colour well, and the
+//  window follows the well while it is dragged. The same pages serve them all; only `SettingsConfiguration`
 //  changes. The Server page is a prominent one, at the top of the sidebar with a
 //  status that follows its model, and is made of `SettingsRow`s. Keep it open beside the demo: the counter panels here
 //  read the same settings, so editing anything over there moves them, which is
@@ -1106,14 +1107,19 @@ final class SettingsDemoViewController: NSViewController {
         (.standard, "standard", "the default, the system's opaque window background."),
         (.glass, "glass", "frosted glass under the whole window; the desktop shows through."),
         (.thickGlass, "thickGlass", "glass that lets less through, so text stays clearer."),
-        (
-            .tinted(
-                light: Color(.sRGB, red: 0.98, green: 0.95, blue: 0.88),
-                dark: Color(.sRGB, red: 0.09, green: 0.08, blue: 0.16)
-            ),
-            "tinted(light:dark:)",
-            "one colour under the whole window, another in the dark appearance."
-        ),
+    ]
+
+    /// The last segment of ``backgroundControl``, whose background is made from ``tintColorWell``.
+    private static let tintedSegment = settingsBackgrounds.count
+
+    /// Page colours to start from; the library makes the sidebar's from each.
+    private static let tintPresets: [(name: String, color: NSColor)] = [
+        ("Midnight", NSColor(srgbRed: 10 / 255, green: 12 / 255, blue: 15 / 255, alpha: 1)),
+        ("Indigo", NSColor(srgbRed: 0.10, green: 0.08, blue: 0.20, alpha: 1)),
+        ("Forest", NSColor(srgbRed: 0.04, green: 0.14, blue: 0.11, alpha: 1)),
+        ("Wine", NSColor(srgbRed: 0.18, green: 0.06, blue: 0.10, alpha: 1)),
+        ("Paper", NSColor(srgbRed: 0.97, green: 0.94, blue: 0.87, alpha: 1)),
+        ("Mist", NSColor(srgbRed: 0.90, green: 0.93, blue: 0.96, alpha: 1)),
     ]
 
     private let backgroundControl = NSSegmentedControl(
@@ -1122,6 +1128,9 @@ final class SettingsDemoViewController: NSViewController {
         target: nil,
         action: nil
     )
+
+    private let tintPresetButton = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let tintColorWell = NSColorWell(style: .expanded)
 
     private let backButton = NSButton(title: "Back", target: nil, action: nil)
     private let forwardButton = NSButton(title: "Forward", target: nil, action: nil)
@@ -1207,6 +1216,19 @@ final class SettingsDemoViewController: NSViewController {
         let backgroundLabel = NSTextField(labelWithString: "Background")
         backgroundLabel.textColor = .secondaryLabelColor
 
+        tintPresetButton.addItems(withTitles: Self.tintPresets.map(\.name) + ["Custom"])
+        tintPresetButton.target = self
+        tintPresetButton.action = #selector(chooseTintPreset)
+        tintPresetButton.toolTip = "Tints the window with a theme's colour."
+        tintColorWell.color = Self.tintPresets[0].color
+        tintColorWell.supportsAlpha = false
+        tintColorWell.isContinuous = true
+        tintColorWell.target = self
+        tintColorWell.action = #selector(changeTintColor)
+        tintColorWell.toolTip = "Tints the window with any colour, while you drag. The sidebar's is made from it."
+        let tintLabel = NSTextField(labelWithString: "Tint color")
+        tintLabel.textColor = .secondaryLabelColor
+
         backButton.target = self
         backButton.action = #selector(goBackFromHost)
         forwardButton.target = self
@@ -1243,6 +1265,10 @@ final class SettingsDemoViewController: NSViewController {
         styleRow.orientation = .horizontal
         styleRow.spacing = 10
 
+        let tintRow = NSStackView(views: [tintLabel, tintPresetButton, tintColorWell])
+        tintRow.orientation = .horizontal
+        tintRow.spacing = 10
+
         let pageNavigationRow = NSStackView(views: [
             generalPageButton,
             updatesPageButton,
@@ -1263,6 +1289,7 @@ final class SettingsDemoViewController: NSViewController {
             introductionLabel,
             primaryRow,
             styleRow,
+            tintRow,
             pageNavigationRow,
             historyNavigationRow,
             navigationLabel,
@@ -1347,9 +1374,66 @@ final class SettingsDemoViewController: NSViewController {
 
     @objc
     private func changeSettingsBackground() {
-        let selection = Self.settingsBackgrounds[backgroundControl.selectedSegment]
-        settingsWindowController?.background = selection.background
-        statusLabel.stringValue = "SettingsWindowController.background = .\(selection.name): \(selection.summary)"
+        settingsWindowController?.background = selectedBackground
+        applySettingsWindowAppearance()
+        if isTinted {
+            let color = tintColorWell.color.usingColorSpace(.sRGB) ?? tintColorWell.color
+            let levels = [color.redComponent, color.greenComponent, color.blueComponent]
+                .map { String(Int(($0 * 255).rounded())) }
+                .joined(separator: ", ")
+            statusLabel.stringValue = """
+            SettingsWindowController.background = .tinted(\(levels)): \
+            the page takes the colour, the sidebar a slightly lighter one.
+            """
+        } else {
+            let selection = Self.settingsBackgrounds[backgroundControl.selectedSegment]
+            statusLabel.stringValue = "SettingsWindowController.background = .\(selection.name): \(selection.summary)"
+        }
+    }
+
+    @objc
+    private func chooseTintPreset() {
+        let presetIndex = tintPresetButton.indexOfSelectedItem
+        guard Self.tintPresets.indices.contains(presetIndex) else {
+            // "Custom": the colour is the well's.
+            tintColorWell.activate(true)
+            return
+        }
+        tintColorWell.color = Self.tintPresets[presetIndex].color
+        tintSettingsWindow()
+    }
+
+    @objc
+    private func changeTintColor() {
+        tintPresetButton.selectItem(at: Self.tintPresets.count)
+        tintSettingsWindow()
+    }
+
+    private func tintSettingsWindow() {
+        backgroundControl.selectedSegment = Self.tintedSegment
+        changeSettingsBackground()
+    }
+
+    private var isTinted: Bool {
+        backgroundControl.selectedSegment == Self.tintedSegment
+    }
+
+    private var selectedBackground: SettingsConfiguration.Background {
+        isTinted
+            ? .tinted(Color(nsColor: tintColorWell.color))
+            : Self.settingsBackgrounds[backgroundControl.selectedSegment].background
+    }
+
+    /// A tint leaves the light or dark appearance alone, so an app with themes sets it along with the
+    /// colour: a dark theme under the light appearance would have dark text on a dark window.
+    private func applySettingsWindowAppearance() {
+        guard isTinted else {
+            settingsWindowController?.window?.appearance = nil
+            return
+        }
+        let color = tintColorWell.color.usingColorSpace(.sRGB) ?? tintColorWell.color
+        let brightness = 0.299 * color.redComponent + 0.587 * color.greenComponent + 0.114 * color.blueComponent
+        settingsWindowController?.window?.appearance = NSAppearance(named: brightness < 0.5 ? .darkAqua : .aqua)
     }
 
     /// The style is fixed when a window is built, so a change closes an open window and opens
@@ -1407,7 +1491,7 @@ final class SettingsDemoViewController: NSViewController {
             configuration: SettingsConfiguration(
                 title: "Workbench Settings",
                 style: settingsStyle,
-                background: Self.settingsBackgrounds[backgroundControl.selectedSegment].background
+                background: selectedBackground
             ),
             navigator: settingsNavigator
         ) {
@@ -1418,6 +1502,7 @@ final class SettingsDemoViewController: NSViewController {
                     : []
             )
         }
+        applySettingsWindowAppearance()
         settingsWindowController?.showWindow(nil)
         settingsWindowController?.window?.makeKeyAndOrderFront(nil)
         refreshNavigationDisplay()

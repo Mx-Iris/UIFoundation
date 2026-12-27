@@ -181,7 +181,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h1><span class="proposal-number">Draft</span> 设置窗口的着色底色与置顶页面</h1>
   <dl class="meta">
     <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-27</dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-28</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>原文</dt><dd><code>draft-settings-tinted-background-and-prominent-page.md</code></dd></div>
@@ -215,7 +215,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h2>摘要</h2>
 <p>设置窗口多三样东西，都照用户给的第三方 App 截图做：</p>
 <ul>
-<li><strong>着色底色</strong>：整个窗口（标题栏、侧栏、页面）铺宿主给的一种颜色，卡片浮在上面；窗口开着时可以换。
+<li><strong>着色底色</strong>：窗口用宿主给的颜色，卡片浮在上面，侧栏由库推算成略浅的一种；窗口开着时可以换。
 </li>
 <li><strong>置顶页面</strong>：侧栏最上面一个大一号的入口，圆图标、标题，下面一行会更新的状态，像系统设置里的 Apple 账户。
 </li>
@@ -240,7 +240,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <text class="group-label" x="382" y="30">SettingsRootView</text>
     <rect class="box-changed" x="385" y="44" width="590" height="44" rx="6"/><text x="395" y="62">settingsBackground, outermost</text><text class="caption" x="395" y="79">glass or tint; the content is the same view on every background</text>
     <rect class="box-changed" x="385" y="100" width="285" height="188" rx="6"/><text x="395" y="120">SettingsSidebar</text>
-    <rect class="box-added" x="397" y="132" width="261" height="44" rx="6"/><text x="407" y="150">settingsSidebarBackground</text><text class="caption" x="407" y="167">the tint, over the sidebar glass</text>
+    <rect class="box-added" x="397" y="132" width="261" height="44" rx="6"/><text x="407" y="150">settingsSidebarBackground</text><text class="caption" x="407" y="167">a lighter tint, over its glass</text>
     <rect class="box-added" x="397" y="184" width="261" height="44" rx="6"/><text x="407" y="202">Section: prominent pages</text><text class="caption" x="407" y="219">SettingsProminentPageLabel</text>
     <rect class="box-kept" x="397" y="236" width="261" height="40" rx="6"/><text x="407" y="261">Section: the other pages</text>
     <rect class="box-kept" x="690" y="100" width="285" height="96" rx="6"/><text x="700" y="120">SettingsDetailPane</text>
@@ -256,7 +256,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <rect class="box-added" x="25" y="354" width="290" height="50" rx="6"/><text x="35" y="373">background { get set }</text><text class="caption" x="35" y="391">repaints an open window in place</text>
     <rect class="box-changed" x="25" y="430" width="290" height="70" rx="6"/><text x="35" y="450">applyWindowBackground()</text><text class="caption" x="35" y="468">styleMask, backgroundColor,</text><text class="caption" x="35" y="484">titlebarAppearsTransparent</text>
     <rect class="box-changed" x="375" y="354" width="290" height="50" rx="6"/><text x="385" y="373">Sidebar style: SettingsWindowContent</text><text class="caption" x="385" y="391">hosting controller's rootView replaced</text>
-    <rect class="box-added" x="375" y="430" width="290" height="70" rx="6"/><text x="385" y="450">settingsTitleBarTint</text><text class="caption" x="385" y="468">a strip of the tint over what scrolls</text><text class="caption" x="385" y="484">behind the title bar</text>
+    <rect class="box-added" x="375" y="430" width="290" height="70" rx="6"/><text x="385" y="450">settingsTitleBarTint</text><text class="caption" x="385" y="468">a strip of the page colour over what</text><text class="caption" x="385" y="484">scrolls behind the title bar</text>
     <rect class="box-changed" x="695" y="354" width="280" height="50" rx="6"/><text x="705" y="373">Toolbar style</text><text class="caption" x="705" y="391">SettingsTabViewController.background</text>
     <rect class="box-kept" x="695" y="430" width="280" height="70" rx="6"/><text x="705" y="450">Each tab's hosting controller</text><text class="caption" x="705" y="468">rootView.background; glass sheet</text><text class="caption" x="705" y="484">added or removed below the tabs</text>
 
@@ -269,7 +269,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <path class="arrow" d="M 835 404 L 835 430"/>
   </svg>
   </div>
-  <p class="figure-caption">颜色铺两次：系统的侧栏玻璃画在根视图的颜色上面，会透出壁纸，所以侧栏那一列里再铺一次。</p>
+  <p class="figure-caption">颜色铺两次：系统的侧栏玻璃画在根视图的颜色上面，会透出壁纸，所以侧栏那一列里再铺一次，用推算出的略浅的颜色。</p>
 </section>
 
 <section id="interface">
@@ -282,7 +282,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <div class="figure">
   <svg viewBox="0 0 1000 400" role="img" aria-label="Sidebar style wireframe with a prominent page">
     <rect class="box-changed" x="10" y="10" width="980" height="380" rx="14"/>
-    <text class="group-label" x="110" y="34">SettingsWindow : NSWindow</text><text class="caption" x="320" y="34">one colour: title bar, sidebar and page</text>
+    <text class="group-label" x="110" y="34">SettingsWindow : NSWindow</text><text class="caption" x="320" y="34">the page colour; the sidebar a little lighter, up to the top edge</text>
     <circle class="box-kept" cx="38" cy="30" r="7"/><circle class="box-kept" cx="60" cy="30" r="7"/><circle class="box-kept" cx="82" cy="30" r="7"/>
     <rect class="box-kept" x="25" y="50" width="270" height="325" rx="8"/>
     <rect class="box-kept" x="38" y="62" width="244" height="28" rx="6"/><text class="caption" x="48" y="81">search field</text>
@@ -299,7 +299,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <rect class="box-added" x="315" y="294" width="660" height="72" rx="10"/><text x="330" y="317">Installed</text><text class="caption" x="330" y="335">Bundled with Rex.</text><text class="caption" x="330" y="353">What's new</text><text class="caption" x="700" y="335">details: in place of the subtitle</text><text class="caption" x="925" y="335">1.0.1</text>
   </svg>
   </div>
-  <p class="figure-caption">macOS 27 的侧栏贴边；macOS 26 的侧栏是同一种颜色的圆角块，只剩描边。工具栏样式里置顶页面就是一个普通标签。</p>
+  <p class="figure-caption">macOS 27 的侧栏贴边；macOS 26 的侧栏是略浅的圆角块。工具栏样式里置顶页面就是一个普通标签。</p>
   <h3>层级</h3>
   <div class="tree">
   <ul>
@@ -351,21 +351,23 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
 <tbody>
 <tr><td><code>Sources/UIFoundationSettingsUI/SettingsConfiguration.swift</code> · <code>SettingsConfiguration.Background</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>.tinted(_:)</code>、<code>.tinted(light:dark:)</code>，内部 <code>isStandard</code>、<code>tint</code></td><td>开关</td><td class="numeric">1</td></tr>
-<tr><td><code>Sources/UIFoundationSettingsUI/SettingsTint.swift</code> · <code>SettingsTint</code></td><td><span class="tag tag-added">新增</span></td><td>深浅两种颜色与随外观变化的 <code>NSColor</code> / <code>Color</code></td><td>窗口底色与 SwiftUI 共用一份</td><td class="numeric">1</td></tr>
-<tr><td><code>Sources/UIFoundationSettingsUI/SettingsBackground.swift</code> · 内部修饰符</td><td><span class="tag tag-changed">修改</span></td><td>铺颜色；侧栏列再铺一层；判断改用 <code>isStandard</code>；scene 标题栏上色</td><td>整窗同色</td><td class="numeric">1</td></tr>
+<tr><td><code>Sources/UIFoundationSettingsUI/SettingsTint.swift</code> · <code>SettingsTint</code></td><td><span class="tag tag-added">新增</span></td><td>深浅两种颜色与随外观变化的 <code>NSColor</code> / <code>Color</code>；由页面色推算侧栏色</td><td>窗口底色与 SwiftUI 共用一份；侧栏略浅</td><td class="numeric">1</td></tr>
+<tr><td><code>Sources/UIFoundationSettingsUI/SettingsBackground.swift</code> · 内部修饰符</td><td><span class="tag tag-changed">修改</span></td><td>铺颜色；侧栏列再铺一层；判断改用 <code>isStandard</code>；标题栏上色</td><td>标题栏、侧栏、页面都由库上色</td><td class="numeric">1</td></tr>
 <tr><td><code>Sources/UIFoundationSettingsUI/SettingsRootView.swift</code> · <code>SettingsRootView</code>、<code>SettingsSidebar</code>、<code>SettingsSidebarPageList</code></td><td><span class="tag tag-changed">修改</span></td><td>侧栏列铺颜色；内部的 <code>ownsWindow</code>；置顶页面自成一组</td><td>同上；换底色不重建页面；置顶入口</td><td class="numeric">1、2、3</td></tr>
 <tr><td><code>Sources/UIFoundationSettingsUI/SettingsToolbarPage.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>判断改用 <code>isStandard</code>；<code>ownsWindow</code></td><td>着色也填满窗口；换底色不重建页面</td><td class="numeric">1、2</td></tr>
 <tr><td><code>Sources/UIFoundationSettingsUI/SettingsWindowController.swift</code> · <code>SettingsWindowController</code>，新增内部的 <code>SettingsWindowContent</code></td><td><span class="tag tag-changed">修改</span></td><td><code>configuration</code> 改为 <code>private(set) var</code>；加 <code>background</code>；着色时设窗口底色与透明标题栏</td><td>标题栏同色；运行中可换</td><td class="numeric">1、2</td></tr>
 <tr><td><code>Sources/UIFoundationSettingsUI/SettingsTabViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>底色可更新</td><td>运行中可换</td><td class="numeric">2</td></tr>
-<tr><td><code>Sources/UIFoundationSettingsUI/SettingsScene.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>标题栏上色</td><td>scene 同色</td><td class="numeric">1</td></tr>
+<tr><td><code>Sources/UIFoundationSettingsUI/SettingsScene.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>工具栏样式的标题栏上色</td><td>scene 同色</td><td class="numeric">1</td></tr>
+<tr><td><code>Sources/UIFoundationSettingsUI/SettingsWindowSupport.swift</code> · <code>settingsSceneWindowChrome</code></td><td><span class="tag tag-changed">修改</span></td><td>侧栏样式着色时标题栏透明</td><td>scene 的两列各自到顶</td><td class="numeric">1</td></tr>
 <tr><td><code>Sources/UIFoundationSettingsUI/SettingsPage.swift</code> · <code>SettingsPage</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>prominent(subtitle:)</code> 两种写法；内部把页面分成两组</td><td>置顶入口</td><td class="numeric">3</td></tr>
 <tr><td><code>Sources/UIFoundationSettingsUI/SettingsProminentPageLabel.swift</code></td><td><span class="tag tag-added">新增</span></td><td>置顶入口那一行</td><td>macOS 与 iOS 共用</td><td class="numeric">3</td></tr>
 <tr><td><code>Sources/UIFoundationSettingsUI/SettingsPageIcon.swift</code> · <code>SettingsPageIcon</code></td><td><span class="tag tag-changed">修改</span></td><td>内部可选圆形</td><td>置顶入口与设置行</td><td class="numeric">3</td></tr>
 <tr><td><code>Sources/UIFoundationSettingsUI/SettingsNavigationStack.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>置顶页面自成一组</td><td>iOS 等平台</td><td class="numeric">3</td></tr>
 <tr><td><code>Sources/UIFoundationSettingsUI/SettingsRow.swift</code> · <code>SettingsRow</code></td><td><span class="tag tag-added">新增</span></td><td>设置行</td><td>页面内容</td><td class="numeric">4</td></tr>
 <tr><td><code>Tests/UIFoundationTests/Settings/SettingsConfigurationTests.swift</code>、<code>SettingsBackgroundTests.swift</code>、<code>SettingsSceneTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>着色底色的取值、铺满范围、运行中切换</td><td>步骤 1、2 的行为</td><td class="numeric">1、2</td></tr>
+<tr><td><code>Tests/UIFoundationTests/Settings/SettingsTintTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>侧栏色的推算</td><td>步骤 1 的行为</td><td class="numeric">1</td></tr>
 <tr><td><code>Tests/UIFoundationTests/Settings/SettingsProminentPageTests.swift</code>、<code>SettingsRowTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>置顶页面与设置行</td><td>步骤 3、4 的行为</td><td class="numeric">3、4</td></tr>
-<tr><td><code>UIFoundationExample-macOS/UIFoundationExample-macOS/Demos/SettingsDemoViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>底色控件加「Tinted」；加一个置顶的 Server 页</td><td>演示</td><td class="numeric">5</td></tr>
+<tr><td><code>UIFoundationExample-macOS/UIFoundationExample-macOS/Demos/SettingsDemoViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>底色控件加「Tinted」，配六个预设颜色与一个取色器，拖动时窗口实时变；加一个置顶的 Server 页</td><td>演示</td><td class="numeric">5</td></tr>
 <tr><td><code>UIFoundationExample-macOS/UIFoundationExample-macOS/Demos/SettingsSceneRepresentationDemoViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>启动参数 <code>-SettingsSceneBackground tinted</code></td><td>演示</td><td class="numeric">5</td></tr>
 <tr><td><code>Documentations/SettingsWindow.md</code>、<code>Documentations/README.md</code>、<code>Documentations/Evolutions/README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>两节新内容、配置示例、索引</td><td>指南与行为同批</td><td class="numeric">5</td></tr>
 </tbody>
@@ -382,11 +384,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 </li>
 <li><strong>不改外观。</strong> 文字颜色仍跟随系统的深浅外观。深色主题配浅色外观会看不清字，宿主给 <code>light:dark:</code> 两种颜色，或自己设 <code>window.appearance</code>。
 </li>
-<li>整窗一种颜色：根视图下面铺一层，侧栏那一列再铺一层，标题栏按入口处理：
-<ul>
-<li>窗口控制器：窗口底色设为该颜色，标题栏透明。工具栏样式的内容仍从工具栏下面开始；侧栏样式的内容会滚到标题栏后面，所以在那里再盖一条同色的不透明条。
+<li><strong>宿主给的是页面的颜色，侧栏的由库推算</strong>：把感知亮度抬高固定的一小步，深色与浅色上看起来一样大；近黑的颜色至少亮 2 级；白色不能再亮，两列同色，只剩细线。深浅外观、随外观变化的颜色都各自推算。
 </li>
-<li>scene：用 <code>toolbarBackground</code> 给标题栏上色。
+<li>根视图下面铺页面色，侧栏那一列再铺侧栏色，标题栏按入口处理：
+<ul>
+<li>侧栏样式（窗口控制器与 scene）：标题栏透明，在内容那一列的标题栏位置盖一条页面色的不透明条，挡住滚上去的内容；侧栏那一段露出侧栏色。
+</li>
+<li>工具栏样式：窗口控制器把窗口底色设为该颜色、标题栏透明，内容仍从工具栏下面开始；scene 用 <code>toolbarBackground</code> 给标题栏上色。
 </li>
 <li>侧栏样式在 macOS 26 上不处理标题栏：本来就同色，加了反而切掉侧栏圆角块的顶边。
 </li>
@@ -432,6 +436,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <li><strong>侧栏分组</strong>（截图里页面之间的间隔）：0056 已定另写提案。
 </li>
 <li><strong>按颜色自动切换深浅外观</strong>：窗口外观由宿主管，自动改会和宿主的设置打架。
+</li>
+<li><strong>让宿主自己指定侧栏色</strong>：库推算的够用，等有宿主需要再加。
 </li>
 <li><strong>给卡片、控件单独配色</strong>：卡片是系统的半透明填充，叠在颜色上已经协调。
 </li>
@@ -502,6 +508,8 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
 </li>
 <li><strong><code>SettingsTint.nsColor</code></strong> 两种颜色相同时直接转换，不同时用 <code>NSColor(name:dynamicProvider:)</code>，外观变化时系统自己重取。
 </li>
+<li><strong><code>SettingsTint.nativeSidebarColor</code></strong> 每次按当前外观重新推算：取页面色的扩展 sRGB 分量，在线性分量的立方根上加 0.0116，至少加 2/255，最多到 1，不透明度不变。
+</li>
 <li><strong>第一个尾随闭包总是右侧控件</strong>，两种 <code>init</code> 一致，<code>details:</code> 带标签。
 </li></ul>
 </div>
@@ -561,6 +569,15 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
 <li>证据：<code>c-plain</code>、<code>c-clear</code>、<code>c-clear-scroll</code>、<code>c-plain-scroll</code>（<code>out/c.png</code>、<code>out/d.png</code>）。
 </li></ul>
 </li>
+<li><strong>参照截图里两列的颜色</strong>
+<ul>
+<li>做法：在两张截图上取像素。
+</li>
+<li>结论：页面 10,12,15，侧栏 12,14,18，侧栏略浅；标题栏在侧栏那一段是侧栏色，在页面那一段是页面色，中间隔一条细线。把线性分量的立方根加 0.0116 正好得到这一对；同一个步长在浅色上也抬高约 4 级，看起来一样大。
+</li>
+<li>证据：两张截图各取 8 处以上，结果相同；<code>s-rex</code> 等九张截图里两列的颜色与此一致（<code>out/s.png</code>）。
+</li></ul>
+</li>
 <li><strong>推测，没有验证</strong>：macOS 14、15 上的样子（没有机器；用到的接口都在 macOS 14 以内）；iOS、visionOS 上置顶页面与设置行的样子（没有启动模拟器）。
 </li></ul>
 </div>
@@ -589,6 +606,10 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
 <li><code>.tinted(_:)</code> 与 <code>.standard</code> 及另一种颜色都不相等；相同颜色相等
 </li>
 <li>深浅两种颜色各在自己的外观下取到
+</li>
+<li>侧栏比页面略浅：10,12,15 得到 12,14,18；从黑到浅米色都亮 2 到 6 级；白色不变
+</li>
+<li>侧栏色随外观变化，包括宿主给的颜色自己会随外观变化时
 </li>
 <li>着色窗口里没有铺满窗口的毛玻璃
 </li>
@@ -703,6 +724,10 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
 <tr><td class="numeric">2026-12-27</td><td>开始实现</td><td>—</td></tr>
 <tr><td class="numeric">2026-12-27</td><td>实现完成</td><td>待用户看过后收尾</td></tr>
 <tr><td class="numeric">2026-12-27</td><td>推送功能分支</td><td>用户同意，为了在 MacBook 上跑 macOS 27 的测试；<code>main</code> 未动</td></tr>
+<tr><td class="numeric">2026-12-28</td><td>侧栏由库推算成略浅的一种</td><td>用户看过后定：参照的 App 两列颜色不同，一般侧栏更浅，且应由库处理；否了整窗一种颜色</td></tr>
+<tr><td class="numeric">2026-12-28</td><td>在感知亮度上加固定步长</td><td>否了混入固定比例的白色：深色上明显，浅色上看不出</td></tr>
+<tr><td class="numeric">2026-12-28</td><td>标题栏的同色条只盖内容列</td><td>盖满整宽会把侧栏上方也变成页面色；scene 的侧栏样式随之不用 <code>toolbarBackground</code>，它整条只能一种颜色</td></tr>
+<tr><td class="numeric">2026-12-28</td><td>示例加预设颜色与取色器</td><td>用户要求</td></tr>
 </tbody>
 </table>
 </div>
