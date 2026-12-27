@@ -96,6 +96,44 @@ struct SettingsConfigurationTests {
         #expect(SettingsConfiguration.Background.thickGlass.material == .underWindowBackground)
     }
 
+    @Test("a tint is told apart by its colours, and is neither standard nor glass")
+    func tintsAreToldApartByTheirColours() {
+        let tint = SettingsConfiguration.Background.tinted(.indigo)
+
+        #expect(tint == .tinted(.indigo))
+        #expect(tint == .tinted(light: .indigo, dark: .indigo))
+        #expect(tint != .tinted(.brown))
+        #expect(tint != .tinted(light: .brown, dark: .indigo))
+        #expect(tint != .standard)
+        #expect(!tint.isStandard)
+        #expect(tint.material == nil)
+        #expect(SettingsConfiguration.Background.standard.isStandard)
+        #expect(SettingsConfiguration.Background.standard.tint == nil)
+        #expect(!SettingsConfiguration.Background.glass.isStandard)
+        #expect(SettingsConfiguration.Background.glass.tint == nil)
+    }
+
+    @Test("a tint with two colours takes the one for the appearance it is drawn in", arguments: [
+        (NSAppearance.Name.aqua, CGFloat(1)),
+        (.darkAqua, CGFloat(0)),
+        (.accessibilityHighContrastAqua, CGFloat(1)),
+        (.accessibilityHighContrastDarkAqua, CGFloat(0)),
+    ])
+    func tintFollowsTheAppearance(appearanceName: NSAppearance.Name, expectedRed: CGFloat) throws {
+        let background = SettingsConfiguration.Background.tinted(
+            light: Color(.sRGB, red: 1, green: 0, blue: 0),
+            dark: Color(.sRGB, red: 0, green: 0, blue: 1)
+        )
+        let tint = try #require(background.tint)
+        let appearance = try #require(NSAppearance(named: appearanceName))
+
+        var red: CGFloat?
+        appearance.performAsCurrentDrawingAppearance {
+            red = tint.nativeColor.usingColorSpace(.sRGB)?.redComponent
+        }
+        #expect(red == expectedRed)
+    }
+
     @Test("the background survives the initializer and reaches every entry point")
     func backgroundRoundTripsThroughInitializer() {
         let configuration = SettingsConfiguration(style: .toolbar, background: .thickGlass)

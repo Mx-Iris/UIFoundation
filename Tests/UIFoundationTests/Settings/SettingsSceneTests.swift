@@ -325,6 +325,30 @@ struct SettingsSceneTests {
         return failures
     }
 
+    @Test("a tinted sidebar-style scene has no glass, and no page covers the tint")
+    func tintedSidebarScene() async {
+        guard #available(macOS 26.0, *) else { return }
+
+        let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
+            await MainActor.run {} // Hop once so the child's main actor is running.
+            let failures = await Self.backgroundSceneFailures(style: .sidebar, background: .tinted(.indigo))
+            Self.finishChildProcess(failures: failures)
+        }
+        Self.expectInOwnProcess(result)
+    }
+
+    @Test("a tinted toolbar-style scene has no glass, and no page covers the tint")
+    func tintedToolbarScene() async {
+        guard #available(macOS 26.0, *) else { return }
+
+        let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
+            await MainActor.run {} // Hop once so the child's main actor is running.
+            let failures = await Self.backgroundSceneFailures(style: .toolbar, background: .tinted(.indigo))
+            Self.finishChildProcess(failures: failures)
+        }
+        Self.expectInOwnProcess(result)
+    }
+
     @Test("a glass sidebar-style scene has one sheet of glass and no page covers it")
     func glassSidebarScene() async {
         guard #available(macOS 26.0, *) else { return }

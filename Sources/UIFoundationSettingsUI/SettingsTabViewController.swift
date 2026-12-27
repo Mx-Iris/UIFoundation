@@ -24,7 +24,20 @@ final class SettingsTabViewController: NSTabViewController {
     private let navigator: SettingsNavigator
 
     private let pageWidth: CGFloat
-    private let background: SettingsConfiguration.Background
+    /// The sheet of glass below the tab view, on a glass background.
+    private var backgroundEffectView: NSVisualEffectView?
+
+    /// Set by the window controller, which has changed the window to match by then.
+    var background: SettingsConfiguration.Background {
+        didSet {
+            guard isViewLoaded, background != oldValue else { return }
+            updateBackgroundEffectView()
+            for tabViewItem in tabViewItems {
+                let hostingController = tabViewItem.viewController as? NSHostingController<SettingsToolbarPage>
+                hostingController?.rootView.background = background
+            }
+        }
+    }
 
     /// True while `viewDidLoad` adds the tab items. `NSTabView` selects the first item it is
     /// given and reports that through `tabView(_:didSelect:)`; passed on, it would record a
@@ -64,7 +77,7 @@ final class SettingsTabViewController: NSTabViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        installBackground()
+        updateBackgroundEffectView()
 
         let maximumHeight = SettingsToolbarPage.maximumHeight(on: nil)
         isBuildingTabs = true
@@ -74,7 +87,8 @@ final class SettingsTabViewController: NSTabViewController {
                     page: page,
                     width: pageWidth,
                     maximumHeight: maximumHeight,
-                    background: background
+                    background: background,
+                    ownsWindow: true
                 )
             )
             hostingController.sizingOptions = [.preferredContentSize]
@@ -97,13 +111,23 @@ final class SettingsTabViewController: NSTabViewController {
 
     /// One sheet of glass below the tab view, not one per page: it stays where it is while the
     /// pages change over it. It reaches under the toolbar because the window's content does —
-    /// see `SettingsWindowController.styleMask(for:)`.
-    private func installBackground() {
-        guard let material = background.material else { return }
+    /// see `SettingsWindowController.styleMask(for:)`. A tint needs no view here: it is the window's
+    /// own background colour.
+    private func updateBackgroundEffectView() {
+        guard let material = background.material else {
+            backgroundEffectView?.removeFromSuperview()
+            backgroundEffectView = nil
+            return
+        }
+        if let backgroundEffectView {
+            backgroundEffectView.material = material
+            return
+        }
         let effectView = SettingsBackgroundMaterial.makeEffectView(material: material)
         effectView.frame = view.bounds
         effectView.autoresizingMask = [.width, .height]
         view.addSubview(effectView, positioned: .below, relativeTo: nil)
+        backgroundEffectView = effectView
     }
 
     override func viewWillAppear() {

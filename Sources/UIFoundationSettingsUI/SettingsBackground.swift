@@ -38,29 +38,84 @@ struct SettingsBackgroundMaterial: NSViewRepresentable {
 
 @available(macOS 14.0, *)
 extension View {
-    /// Puts the glass of `background` under this view, title bar included. The standard
-    /// background adds nothing.
+    /// Puts the glass or the tint of `background` under this view, title bar included. The
+    /// standard background adds nothing.
     ///
     /// Only the vertical safe area is ignored: that is where the title bar is. To the sides an
-    /// embedded root view can have the host's own sidebar, which the glass must not run under.
+    /// embedded root view can have the host's own sidebar, which neither must run under.
     /// Ignoring it works for a view that touches the title bar and for no other, which is why a
     /// toolbar-style page fills its window on glass — see ``SettingsToolbarPageHeightLayout``.
-    @ViewBuilder
+    ///
+    /// The choice is made inside `background`, not around this view: that way the content is the
+    /// same view on every background and keeps its state when the background changes.
     func settingsBackground(_ background: SettingsConfiguration.Background) -> some View {
-        if let material = background.material {
-            self.background {
-                SettingsBackgroundMaterial(material: material)
-                    .ignoresSafeArea(edges: .vertical)
-                    .accessibilityHidden(true)
+        self.background {
+            Group {
+                if let material = background.material {
+                    SettingsBackgroundMaterial(material: material)
+                } else if let tint = background.tint {
+                    tint.color
+                }
             }
-        } else {
-            self
+            .ignoresSafeArea(edges: .vertical)
+            .accessibilityHidden(true)
         }
     }
 
-    /// Takes the opaque fill off the forms and lists in this view, so the glass shows between
-    /// their cards. The standard background changes nothing — not even to `.automatic`, which
-    /// would override a value the host set around an embedded ``SettingsRootView``.
+    /// Puts the tint of `background` under the sidebar column, a second time.
+    ///
+    /// The one under the whole root view does not show there: the system draws the sidebar's glass
+    /// over it, and the desktop through that. Taking the list's own background away leaves the
+    /// glass, and `containerBackground(_:for: .window)` does not cover it either (all measured on
+    /// macOS 27.2). On glass there is nothing to add — the sidebar is glass already.
+    func settingsSidebarBackground(_ background: SettingsConfiguration.Background) -> some View {
+        self.background {
+            if let tint = background.tint {
+                tint.color
+                    .ignoresSafeArea(edges: .vertical)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// Colours the title bar and toolbar of a ``SettingsScene``'s window with the tint of its
+    /// background; without it they are a band of the system's colour — grey on macOS 26, a shade
+    /// lighter than the tint on macOS 27.
+    ///
+    /// Not for an embedded ``SettingsRootView``, where this would colour the host's toolbar. In a
+    /// ``SettingsWindowController``'s window it has no effect; see ``settingsTitleBarTint(for:)``.
+    ///
+    /// Set on a view behind the content, from where it reaches the window all the same, so that the
+    /// content keeps its state when a tint comes or goes.
+    func settingsSceneToolbarTint(for configuration: SettingsConfiguration) -> some View {
+        self.background {
+            if let tint = configuration.background.tint, configuration.tintsTitleBar {
+                Color.clear
+                    .toolbarBackground(tint.color, for: .windowToolbar)
+                    .toolbarBackground(.visible, for: .windowToolbar)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// The same for the sidebar style of ``SettingsWindowController``: a strip of the tint over the
+    /// content where the title bar is, which the controller makes transparent. The strip hides what
+    /// scrolls up there; a transparent title bar alone lets it run through the title.
+    func settingsTitleBarTint(for configuration: SettingsConfiguration) -> some View {
+        overlay(alignment: .top) {
+            if let tint = configuration.background.tint, configuration.tintsTitleBar {
+                Color.clear
+                    .frame(height: 0)
+                    .background(tint.color, ignoresSafeAreaEdges: .top)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// Takes the opaque fill off the forms and lists in this view, so the glass or the tint shows
+    /// between their cards. The standard background changes nothing around an embedded ``SettingsRootView``
+    /// — not even to `.automatic`, which would override a value the host set there.
     ///
     /// **Where this goes decides what it reaches**, all measured on macOS 27.2:
     ///
@@ -69,22 +124,50 @@ extension View {
     ///   turns opaque otherwise.
     /// - On each page of a `TabView`, not around it: in a `Settings` scene the tabs do not get
     ///   the value from outside.
+    ///
+    /// - Parameter ownsWindow: Whether the content is all there is in the window, a window
+    ///   controller's or a scene's. There is no host's value to override then, and the content can
+    ///   stay the same view on every background: it keeps its state when the background changes,
+    ///   and a toolbar-style window its height (rebuilt, its page made it 24 pt taller for a moment).
     @ViewBuilder
-    func settingsPageBackgroundRemoved(for background: SettingsConfiguration.Background) -> some View {
-        if background.material == nil {
+    func settingsPageBackgroundRemoved(
+        for background: SettingsConfiguration.Background,
+        ownsWindow: Bool
+    ) -> some View {
+        if ownsWindow {
+            scrollContentBackground(background.isStandard ? .automatic : .hidden)
+        } else if background.isStandard {
             self
         } else {
             scrollContentBackground(.hidden)
         }
     }
 
-    /// Draws a sidebar row's untinted icon in one neutral colour on glass; `nil` leaves the
-    /// sidebar's own tint, the accent colour. A symbol with a tint keeps it, and so does a badge its
+    /// Draws a sidebar row's untinted icon in one neutral colour on glass and on a tint, where the
+    /// accent colour can be too close to what is behind it; `nil` leaves the sidebar's own tint,
+    /// the accent colour. A symbol with a tint keeps it, and so does a badge its
     /// fill; the glyph on the badge has no colour of its own and turns neutral too.
     ///
     /// For each row: on the `List` it has no effect (measured on macOS 27.2).
     func settingsSidebarIconTint(for background: SettingsConfiguration.Background) -> some View {
-        listItemTint(background.material == nil ? nil : .monochrome)
+        listItemTint(background.isStandard ? nil : .monochrome)
+    }
+}
+
+@available(macOS 14.0, *)
+extension SettingsConfiguration {
+    /// Whether the title bar has to be given the tint of a window of this library's.
+    ///
+    /// Not in the sidebar style on macOS 26: the bar has the page's colour there already, and a
+    /// coloured one cuts the top edge off the raised sidebar panel.
+    var tintsTitleBar: Bool {
+        if style == .toolbar {
+            return true
+        }
+        if #available(macOS 27.0, *) {
+            return true
+        }
+        return false
     }
 }
 

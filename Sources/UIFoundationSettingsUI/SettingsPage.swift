@@ -52,6 +52,16 @@ public struct SettingsPage: Identifiable {
     /// Settings on this page that search can find, in the order they were declared.
     private(set) var declaredSearchItems: [SettingsSearchItem] = []
 
+    /// What ``prominent(subtitle:)`` was given.
+    struct Prominence {
+        /// `nil` draws no line under the title. Built where the line is drawn, so that whatever it
+        /// reads from an observable model redraws that line.
+        let subtitle: (@MainActor () -> AnyView)?
+    }
+
+    /// `nil` for an ordinary page.
+    private(set) var prominence: Prominence?
+
     private let contentBuilder: @MainActor () -> AnyView
 
     public init<Content: View>(
@@ -108,6 +118,56 @@ extension SettingsPage {
         var page = self
         page.declaredSearchItems.append(contentsOf: items())
         return page
+    }
+}
+
+@available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
+extension SettingsPage {
+    /// Lists this page above the others, in a group of its own, with a larger, round icon and a
+    /// line of text under its title — the place of the Apple Account in System Settings.
+    ///
+    /// ```swift
+    /// SettingsPage("Account", id: "account", icon: .image(Image("Portrait"))) { AccountPage() }
+    ///     .prominent(subtitle: "name@example.com")
+    /// ```
+    ///
+    /// Only where and how the page is listed changes. The window still opens on the first page in
+    /// the order they are declared: declare this one first to open on it, later to open on another.
+    /// Search finds it like any page. As a tab of the ``SettingsConfiguration/Style/toolbar`` style
+    /// it is like the others, where it was declared and without the subtitle.
+    public func prominent(subtitle: String? = nil) -> SettingsPage {
+        var page = self
+        page.prominence = Prominence(subtitle: subtitle.map { subtitle in { AnyView(Text(subtitle)) } })
+        return page
+    }
+
+    /// Like ``prominent(subtitle:)-(String?)``, with a view under the title.
+    ///
+    /// What the view reads from an observable model keeps the line up to date:
+    ///
+    /// ```swift
+    /// SettingsPage("Server", id: "server", symbol: "server.rack") { ServerPage() }
+    ///     .prominent { Text(server.isRunning ? "Running" : "Stopped") }
+    /// ```
+    public func prominent<Subtitle: View>(
+        @ViewBuilder subtitle: @MainActor @escaping () -> Subtitle
+    ) -> SettingsPage {
+        var page = self
+        page.prominence = Prominence(subtitle: { AnyView(subtitle()) })
+        return page
+    }
+}
+
+@available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
+extension [SettingsPage] {
+    /// The pages listed at the top, in the order they were declared.
+    var prominentPages: [SettingsPage] {
+        filter { $0.prominence != nil }
+    }
+
+    /// The pages listed below them, in the order they were declared.
+    var ordinaryPages: [SettingsPage] {
+        filter { $0.prominence == nil }
     }
 }
 

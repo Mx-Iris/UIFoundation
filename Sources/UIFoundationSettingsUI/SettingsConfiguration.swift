@@ -43,7 +43,7 @@ public struct SettingsConfiguration {
     /// }
     /// ```
     ///
-    /// A page needs no change for either glass: its form keeps its cards and loses only the
+    /// A page needs no change for any of them: its form keeps its cards and loses only the
     /// opaque fill around them. Anything a page fills itself stays as opaque as it was; a
     /// `TextEditor` outside a form is not such a thing, and loses its fill like a form does.
     public struct Background: Hashable, Sendable {
@@ -57,20 +57,54 @@ public struct SettingsConfiguration {
         /// Like ``glass``, but less shows through, so text stays clearer over a busy desktop.
         public static let thickGlass = Background(kind: .thickGlass)
 
+        /// One colour under the whole window, sidebar and title bar included — the background of
+        /// the app's theme, say.
+        ///
+        /// ```swift
+        /// SettingsConfiguration(background: .tinted(theme.backgroundColor))
+        /// ```
+        ///
+        /// Text keeps following the light or dark appearance, whatever the colour: give a colour
+        /// that suits the window's appearance, or one for each with ``tinted(light:dark:)``. The
+        /// colour should be opaque.
+        public static func tinted(_ color: Color) -> Background {
+            tinted(light: color, dark: color)
+        }
+
+        /// Like ``tinted(_:)``, with a colour for each appearance.
+        public static func tinted(light: Color, dark: Color) -> Background {
+            Background(kind: .tinted(SettingsTint(light: light, dark: dark)))
+        }
+
         enum Kind: Hashable, Sendable {
             case standard
             case glass
             case thickGlass
+            case tinted(SettingsTint)
         }
 
         let kind: Kind
 
-        /// The material behind the window's content, or `nil` for the opaque background.
+        /// The system's own background, which this library leaves alone. Every other one is drawn
+        /// by the library, and pages give up their opaque fill for it.
+        var isStandard: Bool {
+            kind == .standard
+        }
+
+        /// The material behind the window's content; `nil` when it is not drawn on glass.
         var material: NSVisualEffectView.Material? {
             switch kind {
-            case .standard: nil
+            case .standard, .tinted: nil
             case .glass: .hudWindow
             case .thickGlass: .underWindowBackground
+            }
+        }
+
+        /// The colour behind the window's content; `nil` when it is not tinted.
+        var tint: SettingsTint? {
+            switch kind {
+            case .standard, .glass, .thickGlass: nil
+            case .tinted(let tint): tint
             }
         }
     }
@@ -86,9 +120,10 @@ public struct SettingsConfiguration {
 
     /// What the window is drawn on, in either style.
     ///
-    /// A window controller reads it once, when created. A ``SettingsScene`` and an embedded
-    /// ``SettingsRootView`` take the value they are given with every update; going from the
-    /// standard background to a glass one, or back, rebuilds their content.
+    /// A window controller starts with it; ``SettingsWindowController/background`` changes it
+    /// later. A ``SettingsScene`` and an embedded ``SettingsRootView`` take the value they are
+    /// given with every update. The pages keep their state when it changes, except in an embedded
+    /// root view going from the standard background to another one, or back, which rebuilds them.
     public var background: Background
 
     /// Fixed width of the settings window's content in the ``Style/sidebar`` style.

@@ -11,12 +11,26 @@ import SwiftUI
 /// badge, or a bare glyph for ``SettingsPage/Icon/plainSymbol(_:tint:)``.
 @available(macOS 14.0, iOS 17.0, macCatalyst 17.0, visionOS 1.0, *)
 public struct SettingsPageIcon: View {
+    /// The outline of a badge. A bare glyph has none.
+    enum BadgeShape {
+        /// The page list's.
+        case roundedRectangle
+        /// A prominent page's and a ``SettingsRow``'s.
+        case circle
+    }
+
     private let icon: SettingsPage.Icon
     private let size: CGFloat
+    private let badgeShape: BadgeShape
 
     public init(_ icon: SettingsPage.Icon, size: CGFloat = 20) {
+        self.init(icon, size: size, badgeShape: .roundedRectangle)
+    }
+
+    init(_ icon: SettingsPage.Icon, size: CGFloat, badgeShape: BadgeShape) {
         self.icon = icon
         self.size = size
+        self.badgeShape = badgeShape
     }
 
     public var body: some View {
@@ -49,12 +63,27 @@ public struct SettingsPageIcon: View {
     }
 
     private var badge: some View {
-        RoundedRectangle(cornerRadius: size / 4, style: .continuous)
+        badgeOutline
             .fill(background)
             .overlay { badgeContent }
-            .clipShape(RoundedRectangle(cornerRadius: size / 4, style: .continuous))
+            .clipShape(badgeOutline)
             .shadow(color: .black.opacity(0.25), radius: size / 40, y: size / 40)
             .frame(width: size, height: size)
+    }
+
+    private var badgeOutline: AnyShape {
+        switch badgeShape {
+        case .roundedRectangle: AnyShape(RoundedRectangle(cornerRadius: size / 4, style: .continuous))
+        case .circle: AnyShape(Circle())
+        }
+    }
+
+    /// Room between a glyph and the badge's edge; a circle cuts into the corners a square leaves.
+    private var glyphPadding: CGFloat {
+        switch badgeShape {
+        case .roundedRectangle: size / 8
+        case .circle: size / 4.5
+        }
     }
 
     @ViewBuilder
@@ -65,10 +94,10 @@ public struct SettingsPageIcon: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .foregroundStyle(.primary)
-                .padding(size / 8)
+                .padding(glyphPadding)
         case .text(let text, let textColor):
             Text(text)
-                .font(.system(size: size * 0.65))
+                .font(.system(size: badgeShape == .circle ? size * 0.5 : size * 0.65))
                 .foregroundStyle(textColor ?? .primary)
         case .image(let image):
             image

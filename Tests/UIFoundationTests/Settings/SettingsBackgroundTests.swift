@@ -357,6 +357,174 @@ struct SettingsBackgroundTests {
         }
     }
 
+    // MARK: - Tint
+
+    static let tintColor = Color(.sRGB, red: 0.1, green: 0.06, blue: 0.2)
+    static let otherTintColor = Color(.sRGB, red: 0.03, green: 0.14, blue: 0.1)
+
+    private static func isPainted(_ window: NSWindow, in color: Color) -> Bool {
+        window.backgroundColor.usingColorSpace(.sRGB) == NSColor(color).usingColorSpace(.sRGB)
+    }
+
+    @Test("a tint paints the window and takes the fill off its pages", arguments: [SettingsConfiguration.Style.sidebar, .toolbar])
+    func tintPaintsTheWindow(style: SettingsConfiguration.Style) async throws {
+        let (controller, window) = try await Self.openWindow(style: style, background: .tinted(Self.tintColor), pages: Self.formPages)
+        defer { Self.close(controller) }
+
+        #expect(Self.isPainted(window, in: Self.tintColor))
+        #expect(SettingsBackgroundInspector.glassSheets(in: window).isEmpty)
+        let pageScrollView = try #require(SettingsBackgroundInspector.pageScrollViews(in: window).first)
+        #expect(!SettingsBackgroundInspector.hasOpaqueFill(pageScrollView))
+    }
+
+    /// The content starts below the title bar, so nothing can scroll under a transparent one.
+    @Test("a tinted toolbar window has a transparent title bar and keeps its content below it")
+    func tintedToolbarWindowKeepsItsContentBelowTheTitleBar() async throws {
+        let (controller, window) = try await Self.openWindow(style: .toolbar, background: .tinted(Self.tintColor), pages: Self.formPages)
+        defer { Self.close(controller) }
+
+        #expect(window.titlebarAppearsTransparent)
+        #expect(!window.styleMask.contains(.fullSizeContentView))
+    }
+
+    @Test("a pushed page has no fill of its own on a tint")
+    func pushedPagesLoseTheirFillOnATint() async throws {
+        let model = PushedPageModel()
+        let (controller, window) = try await Self.openWindow(background: .tinted(Self.tintColor)) {
+            SettingsPage("General", id: "general", plainSymbol: "gearshape") { PushingPage(model: model) }
+        }
+        defer { Self.close(controller) }
+        let rootScrollView = try #require(SettingsBackgroundInspector.pageScrollViews(in: window).first)
+
+        model.path = ["Pushed"]
+        await SettingsBackgroundInspector.settle(window) {
+            window.title == "Pushed" && SettingsBackgroundInspector.pageScrollViews(in: window).contains { $0 !== rootScrollView }
+        }
+
+        let pushedScrollView = try #require(
+            SettingsBackgroundInspector.pageScrollViews(in: window).last { $0 !== rootScrollView },
+            "the pushed page never appeared"
+        )
+        #expect(!SettingsBackgroundInspector.hasOpaqueFill(pushedScrollView))
+    }
+
+    @Test("an embedded root view leaves the host's window alone", arguments: [SettingsConfiguration.Style.sidebar, .toolbar])
+    func embeddedTintLeavesTheHostWindowAlone(style: SettingsConfiguration.Style) async throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 715, height: 480),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let hostColor = window.backgroundColor
+        window.contentView = NSHostingView(
+            rootView: SettingsRootView(
+                configuration: SettingsConfiguration(style: style, background: .tinted(Self.tintColor)),
+                pages: Self.formPages
+            )
+        )
+        window.orderBack(nil)
+        defer { window.close() }
+        await SettingsBackgroundInspector.settle(window) {
+            !SettingsBackgroundInspector.pageScrollViews(in: window).isEmpty
+        }
+
+        #expect(window.backgroundColor == hostColor)
+        #expect(!window.titlebarAppearsTransparent)
+        let pageScrollView = try #require(SettingsBackgroundInspector.pageScrollViews(in: window).first)
+        #expect(!SettingsBackgroundInspector.hasOpaqueFill(pageScrollView))
+    }
+
+    // MARK: - Changing the background of a window
+
+    /// Every background there is to go to and from.
+    static let changeableBackgrounds: [SettingsConfiguration.Background] = [
+        .standard, .glass, .tinted(tintColor), .tinted(otherTintColor),
+    ]
+
+    @Test("a background set before the window is opened is the one it opens with", arguments: [SettingsConfiguration.Style.sidebar, .toolbar])
+    func backgroundSetBeforeOpeningTheWindow(style: SettingsConfiguration.Style) async throws {
+        Self.removeStoredFrames()
+        let controller = BackgroundProbeWindowController(
+            configuration: SettingsConfiguration(style: style, background: .glass),
+            pages: Self.formPages
+        )
+        controller.background = .tinted(Self.tintColor)
+        #expect(!controller.isWindowLoaded, "setting the background loaded the window")
+        defer { Self.close(controller) }
+
+        let window = try #require(controller.window)
+        window.orderBack(nil)
+        await SettingsBackgroundInspector.settle(window) {
+            !SettingsBackgroundInspector.pageScrollViews(in: window).isEmpty
+        }
+
+        #expect(controller.configuration.background == .tinted(Self.tintColor))
+        #expect(Self.isPainted(window, in: Self.tintColor))
+        #expect(SettingsBackgroundInspector.glassSheets(in: window).isEmpty)
+        #expect(window.styleMask.contains(.fullSizeContentView) == (style == .sidebar))
+    }
+
+    /// Counts how often a page came on screen: a page that is rebuilt does so again.
+    private final class AppearanceCounter {
+        var count = 0
+    }
+
+    @Test(
+        "an open window changes to any other background in place",
+        arguments: [SettingsConfiguration.Style.sidebar, .toolbar], changeableBackgrounds
+    )
+    func openWindowChangesItsBackgroundInPlace(
+        style: SettingsConfiguration.Style,
+        firstBackground: SettingsConfiguration.Background
+    ) async throws {
+        let counter = AppearanceCounter()
+        let (controller, window) = try await Self.openWindow(style: style, background: firstBackground) {
+            SettingsPage("General", id: "general", plainSymbol: "gearshape") {
+                SettingsForm { Toggle("Toggle", isOn: .constant(true)) }
+                    .onAppear { counter.count += 1 }
+            }
+        }
+        defer { Self.close(controller) }
+        await SettingsBackgroundInspector.settle(window) { counter.count > 0 }
+        await SettingsBackgroundInspector.settle(window)
+        try #require(counter.count == 1)
+        let originalFrame = window.frame
+
+        for background in Self.changeableBackgrounds + [firstBackground] {
+            controller.background = background
+            #expect(window.frame == originalFrame, "\(background): the window moved or changed size at once")
+            func hasExpectedPages() -> Bool {
+                let pageScrollViews = SettingsBackgroundInspector.pageScrollViews(in: window)
+                return !pageScrollViews.isEmpty
+                    && pageScrollViews.allSatisfy { SettingsBackgroundInspector.hasOpaqueFill($0) == background.isStandard }
+            }
+            func hasExpectedGlass() -> Bool {
+                SettingsBackgroundInspector.glassSheets(in: window).map(\.material) == (background.material.map { [$0] } ?? [])
+            }
+            await SettingsBackgroundInspector.settle(window) { hasExpectedPages() && hasExpectedGlass() }
+
+            #expect(controller.background == background)
+            #expect(hasExpectedPages(), "\(background): a page has the wrong fill")
+            #expect(hasExpectedGlass(), "\(background): the glass is wrong")
+            if let tint = background.tint {
+                #expect(Self.isPainted(window, in: tint.light), "\(background): the window has another colour")
+            } else {
+                #expect(window.backgroundColor == .windowBackgroundColor, "\(background): a tint stayed behind")
+                #expect(!window.titlebarAppearsTransparent, "\(background): the title bar stayed transparent")
+            }
+            #expect(
+                window.styleMask.contains(.fullSizeContentView) == (style == .sidebar || background.material != nil),
+                "\(background): the content is on the wrong side of the title bar"
+            )
+            #expect(window.frame == originalFrame, "\(background): the window moved or changed size")
+        }
+        #expect(counter.count == 1, "the page was rebuilt")
+    }
+
+    // MARK: - The standard background
+
     @Test("a toolbar window's pages keep their fill on the standard background")
     func toolbarPagesKeepTheirFillOnTheStandardBackground() async throws {
         let (controller, window) = try await Self.openWindow(style: .toolbar, background: .standard, pages: Self.formPages)

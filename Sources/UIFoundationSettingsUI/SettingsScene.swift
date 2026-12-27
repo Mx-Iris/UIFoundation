@@ -59,10 +59,12 @@ public struct SettingsScene: Scene {
             SettingsRootView(
                 configuration: configuration,
                 navigator: navigator,
+                ownsWindow: true,
                 pages: { pages }
             )
             .settingsSceneWindowChrome(toolbarStyle: configuration.style == .toolbar ? .preference : .unified)
             .settingsContentFrame(configuration)
+            .settingsSceneToolbarTint(for: configuration)
         }
         // Only the sidebar style's request; the chrome modifier above decides what sticks.
         .windowToolbarStyle(.unified)

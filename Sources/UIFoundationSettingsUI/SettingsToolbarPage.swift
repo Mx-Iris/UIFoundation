@@ -14,7 +14,8 @@ import SwiftUI
 /// The cap keeps a long page from pushing the window off the screen. Past it the page is
 /// placed at the capped height and scrolls, which a `Form` does on its own.
 ///
-/// `fillsWindow` is for a window whose content runs under its toolbar, as it does on glass. There
+/// `fillsWindow` is for a window whose content runs under its toolbar, as it does on glass and in
+/// a tinted scene. There
 /// the page has to end exactly where the title bar begins, and a page's ideal height, which can
 /// have a fraction, does not. So the height is rounded up to a whole point, and a proposal up to
 /// ``windowLeftover`` taller is taken as it is. Neither is a nicety:
@@ -58,7 +59,7 @@ struct SettingsToolbarPageHeightLayout: Layout {
 /// One page of a toolbar-style settings window, sized by the rules both toolbar
 /// implementations share: the sidebar style's detail-column width, the page's own height up to
 /// what the screen allows, and `EnvironmentValues.settingsStyle` set to
-/// ``SettingsConfiguration/Style/toolbar``. On a glass background the page also loses its own
+/// ``SettingsConfiguration/Style/toolbar``. On a glass or tinted background the page also loses its own
 /// opaque fill, here rather than around the tabs: a `TabView` does not pass that on.
 @available(macOS 14.0, *)
 struct SettingsToolbarPage: View {
@@ -73,17 +74,19 @@ struct SettingsToolbarPage: View {
     let width: CGFloat
     let maximumHeight: CGFloat
     var background: SettingsConfiguration.Background = .standard
+    /// See ``SwiftUI/View/settingsPageBackgroundRemoved(for:ownsWindow:)``.
+    var ownsWindow = false
 
     var body: some View {
         SettingsToolbarPageHeightLayout(
             maximumHeight: maximumHeight,
-            fillsWindow: background.material != nil
+            fillsWindow: !background.isStandard
         ) {
             page.content
         }
         .frame(width: width)
         .environment(\.settingsStyle, .toolbar)
-        .settingsPageBackgroundRemoved(for: background)
+        .settingsPageBackgroundRemoved(for: background, ownsWindow: ownsWindow)
     }
 
     /// The tallest a page may make the window on `screen`, or on the main screen when `nil`.

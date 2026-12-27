@@ -56,6 +56,9 @@ public struct SettingsRootView: View {
     private let searchIndex: SettingsSearchIndex
     private let showsSearchField: Bool
 
+    /// See ``SwiftUI/View/settingsPageBackgroundRemoved(for:ownsWindow:)``.
+    private let ownsWindow: Bool
+
     private let providedNavigator: SettingsNavigator?
     private let providedSearchSession: SettingsSearchSession?
 
@@ -73,8 +76,8 @@ public struct SettingsRootView: View {
     ///     uses the style, the background, the sidebar and navigation-control values,
     ///     and — in the toolbar style — `contentWidth` and `sidebarWidth` for the page
     ///     width; the title and the window size belong to the window. A glass
-    ///     background shows what is behind the window, and reaches past this view only
-    ///     into a safe area above and below it.
+    ///     background shows what is behind the window; glass and a tint both reach past this
+    ///     view only into a safe area above and below it.
     ///   - navigator: Drives the selection and history. Defaults to one of the
     ///     view's own, starting on the first page.
     ///   - pages: Sidebar entries, in order.
@@ -87,12 +90,15 @@ public struct SettingsRootView: View {
         self.init(configuration: configuration, navigator: navigator, searchSession: nil, pages: pages)
     }
 
-    /// - Parameter searchSession: Drives the search. Defaults to one of the view's own.
+    /// - Parameters:
+    ///   - searchSession: Drives the search. Defaults to one of the view's own.
+    ///   - ownsWindow: Whether this view is all there is in the window, in one of this library's.
     @MainActor
     init(
         configuration: SettingsConfiguration,
         navigator: SettingsNavigator?,
-        searchSession: SettingsSearchSession?,
+        searchSession: SettingsSearchSession? = nil,
+        ownsWindow: Bool = false,
         @SettingsPageBuilder pages: () -> [SettingsPage]
     ) {
         let resolvedPages = pages()
@@ -109,6 +115,7 @@ public struct SettingsRootView: View {
         self.showsSearchField = configuration.showsSearchField(
             hasDeclaredSearchEntries: searchIndex.hasDeclaredSearchEntries
         )
+        self.ownsWindow = ownsWindow
         self.providedNavigator = navigator
         self.providedSearchSession = searchSession
         _ownNavigator = State(initialValue: SettingsNavigator(initialPageID: resolvedPages.first?.id))
@@ -144,13 +151,14 @@ public struct SettingsRootView: View {
                 .settingsWindowChrome()
                 // Out here rather than in the detail pane, or the pages a page pushes turn
                 // opaque — see the modifier.
-                .settingsPageBackgroundRemoved(for: background)
+                .settingsPageBackgroundRemoved(for: background, ownsWindow: ownsWindow)
             case .toolbar:
                 SettingsToolbarTabView(
                     pages: pages,
                     navigator: navigator,
                     pageWidth: pageWidth,
-                    background: background
+                    background: background,
+                    ownsWindow: ownsWindow
                 )
             }
         }
@@ -175,6 +183,7 @@ private struct SettingsToolbarTabView: View {
     let navigator: SettingsNavigator
     let pageWidth: CGFloat
     let background: SettingsConfiguration.Background
+    let ownsWindow: Bool
 
     var body: some View {
         @Bindable var boundNavigator = navigator
@@ -182,7 +191,13 @@ private struct SettingsToolbarTabView: View {
 
         TabView(selection: $boundNavigator.currentPageID) {
             ForEach(pages) { page in
-                SettingsToolbarPage(page: page, width: pageWidth, maximumHeight: maximumHeight, background: background)
+                SettingsToolbarPage(
+                    page: page,
+                    width: pageWidth,
+                    maximumHeight: maximumHeight,
+                    background: background,
+                    ownsWindow: ownsWindow
+                )
                     .tabItem {
                         Label {
                             Text(page.title)
@@ -242,6 +257,7 @@ private struct SettingsSidebar: View {
         // absent from the public swiftinterface. This is its public counterpart,
         // and it is available from macOS 14 — the floor of this module.
         .toolbar(removing: .sidebarToggle)
+        .settingsSidebarBackground(background)
         // **This pair's order is load-bearing.** `toolbar(removing:)` wraps the
         // list in a `ModifiedContent`, and with the width applied first the
         // column-width preference does not survive that wrapping: the sidebar
@@ -254,7 +270,7 @@ private struct SettingsSidebar: View {
     }
 }
 
-/// The page list.
+/// The page list, the prominent pages in a group of their own at the top.
 @available(macOS 14.0, *)
 private struct SettingsSidebarPageList: View {
     let pages: [SettingsPage]
@@ -268,16 +284,38 @@ private struct SettingsSidebarPageList: View {
         // the pair compares equal across updates.
         @Bindable var boundNavigator = navigator
 
-        // `List(_:selection:)` tags each row with the element's `id` already,
+        let prominentPages = pages.prominentPages
+
+        // `List(_:selection:)` and `ForEach` tag each row with the element's `id` already,
         // so no explicit `.tag` is needed.
-        List(pages, selection: $boundNavigator.currentPageID) { page in
-            Label {
-                Text(page.title)
-            } icon: {
-                SettingsPageIcon(page.icon, size: iconSize)
+        if prominentPages.isEmpty {
+            List(pages, selection: $boundNavigator.currentPageID) { page in
+                row(for: page)
             }
-            .settingsSidebarIconTint(for: background)
+        } else {
+            List(selection: $boundNavigator.currentPageID) {
+                Section {
+                    ForEach(prominentPages) { page in
+                        SettingsProminentPageLabel(page: page, iconSize: iconSize)
+                            .settingsSidebarIconTint(for: background)
+                    }
+                }
+                Section {
+                    ForEach(pages.ordinaryPages) { page in
+                        row(for: page)
+                    }
+                }
+            }
         }
+    }
+
+    private func row(for page: SettingsPage) -> some View {
+        Label {
+            Text(page.title)
+        } icon: {
+            SettingsPageIcon(page.icon, size: iconSize)
+        }
+        .settingsSidebarIconTint(for: background)
     }
 }
 

@@ -37,8 +37,30 @@ public final class SettingsWindow: NSWindow {}
 /// ```
 @available(macOS 14.0, *)
 open class SettingsWindowController: XiblessWindowController<SettingsWindow> {
-    /// The window and sidebar values captured when this controller was created.
-    public let configuration: SettingsConfiguration
+    /// The window and sidebar values this controller was created with, and the ``background`` it
+    /// has now.
+    public private(set) var configuration: SettingsConfiguration
+
+    /// What the window is drawn on. Set it to redraw the window, open or not — with the colour of
+    /// a theme the user has just picked, say:
+    ///
+    /// ```swift
+    /// settingsWindowController.background = .tinted(theme.backgroundColor)
+    /// ```
+    ///
+    /// The page on screen keeps its state, and the window its place and size.
+    public var background: SettingsConfiguration.Background {
+        get { configuration.background }
+        set {
+            guard newValue != configuration.background else { return }
+            configuration.background = newValue
+            guard isWindowLoaded else { return }
+            updateWindowBackground()
+        }
+    }
+
+    /// The window's own colour, kept while a tint takes its place.
+    private var untintedWindowColor: NSColor?
 
     /// Which page is on screen, and the history behind the back / forward
     /// buttons. Safe to read and write before the window has ever been shown.
@@ -83,7 +105,8 @@ open class SettingsWindowController: XiblessWindowController<SettingsWindow> {
     /// toolbar, as a preference window's does — except on glass, where the content has to reach
     /// under the toolbar for the title bar to be part of the same sheet, as it is on macOS 27;
     /// macOS 26 draws it as a solid band all the same. The page still starts below it, and the
-    /// window is as tall either way, to the next whole point.
+    /// window is as tall either way, to the next whole point. A tint does not need that: it is the
+    /// window's own colour, which a transparent title bar shows on every system.
     static func styleMask(for configuration: SettingsConfiguration) -> NSWindow.StyleMask {
         switch configuration.style.kind {
         case .sidebar:
@@ -113,22 +136,21 @@ open class SettingsWindowController: XiblessWindowController<SettingsWindow> {
     }
 
     private func installSidebarContent() {
-        let rootView = SettingsRootView(
-            configuration: configuration,
-            navigator: navigator,
-            pages: { pages }
-        )
-            .settingsContentFrame(configuration)
-
-        let hostingController = NSHostingController(rootView: rootView)
+        applyWindowBackground()
+        let hostingController = NSHostingController(rootView: sidebarContent)
         hostingController.view.frame = NSRect(origin: .zero, size: contentWindow.frame.size)
         contentViewController = hostingController
+    }
+
+    private var sidebarContent: SettingsWindowContent {
+        SettingsWindowContent(configuration: configuration, navigator: navigator, pages: pages)
     }
 
     /// SwiftUI's own toolbar tabs exist only inside a `Settings` scene — a `TabView` in this
     /// window comes out as an `NSTabView` — so this window gets AppKit's.
     private func installToolbarContent() {
         contentWindow.toolbarStyle = .preference
+        applyWindowBackground()
         contentViewController = SettingsTabViewController(
             pages: pages,
             navigator: navigator,
@@ -141,6 +163,48 @@ open class SettingsWindowController: XiblessWindowController<SettingsWindow> {
             // the page's height, as the standard background's window does. Before the frame is
             // restored, which goes by the height the window has then.
             contentWindow.layoutIfNeeded()
+        }
+    }
+
+    /// The part of the background that belongs to the window: whether the content runs under the
+    /// title bar, and a tint. `background` can have changed since the window was made, so the first
+    /// is checked here too.
+    ///
+    /// A tint is the window's own colour, under a transparent title bar. In the toolbar style that
+    /// is all of it, rather than a view below the tabs as the glass is: on macOS 26 the title bar
+    /// would stay a grey band above that. Nothing scrolls under the title bar there, since the
+    /// content starts below it; in the sidebar style it does, and the content covers that place with
+    /// a strip of the tint — see ``SwiftUI/View/settingsTitleBarTint(for:)``.
+    private func applyWindowBackground() {
+        let runsUnderTitleBar = Self.styleMask(for: configuration).contains(.fullSizeContentView)
+        if contentWindow.styleMask.contains(.fullSizeContentView) != runsUnderTitleBar {
+            contentWindow.styleMask.formSymmetricDifference(.fullSizeContentView)
+        }
+
+        if let tint = configuration.background.tint {
+            if untintedWindowColor == nil {
+                untintedWindowColor = contentWindow.backgroundColor
+            }
+            contentWindow.backgroundColor = tint.nativeColor
+            contentWindow.titlebarAppearsTransparent = configuration.tintsTitleBar
+        } else if let untintedWindowColor {
+            contentWindow.backgroundColor = untintedWindowColor
+            contentWindow.titlebarAppearsTransparent = false
+            self.untintedWindowColor = nil
+        }
+    }
+
+    /// Redraws a window that is loaded, its top-left corner staying where it is.
+    private func updateWindowBackground() {
+        let topLeft = NSPoint(x: contentWindow.frame.minX, y: contentWindow.frame.maxY)
+        applyWindowBackground()
+        switch configuration.style.kind {
+        case .sidebar:
+            (contentViewController as? NSHostingController<SettingsWindowContent>)?.rootView = sidebarContent
+        case .toolbar:
+            (contentViewController as? SettingsTabViewController)?.background = configuration.background
+            contentWindow.layoutIfNeeded()
+            contentWindow.setFrameTopLeftPoint(topLeft)
         }
     }
 
@@ -188,6 +252,21 @@ open class SettingsWindowController: XiblessWindowController<SettingsWindow> {
         case .toolbar:
             return "\(typeName).toolbar"
         }
+    }
+}
+
+/// The sidebar style's window content. A type of its own, so that the controller can give its
+/// hosting controller another configuration.
+@available(macOS 14.0, *)
+private struct SettingsWindowContent: View {
+    let configuration: SettingsConfiguration
+    let navigator: SettingsNavigator
+    let pages: [SettingsPage]
+
+    var body: some View {
+        SettingsRootView(configuration: configuration, navigator: navigator, ownsWindow: true, pages: { pages })
+            .settingsContentFrame(configuration)
+            .settingsTitleBarTint(for: configuration)
     }
 }
 

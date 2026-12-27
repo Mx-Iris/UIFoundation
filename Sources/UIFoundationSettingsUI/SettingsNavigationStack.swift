@@ -130,15 +130,7 @@ private struct SettingsNavigationStackList: View {
         Group {
             switch searchIndex.listContent(for: searchQuery) {
             case .pages:
-                List(pages) { page in
-                    NavigationLink(value: page.id) {
-                        Label {
-                            Text(page.title)
-                        } icon: {
-                            SettingsPageIcon(page.icon, size: SettingsNavigationStack.rowIconSize)
-                        }
-                    }
-                }
+                pageList
             case .results(let results):
                 List(results) { result in
                     resultRow(result)
@@ -148,6 +140,42 @@ private struct SettingsNavigationStackList: View {
             }
         }
         .modifier(SettingsNavigationStackSearchable(isEnabled: showsSearchField, query: $searchQuery))
+    }
+
+    /// The prominent pages, when there are any, in a group of their own at the top.
+    @ViewBuilder
+    private var pageList: some View {
+        let prominentPages = pages.prominentPages
+        if prominentPages.isEmpty {
+            List(pages) { page in
+                pageRow(for: page)
+            }
+        } else {
+            List {
+                Section {
+                    ForEach(prominentPages) { page in
+                        NavigationLink(value: page.id) {
+                            SettingsProminentPageLabel(page: page, iconSize: SettingsNavigationStack.rowIconSize)
+                        }
+                    }
+                }
+                Section {
+                    ForEach(pages.ordinaryPages) { page in
+                        pageRow(for: page)
+                    }
+                }
+            }
+        }
+    }
+
+    private func pageRow(for page: SettingsPage) -> some View {
+        NavigationLink(value: page.id) {
+            Label {
+                Text(page.title)
+            } icon: {
+                SettingsPageIcon(page.icon, size: SettingsNavigationStack.rowIconSize)
+            }
+        }
     }
 
     /// A page result pushes the page's identifier, as the page's own row
