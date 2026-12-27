@@ -301,11 +301,13 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
 
 | 跑了什么 | 结果 |
 |---|---|
-| macOS 26.6.2 虚拟机，`Settings` trait，设置相关的 34 个套件 | 351 个测试，除下面两行外全过；新增与改过的测试都在内 |
+| MacBook Pro（macOS 27.2.1），全部 trait 一起编译 | 通过，含 `AppKitPlus` |
+| 同上，设置相关的 33 个套件，分 11 组各自跑 | 334 个测试全过 |
+| 同上，其余套件分 4 段 | 除 `QuickActionBarPresentationTests` 第 35 行外全过，那一行 `main` 上也失败 |
+| macOS 26.6.2 虚拟机，`Settings` trait，设置相关的 33 个套件加宏的 1 个 | 351 个测试，除下面两行外全过；新增与改过的测试都在内 |
 | `SettingsToolbarWindowTests` 的 5 处失败 | `main` 在同一台虚拟机上失败在同样的行、同样的数字，与本提案无关 |
 | `SettingsBackgroundTests` 第 237 行（嵌入面板的玻璃范围） | 同上，`main` 也失败 |
 | iOS 17、Mac Catalyst 17、visionOS 1 的类型检查 | 都通过 |
-| 除 `AppKitPlus` 外全部 trait 一起编译（虚拟机） | 通过 |
 | 默认外观与 `main` 逐像素比对（macOS 27.2.1） | 工具栏样式、scene、玻璃的差异为 0；侧栏样式在系统侧栏玻璃处于同一状态时差异为 0 |
 
 截图验收在 macOS 27.2.1 与 26.6.2 上各做了一遍：三个入口、两种样式、深浅外观、滚动、运行中换底色。
@@ -315,8 +317,6 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
 
 没做的验证：
 
-- macOS 27 上没有跑单元测试：按约定要在 MacBook 上跑，而那要先推送功能分支。
-- 带 `AppKitPlus` 的全 trait 编译与示例 App 编译：虚拟机的 Xcode 装不进它们，本机的编译队列还没轮到。新加的属性名在 AppKitPlus 的公开接口里查过，没有重名。
 - macOS 14、15 没有看过；iOS、Mac Catalyst、visionOS 只确认能编译，没有看过界面。
 
 ## 后续项
@@ -338,4 +338,5 @@ extension SettingsRow where Accessory == EmptyView, Details == Text? {
 | 2026-12-27 | `AGENTS.md` 不加条目 | 没有会静默出错、又影响其他组件的规则，原因与坑都在指南里 |
 | 2026-12-27 | 提案由实现者自审 | 用户没有要求派 subagent，按流程降级 |
 | 2026-12-27 | 开始实现 | — |
-| 2026-12-27 | 实现完成 | 待用户看过，并在 macOS 27 上补跑测试后收尾 |
+| 2026-12-27 | 实现完成 | 待用户看过后收尾 |
+| 2026-12-27 | 推送功能分支 | 用户同意，为了在 MacBook 上跑 macOS 27 的测试；`main` 未动 |
