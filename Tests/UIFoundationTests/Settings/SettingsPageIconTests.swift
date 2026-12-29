@@ -136,6 +136,50 @@ struct SettingsPageIconSidebarTintTests {
         }
         #expect(row.redPixelCount > 50, "the badge should be filled with its red tint")
     }
+
+    @Test("what stands on a badge is white in the sidebar", arguments: SettingsPageIconGlyphTests.Badge.allCases)
+    func badgeGlyphsAreWhite(badge: SettingsPageIconGlyphTests.Badge) async throws {
+        // Only where nothing else is white.
+        let row = try await Self.renderedRow(appearance: .darkAqua) {
+            SettingsPageIcon(badge.icon, size: 20)
+        }
+        #expect(row.colourCounts["100,100,100", default: 0] > 30, "the glyph took the sidebar's colour")
+    }
+}
+
+/// A sidebar list draws the icon of a `Label` in the accent colour unless the icon says otherwise, and a
+/// badge has a colour of its own already: as in System Settings, what stands on it is white.
+@MainActor
+@Suite("SettingsPageIcon on a badge")
+struct SettingsPageIconGlyphTests {
+    enum Badge: CaseIterable {
+        case symbol, text
+
+        /// With a glyph that covers the middle of the badge.
+        var icon: SettingsPage.Icon {
+            let blue = Color(red: 0, green: 0, blue: 1)
+            return switch self {
+            case .symbol: .symbol("square.fill", tint: blue)
+            case .text: .text("█", tint: blue)
+            }
+        }
+    }
+
+    @Test("what stands on a badge is white whatever the colour around it", arguments: Badge.allCases, [ColorScheme.light, .dark])
+    func glyphIsWhite(badge: Badge, colorScheme: ColorScheme) throws {
+        let renderer = ImageRenderer(
+            content: SettingsPageIcon(badge.icon, size: 40)
+                .foregroundStyle(Color(red: 0, green: 1, blue: 0))
+                .environment(\.colorScheme, colorScheme)
+        )
+        let image = try #require(renderer.cgImage)
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        let colour = try #require(
+            bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB)
+        )
+        let components = [colour.redComponent, colour.greenComponent, colour.blueComponent]
+        #expect(components.allSatisfy { $0 > 0.98 }, "the middle of the badge is \(components)")
+    }
 }
 
 #endif
