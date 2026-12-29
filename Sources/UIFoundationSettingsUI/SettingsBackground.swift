@@ -151,7 +151,7 @@ extension View {
     /// Draws a sidebar row's untinted icon in one neutral colour on glass and on a tint, where the
     /// accent colour can be too close to what is behind it; `nil` leaves the sidebar's own tint,
     /// the accent colour. A symbol with a tint keeps it, and so does a badge its
-    /// fill; the glyph on the badge has no colour of its own and turns neutral too.
+    /// fill and its white glyph.
     ///
     /// For each row: on the `List` it has no effect (measured on macOS 27.2).
     func settingsSidebarIconTint(for background: SettingsConfiguration.Background) -> some View {
