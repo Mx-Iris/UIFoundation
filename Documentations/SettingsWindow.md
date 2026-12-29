@@ -447,7 +447,8 @@ otherwise the selected page identity changes with the app's language.
 
 `SettingsPage.Icon` has four shapes. Three draw the System Settings badge — `.symbol(_:tint:)`,
 `.text("β", tint:)`, `.image(someImage)` — and `.plainSymbol(_:tint:)` draws the glyph on its own,
-for a sidebar meant to read as an icon list rather than a grid of coloured tiles:
+for a sidebar meant to read as an icon list rather than a grid of coloured tiles. The symbol or text on
+a badge is white in every row, as in System Settings, and the `tint` fills the badge:
 
 ```swift
 SettingsPage("General", id: "general", plainSymbol: "gearshape") { GeneralPage() }
@@ -461,7 +462,7 @@ it the same in every row, selected or not. In the toolbar style the glyph is a t
 On iOS, Mac Catalyst and visionOS an untinted glyph stays in the primary label colour.
 
 `.plainSymbol` is not the same as `.symbol(name, tint: .clear)`: clearing the tint removes the badge
-but keeps its shadow, which then lands on the glyph itself.
+but keeps its shadow, which then lands on the glyph itself, and the glyph stays white.
 
 A symbol name that the running system does not know falls back to an asset catalog image of the same
 name, so a host can ship a glyph for a symbol introduced in a newer OS.

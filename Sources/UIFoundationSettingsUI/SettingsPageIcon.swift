@@ -56,6 +56,8 @@ public struct SettingsPageIcon: View {
             .frame(width: size, height: size)
     }
 
+    /// White, as in System Settings. `.primary` would be the sidebar's own colour here, which
+    /// tints the icon of a `Label`: the accent colour, on a badge of another one.
     @ViewBuilder
     private var badgeContent: some View {
         switch icon {
@@ -63,12 +65,12 @@ public struct SettingsPageIcon: View {
             Self.image(named: name)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .foregroundStyle(.primary)
+                .foregroundStyle(.white)
                 .padding(size / 8)
-        case .text(let text, let textColor):
+        case .text(let text, _):
             Text(text)
                 .font(.system(size: size * 0.65))
-                .foregroundStyle(textColor ?? .primary)
+                .foregroundStyle(.white)
         case .image(let image):
             image
                 .resizable()
