@@ -73,13 +73,16 @@ App 正被隐藏时等到取消隐藏再问。
 - **控制器和 App 一起创建，不要写成 `lazy`**。它从创建起才跟踪窗口；用户双击文件启动时，AppKit 不问要不要新建，
   `lazy` 的控制器这时还不存在，之后关掉这份文档就不会问 `.lastDocumentClosed`。
 - **以登录项启动时不会问 `.launch`**，窗口不会弹出来：AppKit 这时不请求新建文档。不需要自己判断是不是登录时启动。
+- **状态栏 App 的窗口要设 `isRestorable = false`**，否则启动时偶尔不问 `.launch`、窗口不出现：上次开着窗口被强行结束，
+  AppKit 这次就有状态要恢复，App 又不在前台，它便不再请求新建。再次打开不受影响。
 - **SwiftUI 生命周期的 App 只有「再次打开」有用**：SwiftUI 自己回答 `applicationShouldOpenUntitledFile(_:)`，不转给
   `@NSApplicationDelegateAdaptor` 的对象。启动时显不显示窗口用 `defaultLaunchBehavior(_:)`。
 - **关掉最后一个窗口就退出的 App，`.lastDocumentClosed` 要回答 `.nothing`**，否则退出前会闪出一个窗口。
 - **有模态窗口时，再次打开不会问任何人**：AppKit 在问 App 之前就返回了。
 - **不要与 AppKitPlus 的 `NSDocumentController.launchOptions` 同时用**：它接管新建无标题文档的请求，
   回答 `.untitledDocument` 时出来的会是它的欢迎窗口。
-- **`.custom` 里没显示出主窗口，Dock 图标会留着**，直到下一次有窗口变化。没有东西可显示时回答 `.nothing`。
+- **启动与再次打开时，`.custom` 里没显示出主窗口，Dock 图标会留着**，直到下一次有窗口变化。没有东西可显示时回答
+  `.nothing`。最后一份文档关闭时不会：再过一轮还没有主窗口，图标就去掉。
 
 ## 实现要点（不要去掉）
 
@@ -89,8 +92,8 @@ App 正被隐藏时等到取消隐藏再问。
 - **欢迎窗口等文档窗口成为 main 才关**，不在文档刚加入时关：那时文档窗口还没上屏，关掉唯一的窗口会让设了
   「关掉最后一个窗口就退出」的 App 直接退出。
 - **关窗后的判断都推迟一轮。** `willClose` 发出时窗口仍然可见，文档与窗口的关联解没解开也不一定。
-- **推迟的那一轮只在默认运行循环模式里执行。** 退出时 AppKit 先关掉所有文档，再问 `applicationShouldTerminate(_:)`；
-  App 回答 `.terminateLater` 后，它在模态面板模式里等。换成 `DispatchQueue.main.async`，退出途中就会弹出欢迎窗口。
+- **推迟的那一轮只在默认运行循环模式里执行。** App 可以在 `applicationShouldTerminate(_:)` 里关掉文档、回答
+  `.terminateLater`，AppKit 随后在模态面板模式里等答复。换成 `DispatchQueue.main.async`，退出途中就会弹出欢迎窗口。
 - **`shouldOpenUntitledDocument()` 也先找已有的主窗口。** AppKit 找不到窗口才来问，可它不把 `NSPanel` 和
   移出屏幕的窗口算在内。这时 App 已经取消隐藏，所以判断时不再看 `isHidden`。
 - **去掉 Dock 图标之前重新清点**，免得登录窗口换成设置窗口时图标消失又出现。App 被隐藏期间不清点：

@@ -69,9 +69,11 @@ final class WindowLifecycleExample: NSObject {
         }
     }
 
-    /// Puts the end off for a second, as an app does that still has something to save.
+    /// Closes the documents and puts the end off for a second, as an app does that has something to
+    /// finish. The last document that closes this way is none to ask about.
     func shouldTerminate(_ application: NSApplication) -> NSApplication.TerminateReply {
         record("terminating")
+        NSDocumentController.shared.documents.forEach { $0.close() }
         Task {
             try? await Task.sleep(for: .seconds(1))
             application.reply(toApplicationShouldTerminate: true)
@@ -90,6 +92,9 @@ final class WindowLifecycleExample: NSObject {
         )
         window.title = title
         window.isReleasedWhenClosed = false
+        // A state to restore, left by an app that was killed, keeps AppKit from asking a menu bar app
+        // what to open at its next launch.
+        window.isRestorable = false
         let label = NSTextField(labelWithString: "The \(title) window")
         label.translatesAutoresizingMaskIntoConstraints = false
         if let contentView = window.contentView {

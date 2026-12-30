@@ -435,9 +435,9 @@ extension WindowLifecycleController {
         var openUntitledDocument: () -> Void
         /// Runs a block after the current turn of the run loop, in the default mode only.
         ///
-        /// AppKit closes the documents of a terminating app before it asks `applicationShouldTerminate(_:)`,
-        /// and waits for an app that answers `.terminateLater` in the modal panel mode. A block that ran
-        /// there would take the closed documents for ones the user closed.
+        /// An app that closes its documents in `applicationShouldTerminate(_:)` and answers
+        /// `.terminateLater` is waited for in the modal panel mode. A block that ran there would take the
+        /// documents for ones the user closed, and ask what to show in an app that is quitting.
         var performLater: (@escaping @MainActor () -> Void) -> Void
         var notificationCenter: NotificationCenter
 
