@@ -37,8 +37,11 @@ struct MissingRowWaitTests {
 
     /// A cache whose first window has arrived, so that it knows how fast the
     /// source is.
-    private func makeCache(of source: PacedSource, waitMillis: Int) async -> ViewportCache<NumberedRow> {
-        let cache = ViewportCache(source: source.makeSource(rowCount: 1_000), policy: Self.policy(waitMillis: waitMillis), placeholder: .placeholder)
+    private func makeCache(
+        of source: PacedSource, waitMillis: Int, maxResidentWindows: Int = 16
+    ) async -> ViewportCache<NumberedRow> {
+        let policy = Self.policy(waitMillis: waitMillis, maxResidentWindows: maxResidentWindows)
+        let cache = ViewportCache(source: source.makeSource(rowCount: 1_000), policy: policy, placeholder: .placeholder)
         _ = cache.row(at: 0)
         #expect(await waitUntil { cache.isRowResident(at: 0) })
         return cache
@@ -112,6 +115,21 @@ struct MissingRowWaitTests {
         _ = cache.row(at: 950)
         #expect(await waitUntil { cache.isRowResident(at: 950) })
         #expect(cache.row(at: 975) == NumberedRow(index: 975), "a later turn waits again")
+    }
+
+    /// As while a search is active, with the matches in view far apart.
+    @Test("a window that has made room for others does not come back when its fetch ends")
+    func aWindowPushedOutIsNotInsertedAgain() async {
+        let source = PacedSource()
+        let cache = await makeCache(of: source, waitMillis: 2_000, maxResidentWindows: 2)
+        var loadedRanges: [Range<Int>] = []
+        cache.onWindowLoaded = { loadedRanges.append($0) }
+
+        #expect([100, 200, 300].map { cache.row(at: $0).index } == [100, 200, 300])
+        #expect(await waitUntil { loadedRanges.count == 3 })
+        #expect([100, 200, 300].map { cache.isRowResident(at: $0) } == [false, true, true])
+        // The first window of all, and the one with row 100.
+        #expect(cache.diagnosticInfo.evictionCount == 2)
     }
 
     @Test("with a limit of 0 a missing row is always a placeholder")
