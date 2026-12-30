@@ -137,10 +137,14 @@ A way back into an app without a window. A menu bar app needs one: with its wind
 status item hidden, opening the app again does nothing by default.
 
 ```swift
-// Keep it for as long as the app runs, made no later than applicationWillFinishLaunching(_:).
-private lazy var windowLifecycleController = WindowLifecycleController(delegate: self)
-// Menu bar app (LSUIElement): a Dock icon only while a window is open.
-windowLifecycleController.automaticallyUpdatesActivationPolicy = true
+// Not lazy: it follows the windows from the moment it is made.
+private let windowLifecycleController = WindowLifecycleController()
+
+func applicationWillFinishLaunching(_ notification: Notification) {
+    windowLifecycleController.delegate = self
+    // Menu bar app (LSUIElement): a Dock icon only while a window is open.
+    windowLifecycleController.automaticallyUpdatesActivationPolicy = true
+}
 
 func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
     windowLifecycleController.handleReopen()

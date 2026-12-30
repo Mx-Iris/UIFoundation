@@ -62,6 +62,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowLifecycleExample == nil
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        windowLifecycleExample?.shouldTerminate(sender) ?? .terminateNow
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         windowLifecycleExample?.controller.handleReopen() ?? true
     }

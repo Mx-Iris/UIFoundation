@@ -8,8 +8,10 @@ import UIFoundation
 ///   <seconds>` the window closes by itself, and with `-hidesStatusItem YES` the status item is
 ///   hidden, which leaves opening the app again as the only way back.
 /// - `-windowLifecycle document`: an app with a welcome window. With `-openDocumentAfter <seconds>` and
-///   `-closeDocumentAfter <seconds>` a document opens and closes by itself.
+///   `-closeDocumentAfter <seconds>` a document opens and closes by itself. With `-quitAfter <seconds>`
+///   the app quits, and takes a second to agree to it.
 ///
+/// `open` hands arguments only to an app that is not running yet, so quit it before another mode.
 /// What happens is listed, in order, under `WindowLifecycleEvents` in the app's defaults.
 @MainActor
 final class WindowLifecycleExample: NSObject {
@@ -62,6 +64,19 @@ final class WindowLifecycleExample: NSObject {
                 document.close()
             }
         }
+        perform(afterSecondsUnder: "quitAfter") {
+            NSApplication.shared.terminate(nil)
+        }
+    }
+
+    /// Puts the end off for a second, as an app does that still has something to save.
+    func shouldTerminate(_ application: NSApplication) -> NSApplication.TerminateReply {
+        record("terminating")
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            application.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     // MARK: Windows

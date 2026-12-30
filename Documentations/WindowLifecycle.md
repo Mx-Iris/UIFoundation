@@ -13,7 +13,11 @@
 App 自己持有控制器，并把 `NSApplicationDelegate` 的两个方法转给它：
 
 ```swift
-private lazy var windowLifecycleController = WindowLifecycleController(delegate: self)
+private let windowLifecycleController = WindowLifecycleController()
+
+func applicationWillFinishLaunching(_ notification: Notification) {
+    windowLifecycleController.delegate = self
+}
 
 func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
     windowLifecycleController.handleReopen()
@@ -30,6 +34,7 @@ func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool {
 
 ```swift
 func applicationWillFinishLaunching(_ notification: Notification) {
+    windowLifecycleController.delegate = self
     windowLifecycleController.automaticallyUpdatesActivationPolicy = true
 }
 
@@ -60,11 +65,13 @@ func windowLifecycleController(
 }
 ```
 
-回答了 `.later` 的，准备好之后调 `resumePendingPresentation()`，控制器会再问一次；期间已经有主窗口了就不问。
+回答了 `.later` 的，准备好之后调 `resumePendingPresentation()`，控制器会再问一次；那时已经有主窗口开着就不问。
+App 正被隐藏时等到取消隐藏再问。
 
 ## 要注意
 
-- **尽早创建控制器**，不晚于 `applicationWillFinishLaunching(_:)`。它从创建起才跟踪窗口。
+- **控制器和 App 一起创建，不要写成 `lazy`**。它从创建起才跟踪窗口；用户双击文件启动时，AppKit 不问要不要新建，
+  `lazy` 的控制器这时还不存在，之后关掉这份文档就不会问 `.lastDocumentClosed`。
 - **以登录项启动时不会问 `.launch`**，窗口不会弹出来：AppKit 这时不请求新建文档。不需要自己判断是不是登录时启动。
 - **SwiftUI 生命周期的 App 只有「再次打开」有用**：SwiftUI 自己回答 `applicationShouldOpenUntitledFile(_:)`，不转给
   `@NSApplicationDelegateAdaptor` 的对象。启动时显不显示窗口用 `defaultLaunchBehavior(_:)`。
@@ -82,18 +89,23 @@ func windowLifecycleController(
 - **欢迎窗口等文档窗口成为 main 才关**，不在文档刚加入时关：那时文档窗口还没上屏，关掉唯一的窗口会让设了
   「关掉最后一个窗口就退出」的 App 直接退出。
 - **关窗后的判断都推迟一轮。** `willClose` 发出时窗口仍然可见，文档与窗口的关联解没解开也不一定。
+- **推迟的那一轮只在默认运行循环模式里执行。** 退出时 AppKit 先关掉所有文档，再问 `applicationShouldTerminate(_:)`；
+  App 回答 `.terminateLater` 后，它在模态面板模式里等。换成 `DispatchQueue.main.async`，退出途中就会弹出欢迎窗口。
+- **已有主窗口时，`shouldOpenUntitledDocument()` 直接回绝。** AppKit 不把 `NSPanel` 算作窗口，主窗口是面板时照样会来问。
 - **去掉 Dock 图标之前重新清点**，免得登录窗口换成设置窗口时图标消失又出现。App 被隐藏期间不清点：
-  所有窗口这时都不可见，分不清是隐藏还是关闭。
+  所有窗口这时都不可见，分不清是隐藏还是关闭；取消隐藏后补做一次。
 - **启动与再次打开共用一个回调**：隐藏着又没有窗口的 App 被再次打开时，AppKit 也会问要不要新建。靠当前的
   Apple event 分清是哪一种。
 
 ## 亲眼看效果
 
-示例程序可以扮成另外两种 App。它把发生的事按顺序记在自己的偏好设置里：
+示例程序可以扮成另外两种 App。它把发生的事按顺序记在自己的偏好设置里。换一种之前要先退出它：
+`open` 不会把参数传给已经在运行的 App。
 
 ```bash
 open <示例程序> --args -windowLifecycle menuBar -hidesStatusItem YES -closeWindowAfter 2
 open <示例程序>      # 2 秒之后再打开一次，窗口回来
+killall UIFoundationExample-macOS
 open <示例程序> --args -windowLifecycle document -openDocumentAfter 2 -closeDocumentAfter 4
 defaults read com.JH.UIFoundationExample-macOS WindowLifecycleEvents
 ```

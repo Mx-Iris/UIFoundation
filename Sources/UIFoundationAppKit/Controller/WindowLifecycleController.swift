@@ -6,8 +6,8 @@ import AppKit
 /// and when its last document closes.
 ///
 /// Without it, a menu bar app whose window is closed cannot be reached once its status item is
-/// hidden, since opening the app again does nothing. Keep one controller for as long as the app runs,
-/// and forward two methods of the app delegate to it:
+/// hidden, since opening the app again does nothing. Make one controller along with the app delegate,
+/// not lazily, since it follows the windows from then on, and forward two methods to it:
 ///
 /// ```swift
 /// func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -54,7 +54,7 @@ public final class WindowLifecycleController: NSObject {
 
         let kind: Kind
 
-        /// Shows the window of `windowController`, which the controller keeps until it shows another.
+        /// Shows the window of `windowController`, which is kept for as long as the window is open.
         public static func window(_ windowController: NSWindowController) -> Presentation {
             Presentation(kind: .window(windowController, closesForAnotherWindow: false))
         }
@@ -120,11 +120,14 @@ public final class WindowLifecycleController: NSObject {
     }
 
     private let environment: Environment
-    /// Kept here because nobody else may: a delegate can make the window controller it returns on the spot.
-    private var presentedWindowController: NSWindowController?
-    private weak var presentedWindow: NSWindow?
-    private var closesPresentedWindowForAnother = false
+    /// The controllers of the windows shown here, kept while the windows are open because nobody else
+    /// may keep them: a delegate can make the window controller it returns on the spot.
+    private var presentedWindowControllers: [NSWindowController] = []
+    /// The one among them whose window closes for another primary window.
+    private var welcomeWindowController: NSWindowController?
     private var pendingReason: PresentationReason?
+    /// Whether the pending request was resumed while the app was hidden.
+    private var resumesWhenUnhidden = false
     /// Whether a document had a window when the windows were last looked at.
     private var hadDocumentWindow = false
     private var isTerminating = false
@@ -144,6 +147,7 @@ public final class WindowLifecycleController: NSObject {
         // that is ordered out.
         notificationCenter.addObserver(self, selector: #selector(windowDidChangeOcclusionState(_:)), name: NSWindow.didChangeOcclusionStateNotification, object: nil)
         notificationCenter.addObserver(self, selector: #selector(windowWillClose(_:)), name: NSWindow.willCloseNotification, object: nil)
+        notificationCenter.addObserver(self, selector: #selector(applicationDidUnhide(_:)), name: NSApplication.didUnhideNotification, object: nil)
         notificationCenter.addObserver(self, selector: #selector(applicationWillTerminate(_:)), name: NSApplication.willTerminateNotification, object: nil)
     }
 
@@ -188,12 +192,14 @@ public final class WindowLifecycleController: NSObject {
     /// - Returns: Whether AppKit is to open an untitled document.
     public func shouldOpenUntitledDocument() -> Bool {
         guard let delegate else { return true }
+        // AppKit counts no panel as a window, and asks for a document beside a primary one.
+        guard !hasOpenPrimaryWindow else { return false }
 
         // AppKit also asks when a hidden app without a window is opened again.
         let reason: PresentationReason = WindowLifecycleDecision.isReopening(environment.currentAppleEvent()) ? .reopen : .launch
         let presentation = delegate.windowLifecycleController(self, presentationFor: reason)
         if case .untitledDocument = presentation.kind {
-            pendingReason = nil
+            clearPendingRequest()
             return true
         }
         present(presentation, for: reason)
@@ -202,12 +208,22 @@ public final class WindowLifecycleController: NSObject {
 
     /// Asks the delegate again about the request it answered with ``Presentation/later``.
     ///
-    /// Does nothing when there is no such request, or when a primary window came up in the meantime.
+    /// Does nothing when there is no such request, or when a primary window is open by now. In a hidden
+    /// app, where an open window cannot be told from a closed one, it waits until the app is unhidden.
     public func resumePendingPresentation() {
         guard let reason = pendingReason else { return }
-        pendingReason = nil
+        guard !environment.isApplicationHidden() else {
+            resumesWhenUnhidden = true
+            return
+        }
+        clearPendingRequest()
         guard !hasOpenPrimaryWindow else { return }
         askDelegate(for: reason)
+    }
+
+    private func clearPendingRequest() {
+        pendingReason = nil
+        resumesWhenUnhidden = false
     }
 
     // MARK: - Showing
@@ -218,13 +234,14 @@ public final class WindowLifecycleController: NSObject {
     }
 
     private func present(_ presentation: Presentation, for reason: PresentationReason) {
-        pendingReason = nil
+        clearPendingRequest()
         switch presentation.kind {
         case .window(let windowController, let closesForAnotherWindow):
             // Before it shows: it becomes main right then, and must not be taken for another window.
-            presentedWindowController = windowController
-            presentedWindow = windowController.window
-            closesPresentedWindowForAnother = closesForAnotherWindow
+            keep(windowController)
+            if closesForAnotherWindow {
+                welcomeWindowController = windowController
+            }
             activate(for: reason)
             windowController.showWindow(nil)
         case .untitledDocument:
@@ -237,6 +254,18 @@ public final class WindowLifecycleController: NSObject {
             pendingReason = reason
         case .nothing:
             break
+        }
+    }
+
+    private func keep(_ windowController: NSWindowController) {
+        if !environment.isApplicationHidden() {
+            presentedWindowControllers.removeAll { presentedWindowController in
+                guard let window = presentedWindowController.window else { return true }
+                return !window.isVisible && !window.isMiniaturized
+            }
+        }
+        if !presentedWindowControllers.contains(windowController) {
+            presentedWindowControllers.append(windowController)
         }
     }
 
@@ -284,13 +313,13 @@ public final class WindowLifecycleController: NSObject {
         noteDocumentWindows()
         updateActivationPolicy()
 
-        guard closesPresentedWindowForAnother,
+        guard let welcomeWindowController,
               let window = notification.object as? NSWindow,
-              window !== presentedWindow,
+              window !== welcomeWindowController.window,
               isPrimaryWindow(window)
         else { return }
-        closesPresentedWindowForAnother = false
-        presentedWindowController?.close()
+        self.welcomeWindowController = nil
+        welcomeWindowController.close()
     }
 
     @objc private func windowDidChangeOcclusionState(_ notification: Notification) {
@@ -303,6 +332,7 @@ public final class WindowLifecycleController: NSObject {
     }
 
     @objc private func windowWillClose(_ notification: Notification) {
+        noteDocumentWindows()
         // The window is still visible, and still belongs to its document or no longer does: AppKit
         // takes them apart in an order of its own. After this turn of the run loop it is settled.
         environment.performLater { [weak self] in
@@ -316,6 +346,17 @@ public final class WindowLifecycleController: NSObject {
         guard hadDocumentWindow, !hasDocumentWindow, !isTerminating else { return }
         hadDocumentWindow = false
         askDelegate(for: .lastDocumentClosed)
+    }
+
+    @objc private func applicationDidUnhide(_ notification: Notification) {
+        // What was put off because the app was hidden, once its windows are back.
+        environment.performLater { [weak self] in
+            guard let self else { return }
+            if resumesWhenUnhidden {
+                resumePendingPresentation()
+            }
+            updateActivationPolicy()
+        }
     }
 
     @objc private func applicationWillTerminate(_ notification: Notification) {
@@ -342,7 +383,7 @@ public final class WindowLifecycleController: NSObject {
     }
 
     private func isPrimaryWindow(_ window: NSWindow) -> Bool {
-        if window === presentedWindow { return true }
+        if presentedWindowControllers.contains(where: { $0.window === window }) { return true }
         return delegate?.windowLifecycleController(self, isPrimaryWindow: window) ?? isPrimaryWindowByDefault(window)
     }
 
@@ -374,7 +415,11 @@ extension WindowLifecycleController {
         var activationPolicy: () -> NSApplication.ActivationPolicy
         var setActivationPolicy: (NSApplication.ActivationPolicy) -> Void
         var openUntitledDocument: () -> Void
-        /// Runs a block after the current turn of the run loop.
+        /// Runs a block after the current turn of the run loop, in the default mode only.
+        ///
+        /// AppKit closes the documents of a terminating app before it asks `applicationShouldTerminate(_:)`,
+        /// and waits for an app that answers `.terminateLater` in the modal panel mode. A block that ran
+        /// there would take the closed documents for ones the user closed.
         var performLater: (@escaping @MainActor () -> Void) -> Void
         var notificationCenter: NotificationCenter
 
@@ -396,7 +441,11 @@ extension WindowLifecycleController {
                         NSDocumentController.shared.presentError(error)
                     }
                 },
-                performLater: { block in DispatchQueue.main.async { block() } },
+                performLater: { block in
+                    RunLoop.main.perform(inModes: [.default]) {
+                        MainActor.assumeIsolated(block)
+                    }
+                },
                 notificationCenter: .default
             )
         }

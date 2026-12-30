@@ -55,10 +55,10 @@
 - **哪些算主窗口**：默认规则是，App 在 `Info.plist` 里声明了文档类型时只算文档窗口；没有声明时算有标题栏、不是面板的窗口。delegate 可以改。控制器自己显示出来的窗口总是算。
 - **delegate 的回答有六种**：显示一个窗口、显示欢迎窗口、新建文档、执行一段代码、以后再说、什么都不显示。
   - 欢迎窗口与普通窗口的差别只有一条：别的主窗口成为主窗口时，它自动关闭。
-  - 「以后再说」给设置还没读完、或引导页还没看完的 App：控制器记下请求，App 准备好后让它再问一次；期间已经有主窗口了就作罢。
+  - 「以后再说」给设置还没读完、或引导页还没看完的 App：控制器记下请求，App 准备好后让它再问一次；那时已经有主窗口开着就作罢，App 正被隐藏就等到取消隐藏。
 - **三种时机**：启动、再次打开、最后一份文档关闭。以登录项启动时 AppKit 不发请求，所以 delegate 不会被问，App 安静地待在状态栏。
 - **启动与再次打开时，显示窗口会激活 App**，因为 delegate 返回 `false` 后 AppKit 不会激活。最后一份文档关闭时不激活：那时用户可能正在别的 App 里。
-- **Dock 图标**：打开 `automaticallyUpdatesActivationPolicy` 后，有主窗口在屏幕上或最小化时是普通 App，一个都没有时变回状态栏 App。变回去推迟一轮并重新确认，免得登录窗口换成设置窗口时图标闪一下；App 被隐藏期间不变。
+- **Dock 图标**：打开 `automaticallyUpdatesActivationPolicy` 后，有主窗口在屏幕上或最小化时是普通 App，一个都没有时变回状态栏 App。变回去推迟一轮并重新确认，免得登录窗口换成设置窗口时图标闪一下；App 被隐藏期间不变，取消隐藏后重新清点。
 
 ### 没问就定的假设
 
@@ -227,6 +227,8 @@ public final class WindowLifecycleController: NSObject {
 - **先记下要显示的窗口，再显示它**：窗口显示时同步成为 main，晚一步，欢迎窗口会把自己当成别的窗口关掉。
 - **Dock 图标**：观察 `didBecomeMain`、`didChangeOcclusionState`、`willClose` 三个窗口通知后重新清点；不成为 main 就显示的窗口、被移出屏幕的窗口，都只有第二个通知。变成 `.regular` 时一并激活，变回 `.accessory` 推迟一轮主队列再确认，所以正在关的窗口不必另外排除。
 - **最后一份文档关闭**：文档窗口的 `willClose` 之后推迟一轮；仍有文档窗口、或已收到 `NSApplication.willTerminateNotification` 时不问。
+- **「推迟一轮」只在默认运行循环模式里执行**：退出时 AppKit 先关掉所有文档，再问 `applicationShouldTerminate(_:)`（`-[NSApplication _docController:shouldTerminate:]`，`0x18A60ED0C`）；App 回答 `.terminateLater` 后它在模态面板模式里等。用主队列推迟，退出途中就会弹出欢迎窗口。
+- **已有主窗口时 `shouldOpenUntitledDocument()` 直接返回 `false`**：AppKit 不把 `NSPanel` 算作窗口，主窗口是面板时照样会来问。
 - **测试入口**：窗口清单、`setActivationPolicy`、`activate`、当前 Apple event、「推迟一轮」与通知中心经内部构造器传入，公开构造器用真的。
 
 ## 影响
@@ -279,9 +281,9 @@ release note 写一句：新增 `WindowLifecycleController`，再次打开没有
      - 文档刚加入、窗口还没上屏时欢迎窗口不关
      - 最后一份文档关闭时询问一次
      - 还有别的文档窗口时不询问
-     - 正在退出时不询问
+     - 正在退出时不询问，App 要求稍后退出时也一样
      - 欢迎窗口显示时成为 main，不会把自己关掉
-   - 验收：`open $EXAMPLE --args -windowLifecycle document -openDocumentAfter 2 -closeDocumentAfter 4` → 事件里依次有 `Welcome main`、`Document main`、`Welcome closed`、`Document closed`、`asked: lastDocumentClosed`
+   - 验收：`open $EXAMPLE --args -windowLifecycle document -openDocumentAfter 2 -closeDocumentAfter 4` → 事件里依次有 `Welcome main`、`Document main`、`Welcome closed`、`Document closed`、`asked: lastDocumentClosed`；另跑一次，把 `-closeDocumentAfter 4` 换成 `-quitAfter 4` → 事件以 `Document closed`、`terminating` 收尾，没有 `asked: lastDocumentClosed`
    - 证据：（实现时填）
 4. **Dock 图标** —— `automaticallyUpdatesActivationPolicy`
    - 依赖：步骤 2
