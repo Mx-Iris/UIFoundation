@@ -226,6 +226,23 @@ struct WindowLifecycleControllerTests {
         #expect(application.askedReasons == [.reopen])
     }
 
+    @Test("a document's window that was ordered out comes back when a hidden app is opened again")
+    func reopeningAHiddenApplicationWithAnOrderedOutDocument() {
+        let application = StubApplication(declaresDocumentTypes: true)
+        let document = NSDocument()
+        let documentWindow = StubWindow()
+        document.addWindowController(NSWindowController(window: documentWindow))
+        application.windows = [documentWindow]
+
+        application.isHidden = true
+        #expect(application.controller.handleReopen())
+        // AppKit finds no window, unhides the app, and asks for a document.
+        application.isHidden = false
+        #expect(application.controller.shouldOpenUntitledDocument() == false)
+        #expect(documentWindow.isVisible)
+        #expect(application.askedReasons.isEmpty)
+    }
+
     // MARK: The welcome window
 
     @Test("the welcome window closes once a document's window becomes main, not when the document is added")
@@ -284,6 +301,23 @@ struct WindowLifecycleControllerTests {
         #expect(window.isVisible)
     }
 
+    @Test("a window shown as an ordinary one stays, though it was the welcome window before it closed")
+    func formerWelcomeWindowStays() {
+        let application = StubApplication()
+        let window = StubWindow()
+        let windowController = NSWindowController(window: window)
+        application.presentation = .welcomeWindow(windowController)
+        _ = application.controller.handleReopen()
+        application.post(NSWindow.willCloseNotification, window)
+        window.close()
+        application.runLaterBlocks()
+
+        application.presentation = .window(windowController)
+        _ = application.controller.handleReopen()
+        application.post(NSWindow.didBecomeMainNotification, StubWindow(isShown: true))
+        #expect(window.isVisible)
+    }
+
     // MARK: The last document
 
     @Test("closing the last document asks once, and does not activate the app")
@@ -313,6 +347,58 @@ struct WindowLifecycleControllerTests {
         let (document, window) = application.addDocument()
         application.close(document, window)
         #expect(application.askedReasons == [.lastDocumentClosed])
+    }
+
+    @Test("closing the last document beside another primary window asks nothing")
+    func lastDocumentBesideAnotherWindow() {
+        let application = StubApplication(declaresDocumentTypes: true)
+        let libraryWindow = StubWindow()
+        application.windows = [libraryWindow]
+        application.presentation = .window(NSWindowController(window: libraryWindow))
+        _ = application.controller.handleReopen()
+
+        let (document, documentWindow) = application.addDocument()
+        application.post(NSWindow.didBecomeMainNotification, documentWindow)
+        application.close(document, documentWindow)
+        #expect(application.askedReasons == [.reopen])
+    }
+
+    @Test("a last document that closed while the app was hidden is asked about once it is unhidden")
+    func lastDocumentClosedWhileHidden() {
+        let application = StubApplication(declaresDocumentTypes: true)
+        let (document, documentWindow) = application.addDocument()
+        application.post(NSWindow.didBecomeMainNotification, documentWindow)
+
+        application.isHidden = true
+        application.close(document, documentWindow)
+        #expect(application.askedReasons.isEmpty)
+
+        application.isHidden = false
+        application.post(NSApplication.didUnhideNotification, nil)
+        application.runLaterBlocks()
+        #expect(application.askedReasons == [.lastDocumentClosed])
+    }
+
+    @Test("what is shown for the last document does not activate the app, not even later and with a Dock icon")
+    func lastDocumentClosedLater() {
+        let application = StubApplication(declaresDocumentTypes: true)
+        let (document, documentWindow) = application.addDocument()
+        application.post(NSWindow.didBecomeMainNotification, documentWindow)
+        application.controller.automaticallyUpdatesActivationPolicy = true
+        application.presentation = .later
+        application.close(document, documentWindow)
+        #expect(application.activationPolicies == [.regular, .accessory])
+        application.isActive = false
+
+        let window = StubWindow()
+        window.didShow = { application.post(NSWindow.didBecomeMainNotification, window) }
+        application.windows = [window]
+        application.presentation = .window(NSWindowController(window: window))
+        application.controller.resumePendingPresentation()
+        #expect(window.isVisible)
+        #expect(application.activationPolicies == [.regular, .accessory, .regular])
+        #expect(!application.isActive)
+        window.didShow = nil
     }
 
     @Test("what is put off waits for the default run loop mode, which an app that terminates later never gets to")
@@ -487,28 +573,24 @@ struct WindowLifecycleControllerTests {
         #expect(application.askedReasons == [.reopen])
     }
 
-    @Test("every window the controller showed stays primary, and is kept, while it is open")
-    func everyPresentedWindowIsPrimary() {
-        let application = StubApplication(declaresDocumentTypes: true)
-        let firstWindow = StubWindow()
-        weak var firstWindowController: NSWindowController?
+    @Test("a window made on the spot is let go once it closed")
+    func releasesTheWindowController() {
+        let application = StubApplication()
+        let window = StubWindow()
+        weak var windowController: NSWindowController?
         autoreleasepool {
-            let madeOnTheSpot = NSWindowController(window: firstWindow)
-            firstWindowController = madeOnTheSpot
+            let madeOnTheSpot = NSWindowController(window: window)
+            windowController = madeOnTheSpot
             application.presentation = .window(madeOnTheSpot)
             _ = application.controller.handleReopen()
+            application.presentation = .nothing
         }
-
-        let (document, documentWindow) = application.addDocument()
-        application.post(NSWindow.didBecomeMainNotification, documentWindow)
-        application.presentation = .window(NSWindowController(window: StubWindow()))
-        application.close(document, documentWindow)
-        #expect(application.askedReasons == [.reopen, .lastDocumentClosed])
-
-        application.windows = [firstWindow]
-        #expect(application.controller.handleReopen())
-        #expect(application.askedReasons == [.reopen, .lastDocumentClosed])
-        #expect(firstWindowController != nil)
+        autoreleasepool {
+            application.post(NSWindow.willCloseNotification, window)
+            window.close()
+            application.runLaterBlocks()
+        }
+        #expect(windowController == nil)
     }
 }
 
@@ -523,7 +605,7 @@ private final class StubApplication: WindowLifecycleController.Delegate {
     var presentation: WindowLifecycleController.Presentation = .nothing
 
     private(set) var askedReasons: [WindowLifecycleController.PresentationReason] = []
-    private(set) var isActive = false
+    var isActive = false
     /// Every activation policy the app was given, in order. It starts as a menu bar app.
     private(set) var activationPolicies: [NSApplication.ActivationPolicy] = []
     private(set) var openedDocumentCount = 0
