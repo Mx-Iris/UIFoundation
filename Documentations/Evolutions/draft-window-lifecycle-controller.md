@@ -189,7 +189,7 @@ public final class WindowLifecycleController: NSObject {
     public func shouldOpenUntitledDocument() -> Bool
 
     /// Asks the delegate again about a request it answered with ``Presentation/later``.
-    /// Does nothing without one, or when a primary window came up in the meantime.
+    /// Does nothing without one, or when a primary window is open by now.
     public func resumePendingPresentation()
 }
 ```
@@ -225,10 +225,10 @@ public final class WindowLifecycleController: NSObject {
 - **启动与再次打开共用一个回调**：App 隐藏着、又没有窗口时，`handleReopen()` 返回 `true`，AppKit 随后问 `applicationShouldOpenUntitledFile`。`shouldOpenUntitledDocument()` 看 `NSAppleEventManager.shared().currentAppleEvent` 的事件号，是 `kAEReopenApplication` 就报 `.reopen`，否则报 `.launch`。
 - **`.untitledDocument`**：`shouldOpenUntitledDocument()` 里返回 `true`，由 AppKit 新建；其余时机调 `NSDocumentController.shared.openUntitledDocumentAndDisplay(true)`，出错用 `presentError(_:)` 报告，用户取消除外。
 - **先记下要显示的窗口，再显示它**：窗口显示时同步成为 main，晚一步，欢迎窗口会把自己当成别的窗口关掉。
-- **Dock 图标**：观察 `didBecomeMain`、`didChangeOcclusionState`、`willClose` 三个窗口通知后重新清点；不成为 main 就显示的窗口、被移出屏幕的窗口，都只有第二个通知。变成 `.regular` 时一并激活，变回 `.accessory` 推迟一轮主队列再确认，所以正在关的窗口不必另外排除。
-- **最后一份文档关闭**：文档窗口的 `willClose` 之后推迟一轮；仍有文档窗口、或已收到 `NSApplication.willTerminateNotification` 时不问。
+- **Dock 图标**：观察 `didBecomeMain`、`didChangeOcclusionState`、`willClose` 三个窗口通知后重新清点；不成为 main 就显示的窗口、被移出屏幕的窗口，都只有第二个通知。变成 `.regular` 时一并激活，变回 `.accessory` 推迟一轮再确认，所以正在关的窗口不必另外排除。
+- **最后一份文档关闭**：文档窗口的 `willClose` 之后推迟一轮；仍有文档窗口或别的主窗口开着、或已收到 `NSApplication.willTerminateNotification` 时不问；App 被隐藏时等到取消隐藏再判断。
 - **「推迟一轮」只在默认运行循环模式里执行**：退出时 AppKit 先关掉所有文档，再问 `applicationShouldTerminate(_:)`（`-[NSApplication _docController:shouldTerminate:]`，`0x18A60ED0C`）；App 回答 `.terminateLater` 后它在模态面板模式里等。用主队列推迟，退出途中就会弹出欢迎窗口。
-- **已有主窗口时 `shouldOpenUntitledDocument()` 直接返回 `false`**：AppKit 不把 `NSPanel` 算作窗口，主窗口是面板时照样会来问。
+- **`shouldOpenUntitledDocument()` 也先找已有的主窗口**：AppKit 找不到窗口才来问，可它不把 `NSPanel` 和移出屏幕的窗口算在内。
 - **测试入口**：窗口清单、`setActivationPolicy`、`activate`、当前 Apple event、「推迟一轮」与通知中心经内部构造器传入，公开构造器用真的。
 
 ## 影响
@@ -280,10 +280,10 @@ release note 写一句：新增 `WindowLifecycleController`，再次打开没有
      - 文档窗口成为主窗口后欢迎窗口关闭
      - 文档刚加入、窗口还没上屏时欢迎窗口不关
      - 最后一份文档关闭时询问一次
-     - 还有别的文档窗口时不询问
+     - 还有别的文档窗口或别的主窗口时不询问
      - 正在退出时不询问，App 要求稍后退出时也一样
      - 欢迎窗口显示时成为 main，不会把自己关掉
-   - 验收：`open $EXAMPLE --args -windowLifecycle document -openDocumentAfter 2 -closeDocumentAfter 4` → 事件里依次有 `Welcome main`、`Document main`、`Welcome closed`、`Document closed`、`asked: lastDocumentClosed`；另跑一次，把 `-closeDocumentAfter 4` 换成 `-quitAfter 4` → 事件以 `Document closed`、`terminating` 收尾，没有 `asked: lastDocumentClosed`
+   - 验收：`open $EXAMPLE --args -windowLifecycle document -openDocumentAfter 2 -closeDocumentAfter 4` → 事件里依次有 `Welcome main`、`Document main` 与 `Welcome closed`（两者先后不限）、`Document closed`、`asked: lastDocumentClosed`；另跑一次，把 `-closeDocumentAfter 4` 换成 `-quitAfter 4` → 事件以 `Document closed`、`terminating` 收尾，没有 `asked: lastDocumentClosed`，6 秒后进程已退出
    - 证据：（实现时填）
 4. **Dock 图标** —— `automaticallyUpdatesActivationPolicy`
    - 依赖：步骤 2

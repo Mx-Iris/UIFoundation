@@ -165,7 +165,7 @@ struct WindowLifecycleControllerTests {
         #expect(windowController.window?.isVisible == true)
     }
 
-    @Test("a request put off is dropped when a primary window came up in the meantime")
+    @Test("a request put off is dropped when a primary window is open by the time it is resumed")
     func resumingTooLate() {
         let application = StubApplication()
         application.presentation = .later

@@ -120,11 +120,13 @@ public final class WindowLifecycleController: NSObject {
     }
 
     private let environment: Environment
-    /// The controllers of the windows shown here, kept while the windows are open because nobody else
-    /// may keep them: a delegate can make the window controller it returns on the spot.
-    private var presentedWindowControllers: [NSWindowController] = []
-    /// The one among them whose window closes for another primary window.
-    private var welcomeWindowController: NSWindowController?
+    /// The controller of the window shown here, kept while the window is open because nobody else may
+    /// keep it: a delegate can make the window controller it returns on the spot.
+    ///
+    /// One is enough: nothing is shown while a primary window is open, and this one is primary.
+    private var presentedWindowController: NSWindowController?
+    /// Whether that window closes once another primary one becomes main.
+    private var closesPresentedWindowForAnother = false
     private var pendingReason: PresentationReason?
     /// Whether the pending request was resumed while the app was hidden.
     private var resumesWhenUnhidden = false
@@ -163,25 +165,36 @@ public final class WindowLifecycleController: NSObject {
     public func handleReopen() -> Bool {
         guard delegate != nil else { return true }
 
+        switch bringPrimaryWindowBack(isApplicationHidden: environment.isApplicationHidden()) {
+        case .leaveToAppKit:
+            return true
+        case .deminiaturize, .orderFront:
+            break
+        case .askDelegate:
+            askDelegate(for: .reopen)
+        }
+        // AppKit does nothing more after `false`, not even activate the app.
+        return false
+    }
+
+    /// Does what can be done without the delegate, and returns what was decided.
+    private func bringPrimaryWindowBack(isApplicationHidden: Bool) -> WindowLifecycleDecision {
         let windows = environment.windows()
         let decision = WindowLifecycleDecision.forReopening(
-            isApplicationHidden: environment.isApplicationHidden(),
+            isApplicationHidden: isApplicationHidden,
             windows: windows.map(state(of:))
         )
         switch decision {
-        case .leaveToAppKit:
-            return true
         case .deminiaturize(let windowIndex):
             activate(for: .reopen)
             windows[windowIndex].deminiaturize(nil)
         case .orderFront(let windowIndex):
             activate(for: .reopen)
             windows[windowIndex].makeKeyAndOrderFront(nil)
-        case .askDelegate:
-            askDelegate(for: .reopen)
+        case .leaveToAppKit, .askDelegate:
+            break
         }
-        // AppKit does nothing more after `false`, not even activate the app.
-        return false
+        return decision
     }
 
     /// Shows what the delegate says instead of the untitled document AppKit is about to open.
@@ -192,10 +205,11 @@ public final class WindowLifecycleController: NSObject {
     /// - Returns: Whether AppKit is to open an untitled document.
     public func shouldOpenUntitledDocument() -> Bool {
         guard let delegate else { return true }
-        // AppKit counts no panel as a window, and asks for a document beside a primary one.
-        guard !hasOpenPrimaryWindow else { return false }
+        // AppKit asks when it finds no window, but it counts neither a panel nor one that was ordered out.
+        // It has unhidden the app and activated it by now.
+        guard bringPrimaryWindowBack(isApplicationHidden: false) == .askDelegate else { return false }
 
-        // AppKit also asks when a hidden app without a window is opened again.
+        // It also asks when a hidden app without a window is opened again.
         let reason: PresentationReason = WindowLifecycleDecision.isReopening(environment.currentAppleEvent()) ? .reopen : .launch
         let presentation = delegate.windowLifecycleController(self, presentationFor: reason)
         if case .untitledDocument = presentation.kind {
@@ -238,10 +252,8 @@ public final class WindowLifecycleController: NSObject {
         switch presentation.kind {
         case .window(let windowController, let closesForAnotherWindow):
             // Before it shows: it becomes main right then, and must not be taken for another window.
-            keep(windowController)
-            if closesForAnotherWindow {
-                welcomeWindowController = windowController
-            }
+            presentedWindowController = windowController
+            closesPresentedWindowForAnother = closesForAnotherWindow
             activate(for: reason)
             windowController.showWindow(nil)
         case .untitledDocument:
@@ -257,23 +269,20 @@ public final class WindowLifecycleController: NSObject {
         }
     }
 
-    private func keep(_ windowController: NSWindowController) {
-        if !environment.isApplicationHidden() {
-            presentedWindowControllers.removeAll { presentedWindowController in
-                guard let window = presentedWindowController.window else { return true }
-                return !window.isVisible && !window.isMiniaturized
-            }
-        }
-        if !presentedWindowControllers.contains(windowController) {
-            presentedWindowControllers.append(windowController)
-        }
+    private func releasePresentedWindowIfClosed() {
+        guard !environment.isApplicationHidden(),
+              let window = presentedWindowController?.window,
+              !window.isVisible, !window.isMiniaturized
+        else { return }
+        presentedWindowController = nil
+        closesPresentedWindowForAnother = false
     }
 
     private func activate(for reason: PresentationReason) {
+        // Before the window shows: one of an app without a Dock icon opens behind those of the active app.
+        addDockIcon()
         // A document can close while the user is in another app, which is no reason to take them out of it.
         guard reason != .lastDocumentClosed else { return }
-        // First, because a window of an app without a Dock icon opens behind the ones of the active app.
-        addDockIcon()
         environment.activate()
     }
 
@@ -313,13 +322,14 @@ public final class WindowLifecycleController: NSObject {
         noteDocumentWindows()
         updateActivationPolicy()
 
-        guard let welcomeWindowController,
+        guard closesPresentedWindowForAnother,
+              let presentedWindowController,
               let window = notification.object as? NSWindow,
-              window !== welcomeWindowController.window,
+              window !== presentedWindowController.window,
               isPrimaryWindow(window)
         else { return }
-        self.welcomeWindowController = nil
-        welcomeWindowController.close()
+        closesPresentedWindowForAnother = false
+        presentedWindowController.close()
     }
 
     @objc private func windowDidChangeOcclusionState(_ notification: Notification) {
@@ -337,14 +347,16 @@ public final class WindowLifecycleController: NSObject {
         // takes them apart in an order of its own. After this turn of the run loop it is settled.
         environment.performLater { [weak self] in
             guard let self else { return }
+            releasePresentedWindowIfClosed()
             askAfterLastDocumentClosed()
             removeDockIconWithoutPrimaryWindow()
         }
     }
 
     private func askAfterLastDocumentClosed() {
-        guard hadDocumentWindow, !hasDocumentWindow, !isTerminating else { return }
+        guard hadDocumentWindow, !hasDocumentWindow, !isTerminating, !environment.isApplicationHidden() else { return }
         hadDocumentWindow = false
+        guard !hasOpenPrimaryWindow else { return }
         askDelegate(for: .lastDocumentClosed)
     }
 
@@ -352,9 +364,11 @@ public final class WindowLifecycleController: NSObject {
         // What was put off because the app was hidden, once its windows are back.
         environment.performLater { [weak self] in
             guard let self else { return }
+            releasePresentedWindowIfClosed()
             if resumesWhenUnhidden {
                 resumePendingPresentation()
             }
+            askAfterLastDocumentClosed()
             updateActivationPolicy()
         }
     }
@@ -383,7 +397,7 @@ public final class WindowLifecycleController: NSObject {
     }
 
     private func isPrimaryWindow(_ window: NSWindow) -> Bool {
-        if presentedWindowControllers.contains(where: { $0.window === window }) { return true }
+        if let presentedWindowController, presentedWindowController.window === window { return true }
         return delegate?.windowLifecycleController(self, isPrimaryWindow: window) ?? isPrimaryWindowByDefault(window)
     }
 

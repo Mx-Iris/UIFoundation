@@ -91,7 +91,8 @@ App 正被隐藏时等到取消隐藏再问。
 - **关窗后的判断都推迟一轮。** `willClose` 发出时窗口仍然可见，文档与窗口的关联解没解开也不一定。
 - **推迟的那一轮只在默认运行循环模式里执行。** 退出时 AppKit 先关掉所有文档，再问 `applicationShouldTerminate(_:)`；
   App 回答 `.terminateLater` 后，它在模态面板模式里等。换成 `DispatchQueue.main.async`，退出途中就会弹出欢迎窗口。
-- **已有主窗口时，`shouldOpenUntitledDocument()` 直接回绝。** AppKit 不把 `NSPanel` 算作窗口，主窗口是面板时照样会来问。
+- **`shouldOpenUntitledDocument()` 也先找已有的主窗口。** AppKit 找不到窗口才来问，可它不把 `NSPanel` 和
+  移出屏幕的窗口算在内。这时 App 已经取消隐藏，所以判断时不再看 `isHidden`。
 - **去掉 Dock 图标之前重新清点**，免得登录窗口换成设置窗口时图标消失又出现。App 被隐藏期间不清点：
   所有窗口这时都不可见，分不清是隐藏还是关闭；取消隐藏后补做一次。
 - **启动与再次打开共用一个回调**：隐藏着又没有窗口的 App 被再次打开时，AppKit 也会问要不要新建。靠当前的

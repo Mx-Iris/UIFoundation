@@ -126,12 +126,13 @@ final class WindowLifecycleExample: NSObject {
         UserDefaults.standard.set(events + [event], forKey: Self.eventsKey)
     }
 
+    /// From a timer, as a click comes from the run loop, and not from a task: `terminate(_:)` called in a
+    /// job of the main queue keeps that queue, and with it the app's reply, waiting for itself.
     private func perform(afterSecondsUnder defaultsKey: String, _ action: @escaping @MainActor () -> Void) {
         let seconds = UserDefaults.standard.double(forKey: defaultsKey)
         guard seconds > 0 else { return }
-        Task {
-            try? await Task.sleep(for: .seconds(seconds))
-            action()
+        Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { _ in
+            MainActor.assumeIsolated(action)
         }
     }
 }
