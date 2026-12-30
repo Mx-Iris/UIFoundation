@@ -6,6 +6,10 @@
 > Ported from [freysie/filter-ui](https://github.com/freysie/filter-ui). The public-API controls
 > live in `UIFoundationAppKit`; the private-API `FilteringMenu` lives in `UIFoundationAppleInternal`.
 > Both ship behind the opt-in SPM trait `FilterUI` (default: off). macOS only.
+>
+> **`FilterSearchField` and `FilterTokenField` are frozen since 2026-12-28: bug fixes only.** New code
+> uses AppKitPlus's `NSFilterSearchField` and `NSFilterTokenField`. `FilteringMenu` has no counterpart
+> there and is not frozen.
 
 ---
 

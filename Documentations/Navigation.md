@@ -11,6 +11,8 @@
 > `Sources/UIFoundationAppKit/Navigation/` is compiled only under `#if Navigation && os(macOS)`.
 > macOS only, pure AppKit — no private API, no resources. Decision record: Evolution
 > [`0001`](Evolutions/0001-appstore-style-navigation-controller.md).
+>
+> **Frozen since 2026-12-28: bug fixes only.** New code uses AppKitPlus's `NSNavigationController`.
 
 ---
 

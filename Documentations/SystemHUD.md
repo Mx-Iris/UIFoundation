@@ -6,6 +6,8 @@
 > Ported from [Mx-Iris/SystemHUD](https://github.com/Mx-Iris/SystemHUD).
 > Ships behind the opt-in SPM trait `SystemHUD` (default: off); every source file is wrapped in
 > `#if SystemHUD && os(macOS)`. macOS only.
+>
+> **Frozen since 2026-12-28: bug fixes only.** New code uses AppKitPlus's `NSBezelAlertPanel`.
 
 ---
 

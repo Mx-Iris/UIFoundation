@@ -266,3 +266,17 @@ write through to `shadowProperties`: set them as usual, but it is no
 `LayerBackgroundProviding`, and a subclass cannot declare a property of those names.
 For AppKitPlus API that UIFoundation does not wrap, see the `appkit-app-modernization`
 skill of the `appkitplus` plugin.
+
+Some controls exist in both libraries. UIFoundation's copies, except `PlaybackSlider`,
+get bug fixes only, so **in an app that links AppKitPlus, write new code against
+AppKitPlus's**; code already on UIFoundation's need not move.
+
+| UIFoundation | AppKitPlus |
+|---|---|
+| `TabBar` | `NSTabBar` (no renaming by double-click, custom styles or alternate icons) |
+| `NavigationController` | `NSNavigationController` |
+| `FilterSearchField`, `FilterTokenField` | `NSFilterSearchField`, `NSFilterTokenField` |
+| `WelcomePanelController` | `NSDocumentController.launchOptions`, in a document-based app; without documents, keep `WelcomePanelController` |
+| `SystemHUD` | `NSBezelAlertPanel` |
+| `IDEIcon` | `NSIcon`; `UIIcon` in UIKitPlus on iOS and visionOS |
+| `PlaybackSlider` | `NSPlaybackSlider` |

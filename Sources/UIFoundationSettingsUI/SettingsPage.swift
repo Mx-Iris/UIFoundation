@@ -13,7 +13,8 @@ public struct SettingsPage: Identifiable {
     /// What the sidebar draws next to a page title.
     ///
     /// The first three shapes draw a rounded, tinted badge in the System
-    /// Settings manner; ``plainSymbol(_:tint:)`` draws the glyph on its own.
+    /// Settings manner, with a white glyph; ``plainSymbol(_:tint:)`` draws the
+    /// glyph on its own.
     ///
     /// - Note: New cases may be added; do not exhaustively switch over this
     ///   from outside the module.

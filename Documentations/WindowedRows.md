@@ -39,7 +39,7 @@ controller.setSource(source)
 表格那边要做这几件事：
 
 - **行数**：数据源的行数取 `controller.numberOfDisplayedRows`。
-- **单元格**：用 `controller.row(atDisplayedRow:)` 取行。窗口还没取回时它返回构造时给的占位行，取回后会有 `reloadRows` 事件，那时再取一次。
+- **单元格**：用 `controller.row(atDisplayedRow:)` 取行。窗口还没取回时它返回构造时给的占位行，取回后会有 `reloadRows` 事件，那时再取一次。取得快的来源会直接给出真实的行，见契约第 8 条。
 - **滚动**：滚动时报告可见的行号区间 `reportVisibleRange(_:)`；拖动滚动条开始和结束时，分别调 `userDidBeginDragging()` 和 `userDidEndDragging()`。
 - **搜索**：搜索框的内容交给 `setSearchKeyword(_:)`。
 
@@ -59,6 +59,11 @@ controller.setSource(source)
 6. **扫描全部行时绕开缓存**：导出、建 ⌘F 索引这类需要遍历所有行的任务，用 `makeDisplayedRows()` 拿到 `WindowedDisplayedRows`，在后台直接从来源分批取。经过缓存逐行取的话，每行都会未命中，把可见区域附近的窗口挤掉。
 7. **昂贵的来源不要标成预热候选**：`isPrewarmCandidate` 为 `true` 的来源，松手后会在主线程上同步取行，只给建行便宜的来源标。
    预热候选可以提前把首窗口取好、存进 `preComputedFirstWindowStorage`，要按缓存策略的 `windowSize` 取满（来源不足一个窗口就取全部行）：短了缓存不用它、照常再取一遍，长了只用前一个窗口。2026-12 之前短的首窗口也会装上，读到它缺的那几行时越界崩溃。
+
+8. **取得快的来源，缺的行会等一等再给**：`row(at:)` 遇到缺的窗口时照旧在后台取，但上一个窗口取得够快时，主线程会等它，同一轮事件循环里合计最多等 `missingRowWaitMillis`（默认 8 毫秒，设为 0 就从不等）。等到了就直接返回真实的行。拖动滚动条时每一步都是整页新行，不等的话表格要先排一遍占位行，行到了再排一遍。
+   - 第一个窗口不等，因为还不知道这个来源有多快；上一个窗口取得慢的也不等。
+   - 等到的窗口仍会发 `windowDidLoad`，但没有 `reloadRows`：表格已经有这些行了。要在行到达时做的事，挂在 `windowDidLoad` 上。
+   - `fetch` 不能回主线程要东西（例如 `DispatchQueue.main.sync`）：主线程可能正等着它，每次都会白等到上限。
 
 ## 表格那边的约定
 
