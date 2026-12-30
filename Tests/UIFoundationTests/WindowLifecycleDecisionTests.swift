@@ -8,10 +8,10 @@ import AppKit
 struct WindowLifecycleDecisionTests {
     private typealias WindowState = WindowLifecycleDecision.WindowState
 
-    private static func appleEvent(identifier: Int) -> NSAppleEventDescriptor {
+    private static func appleEvent(identifier: AEEventID) -> NSAppleEventDescriptor {
         NSAppleEventDescriptor(
             eventClass: AEEventClass(kCoreEventClass),
-            eventID: AEEventID(identifier),
+            eventID: identifier,
             targetDescriptor: nil,
             returnID: AEReturnID(kAutoGenerateReturnID),
             transactionID: AETransactionID(kAnyTransactionID)
