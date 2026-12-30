@@ -358,7 +358,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li>打开全部 trait 的 <code>swift build</code>：退出码 0。</li>
     <li>Dock 图标：窗口开着时 <code>Foreground</code>，关窗后 <code>UIElement</code>，再次打开后 <code>Foreground</code>；状态栏图标隐藏时也一样。</li>
     <li>反证：把「推迟一轮」换成 <code>DispatchQueue.main.async</code>，退出途中就多出 <code>asked: lastDocumentClosed</code>、<code>Welcome main</code>。</li>
-    <li>没做：以登录项启动时不问 delegate，只有代码依据。</li>
+    <li>以登录项启动时不问 delegate：用带 <code>lgit</code> 的启动事件打开示例两次，都没有询问、没有窗口。</li>
   </ul>
 </section>
 
@@ -459,7 +459,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="research">
   <h2>调研</h2>
   <details>
-    <summary>AppKit 与 SwiftUI 27.2 的行为（读代码得出；SwiftUI 与以登录项启动的部分没有实测）</summary>
+    <summary>AppKit 与 SwiftUI 27.2 的行为（读代码得出；SwiftUI 的部分没有实测）</summary>
     <div class="details-body">
       <p>dyld shared cache UUID <code>b411828b445038e3973aafe7b7b5bef5</code>，地址都属于这一份。</p>
       <ul>

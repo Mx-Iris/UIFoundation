@@ -24,7 +24,7 @@
 
 ## 前期调研
 
-系统行为读自 macOS 27.2 的 AppKit 与 SwiftUI（dyld shared cache，UUID `b411828b445038e3973aafe7b7b5bef5`），地址都属于这一份。都是读代码得出；再次打开、启动与退出经示例程序实测过，SwiftUI 与以登录项启动的部分没有。
+系统行为读自 macOS 27.2 的 AppKit 与 SwiftUI（dyld shared cache，UUID `b411828b445038e3973aafe7b7b5bef5`），地址都属于这一份。都是读代码得出；再次打开、启动（含以登录项启动）与退出经示例程序实测过，SwiftUI 的部分没有。
 
 - **再次打开**（`-[NSApplication _handleAEReopen:]`，`0x18A551040`）
   - 有模态窗口时直接返回，不问 delegate。
@@ -300,7 +300,7 @@ release note 写一句：新增 `WindowLifecycleController`，再次打开没有
 
 C1. **检查点：状态栏图标隐藏时也能回到窗口** —— 依赖：步骤 2、4
    - 验收：步骤 2 的命令加 `-hidesStatusItem YES`，关窗后再 `open $EXAMPLE` → 事件里又有 `Settings main`、`ApplicationType` 为 `Foreground`；另以带 `lgit` 的启动事件打开（`NSWorkspace.OpenConfiguration.appleEvent`）→ 事件里只有 `started`
-   - 证据：关窗后 `UIElement`，再 `open` 后 `Foreground`，事件末尾是 `asked: reopen`、`Settings main`。带 `lgit` 的启动没有实测：要另写一个发启动事件的小程序。
+   - 证据：关窗后 `UIElement`，再 `open` 后 `Foreground`，事件末尾是 `asked: reopen`、`Settings main`。带 `lgit` 的启动事件打开两次，事件都只有 `started`、类型为 `UIElement`；随后再 `open`，出现 `asked: reopen`、`Settings main`。
 
 5. **文档与 skill** —— 指南、索引、术语、`AGENTS.md`、插件 skill 与版本号
    - 依赖：步骤 1–4
@@ -315,7 +315,7 @@ C1. **检查点：状态栏图标隐藏时也能回到窗口** —— 依赖：�
 - `swift test`：退出码 0，Swift Testing 525 条、XCTest 9 条全部通过，其中本组件 49 条。审查后补的测试在修复前的三个版本上分别失败 11、7、1 条。
 - 打开全部 trait 的 `swift build`：退出码 0。
 - 示例程序四种启动方式的结果见各步证据。
-- 没做：以登录项启动时不问 delegate，只有代码依据。
+- 以登录项启动时不问 delegate：用带 `lgit` 的启动事件打开示例两次，都没有询问、没有窗口。
 
 ## 后续项
 
