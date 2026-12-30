@@ -242,7 +242,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <rect class="box-added" x="435" y="44" width="270" height="66" rx="6"/><text x="445" y="64">WindowLifecycleController</text><text class="caption" x="445" y="82">handleReopen()</text><text class="caption" x="445" y="99">shouldOpenUntitledDocument()</text>
     <rect class="box-added" x="435" y="142" width="270" height="50" rx="6"/><text x="445" y="162">Delegate</text><text class="caption" x="445" y="180">PresentationReason → Presentation</text>
     <rect class="box-added" x="760" y="44" width="215" height="66" rx="6"/><text x="770" y="64">WindowLifecycleDecision</text><text class="caption" x="770" y="82">internal rules,</text><text class="caption" x="770" y="99">no AppKit calls</text>
-    <rect class="box-kept" x="435" y="224" width="270" height="50" rx="6"/><text x="445" y="244">NSWindow notifications</text><text class="caption" x="445" y="262">key, occlusion, close</text>
+    <rect class="box-kept" x="435" y="224" width="270" height="50" rx="6"/><text x="445" y="244">NSWindow notifications</text><text class="caption" x="445" y="262">main, occlusion, close</text>
 
     <path class="arrow" d="M 285 77 L 435 77"/>
     <path class="arrow" d="M 570 110 L 570 142"/>
@@ -291,10 +291,10 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><strong>App 转发两个回调</strong>：在 <code>AppDelegate</code> 里各写一行。不替换任何方法，不占用 <code>NSDocumentController</code> 的子类名额。</li>
     <li><strong>先找已有的主窗口，没有才问 delegate</strong>。主窗口指 Dock 图标代表的那种窗口。声明了文档类型的 App 默认只算文档窗口，其他 App 算有标题栏、不是面板的窗口；delegate 可以改。控制器自己显示的窗口总是算。</li>
     <li><strong>欢迎窗口</strong>与普通窗口只差一条：别的主窗口成为主窗口时，它自动关闭。</li>
-    <li><strong>「以后再说」</strong>给设置还没读完、引导页还没看完的 App：控制器记下请求，App 准备好后让它再问一次；期间已经有主窗口了就作罢。</li>
+    <li><strong>「以后再说」</strong>给设置还没读完、引导页还没看完的 App：控制器记下请求，App 准备好后让它再问一次；那时已经有主窗口开着就作罢，App 正被隐藏就等到取消隐藏。</li>
     <li><strong>以登录项启动时不问 delegate</strong>：AppKit 本来就不发请求，App 安静地待在状态栏。</li>
-    <li><strong>显示时总是激活 App</strong>：回调返回 <code>false</code> 后 AppKit 不会激活。</li>
-    <li><strong>Dock 图标</strong>：打开 <code>automaticallyUpdatesActivationPolicy</code> 后，有主窗口时是普通 App，一个都没有时变回状态栏 App。变回去推迟一轮再确认，免得换窗口时图标闪。</li>
+    <li><strong>启动与再次打开时，显示窗口会激活 App</strong>：回调返回 <code>false</code> 后 AppKit 不会激活。最后一份文档关闭时不激活，那时用户可能正在别的 App 里。</li>
+    <li><strong>Dock 图标</strong>：打开 <code>automaticallyUpdatesActivationPolicy</code> 后，有主窗口时是普通 App，一个都没有时变回状态栏 App。变回去推迟一轮再确认，免得换窗口时图标闪。App 被隐藏期间不变，取消隐藏后重新清点。</li>
   </ul>
   <h3>没问就定的假设</h3>
   <ul>
@@ -337,14 +337,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="steps">
   <h2>落地步骤</h2>
-  <p>示例程序会开窗口，在没人用的机器上跑。</p>
+  <p>示例程序会开窗口，在没人用的机器上跑。它把发生的事按顺序记在自己的偏好设置里，下面称「事件」。</p>
   <div class="table-wrap">
   <table>
     <thead><tr><th>步骤</th><th>依赖</th><th>交付的行为</th><th>验收</th></tr></thead>
     <tbody>
       <tr><td>1. 判断规则</td><td>无</td><td>隐藏、可见、最小化、移出屏幕、只有非主窗口五种情形各有结论；分得清启动与再次打开</td><td>只有单元测试</td></tr>
-      <tr><td>2. 再次打开与启动</td><td>1</td><td>没有主窗口时显示 delegate 给的窗口并激活；「以后再说」恢复后再问一次；没有 delegate 时交给 AppKit</td><td>示例以 <code>menuBar</code> 方式启动，2 秒后关窗，再 <code>open</code> 一次 → 日志依次为 <code>launch</code>、<code>closed</code>、<code>reopen</code>，窗口重新出现</td></tr>
-      <tr><td>3. 欢迎窗口与文档</td><td>2</td><td>文档窗口成为主窗口后欢迎窗口关闭；最后一份文档关闭时询问一次；退出途中不问</td><td>示例以 <code>document</code> 方式启动 → 日志依次为 <code>welcome shown</code>、<code>welcome closed</code>、<code>lastDocumentClosed</code></td></tr>
+      <tr><td>2. 再次打开与启动</td><td>1</td><td>没有主窗口时显示 delegate 给的窗口并激活；「以后再说」恢复后再问一次；没有 delegate 时交给 AppKit</td><td>示例以 <code>menuBar</code> 方式启动，2 秒后关窗，再 <code>open</code> 一次 → 事件里依次有 <code>asked: launch</code>、<code>Settings main</code>、<code>Settings closed</code>、<code>asked: reopen</code>、<code>Settings main</code></td></tr>
+      <tr><td>3. 欢迎窗口与文档</td><td>2</td><td>文档窗口成为主窗口后欢迎窗口关闭；最后一份文档关闭时询问一次，还有别的主窗口开着时不问；退出途中不问，App 要求稍后退出时也一样</td><td>示例以 <code>document</code> 方式启动 → 事件里依次有 <code>Welcome main</code>、<code>Document main</code> 与 <code>Welcome closed</code>（两者先后不限）、<code>Document closed</code>、<code>asked: lastDocumentClosed</code>；另跑一次让它自己退出 → 以 <code>Document closed</code>、<code>terminating</code> 收尾，进程已退出</td></tr>
       <tr><td>4. Dock 图标</td><td>2</td><td>随主窗口出现和消失；换窗口、最小化、隐藏时不变；默认不改动</td><td><code>lsappinfo</code> 查 App 类型：关窗后 <code>UIElement</code>，再次打开后 <code>Foreground</code></td></tr>
       <tr><td>C1. 检查点</td><td>2、4</td><td>状态栏图标隐藏时也能回到窗口</td><td>示例隐藏自己的状态栏图标、关窗，再 <code>open</code> → 窗口出现；以登录项的启动事件打开 → 没有窗口</td></tr>
       <tr><td>5. 文档与 skill</td><td>1–4</td><td>无代码行为</td><td>指南里的两段接法能通过构建；索引与 <code>AGENTS.md</code> 各有一行</td></tr>
@@ -431,9 +431,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li><code>Presentation</code> 用 struct 加静态成员，以后加种类不破坏使用方；<code>PresentationReason</code> 要让使用方 <code>switch</code>，所以是 enum。</li>
         <li>App 隐藏着又没有窗口时，AppKit 会接着问「要不要新建」。控制器看当前 Apple event 是不是 <code>kAEReopenApplication</code>，分清再次打开与启动。</li>
         <li><code>.untitledDocument</code>：在「要不要新建」的回调里返回 <code>true</code> 由 AppKit 新建；其余时机调 <code>openUntitledDocumentAndDisplay(true)</code>，出错用 <code>presentError(_:)</code> 报告，用户取消除外。</li>
-        <li>Dock 图标：观察 <code>didBecomeKey</code>、<code>didDeminiaturize</code>、<code>didChangeOcclusionState</code>、<code>willClose</code>。<code>willClose</code> 时按对象排除正在关的窗口。</li>
-        <li>最后一份文档关闭：推迟一轮；仍有文档窗口、或正在退出时不问。</li>
-        <li>测试入口：窗口清单、激活、Dock 图标与当前 Apple event 经内部构造器传入。</li>
+        <li>Dock 图标：观察 <code>didBecomeMain</code>、<code>didChangeOcclusionState</code>、<code>willClose</code> 后重新清点。去掉图标推迟一轮再确认，所以正在关的窗口不必另外排除。</li>
+        <li>最后一份文档关闭：推迟一轮；仍有文档窗口或别的主窗口开着、或正在退出时不问；App 被隐藏时等到取消隐藏再判断。</li><li>「推迟一轮」只在默认运行循环模式里执行：退出时 AppKit 先关掉所有文档，再问 App 能不能退；App 回答稍后再说时，它在模态面板模式里等。用主队列推迟，退出途中就会弹出欢迎窗口。</li><li><code>shouldOpenUntitledDocument()</code> 也先找已有的主窗口：AppKit 找不到窗口才来问，可它不把面板和移出屏幕的窗口算在内。</li><li>先记下要显示的窗口，再显示它：窗口显示时同步成为 main，晚一步，欢迎窗口会把自己当成别的窗口关掉。</li>
+        <li>测试入口：窗口清单、激活、Dock 图标、当前 Apple event、「推迟一轮」与通知中心经内部构造器传入。</li>
       </ul>
     </div>
   </details>
@@ -500,7 +500,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>5 条，最近一条：Accepted，随即 In Progress</summary>
+    <summary>8 条，最近一条：旁边还有主窗口时，关掉最后一份文档不问</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -511,6 +511,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-30</td><td>可选工序</td><td>用了带验收，没用独立方案对比、做小实验；带验收由用户选定，另两道没有询问，轻量档默认不做</td></tr>
           <tr><td class="numeric">2026-12-30</td><td>启动时机不带「是否登录启动」</td><td>登录启动时 AppKit 根本不发请求，delegate 不会被问到</td></tr>
           <tr><td class="numeric">2026-12-30</td><td>Accepted，随即 In Progress</td><td>用户批准，开始实现。提案随功能分支走，不先落 <code>main</code></td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>最后一份文档关闭时不激活 App</td><td>文档可能在用户使用别的 App 时关闭，激活会把用户拉过来</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>插件版本用 1.14.0</td><td>1.13.0 已被另一项还没提交的改动占用</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>旁边还有主窗口时，关掉最后一份文档不问</td><td>这时并不是「没有窗口」，再弹欢迎窗口是多余的</td></tr>
         </tbody>
       </table>
       </div>
