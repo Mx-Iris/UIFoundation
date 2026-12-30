@@ -358,6 +358,23 @@ void unless the window is key and a control click on a tab lands, and compare SD
 from one build by stamping a copy with `vtool -set-build-version macos <minos> 26.0 -replace`
 (re-sign it ad hoc).
 
+Three probe traps have each been mistaken for a real failure:
+
+- **The window is not key.** Cooperative activation is sometimes refused, and under `lldb` always.
+  Every synthesized click is then spent activating the window, so everything looks broken. Retry
+  `activate`, require `NSApp.isActive && window.isKeyWindow`, and report the run as inconclusive
+  rather than failed.
+- **The screen is locked.** `NSClipView.animator().setBoundsOrigin(_:)` does not advance, so a probe
+  that asserts click-to-scroll paging reports a hang; `CALayer` animations keep running, so frame
+  probes stay valid. Re-run against the commit before the change (`git archive <sha> | tar -x`): if
+  the baseline hangs too, the environment is at fault.
+- **The close button has no frame yet.** `TabButton` sets its close button's frame in `draw(_:)`, so
+  until the first display it is `.zero`. Force a display before hit-testing it.
+
+One trap is in the code rather than the probe: `TabBarCell` sets `isEnabled = false` in its
+initializer so that the control does not behave like a button. A `guard isEnabled` copied from
+AppKit therefore disables the whole feature.
+
 The demo (`UIFoundationExample-macOS` → Tab Bar, `TabBarDemoViewController`) is wired the host-owned way described in
 [3.2](#32-who-owns-the-selection): it keeps its own active index, opens tabs next to it, activates the
 right neighbour on close, takes ⌘T / ⌘W off the responder chain, and logs a warning whenever the bar
