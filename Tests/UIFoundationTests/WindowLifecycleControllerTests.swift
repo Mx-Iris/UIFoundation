@@ -201,6 +201,18 @@ struct WindowLifecycleControllerTests {
         withExtendedLifetime(document) {}
     }
 
+    @Test("the welcome window does not take itself for another window when it becomes main as it shows")
+    func welcomeWindowBecomesMain() {
+        let application = StubApplication()
+        let welcomeWindow = StubWindow()
+        welcomeWindow.didShow = { application.post(NSWindow.didBecomeMainNotification, welcomeWindow) }
+        application.presentation = .welcomeWindow(NSWindowController(window: welcomeWindow))
+
+        _ = application.controller.handleReopen()
+        #expect(welcomeWindow.isVisible)
+        welcomeWindow.didShow = nil
+    }
+
     @Test("the welcome window stays when a window that is not primary becomes main")
     func welcomeWindowStays() {
         let application = StubApplication(declaresDocumentTypes: true)
@@ -266,6 +278,88 @@ struct WindowLifecycleControllerTests {
         #expect(application.askedReasons.isEmpty)
     }
 
+    // MARK: The Dock icon
+
+    @Test("the Dock icon comes with a primary window, and goes once the last one closed")
+    func dockIconFollowsTheWindow() {
+        let application = StubApplication()
+        application.controller.automaticallyUpdatesActivationPolicy = true
+        application.runLaterBlocks()
+        #expect(application.activationPolicies.isEmpty)
+
+        let window = StubWindow(isShown: true)
+        application.windows = [window]
+        application.post(NSWindow.didBecomeMainNotification, window)
+        #expect(application.activationPolicies == [.regular])
+        #expect(application.isActive)
+
+        application.post(NSWindow.willCloseNotification, window)
+        #expect(application.activationPolicies == [.regular])
+        window.close()
+        application.runLaterBlocks()
+        #expect(application.activationPolicies == [.regular, .accessory])
+    }
+
+    @Test("the Dock icon is there before the window that opening the app again shows")
+    func dockIconComesFirst() {
+        let application = StubApplication()
+        application.controller.automaticallyUpdatesActivationPolicy = true
+        application.presentation = .custom {
+            #expect(application.activationPolicies == [.regular])
+        }
+        #expect(application.controller.handleReopen() == false)
+        #expect(application.activationPolicies == [.regular])
+    }
+
+    @Test("the Dock icon stays when another primary window opens as one closes")
+    func dockIconStaysForTheNextWindow() {
+        let application = StubApplication()
+        application.controller.automaticallyUpdatesActivationPolicy = true
+        let signInWindow = StubWindow(isShown: true)
+        application.windows = [signInWindow]
+        application.post(NSWindow.didBecomeMainNotification, signInWindow)
+
+        application.post(NSWindow.willCloseNotification, signInWindow)
+        signInWindow.close()
+        application.post(NSWindow.didChangeOcclusionStateNotification, signInWindow)
+        application.windows.append(StubWindow(isShown: true))
+        application.runLaterBlocks()
+        #expect(application.activationPolicies == [.regular])
+    }
+
+    @Test("the Dock icon stays while the window is miniaturized, and while the app is hidden")
+    func dockIconStaysForMiniaturizedAndHidden() {
+        let application = StubApplication()
+        application.controller.automaticallyUpdatesActivationPolicy = true
+        let window = StubWindow(isShown: true)
+        application.windows = [window]
+        application.post(NSWindow.didBecomeMainNotification, window)
+
+        window.place(isShown: false, isInDock: true)
+        application.post(NSWindow.didChangeOcclusionStateNotification, window)
+        application.runLaterBlocks()
+        #expect(application.activationPolicies == [.regular])
+
+        application.isHidden = true
+        window.place(isShown: false, isInDock: false)
+        application.post(NSWindow.didChangeOcclusionStateNotification, window)
+        application.runLaterBlocks()
+        #expect(application.activationPolicies == [.regular])
+    }
+
+    @Test("the activation policy is left alone unless asked for")
+    func activationPolicyLeftAlone() {
+        let application = StubApplication()
+        let window = StubWindow(isShown: true)
+        application.windows = [window]
+        application.post(NSWindow.didBecomeMainNotification, window)
+        application.post(NSWindow.willCloseNotification, window)
+        window.close()
+        application.runLaterBlocks()
+        _ = application.controller.handleReopen()
+        #expect(application.activationPolicies.isEmpty)
+    }
+
     // MARK: Primary windows
 
     @Test("without document types every titled window is primary, and no panel or borderless window")
@@ -315,6 +409,8 @@ private final class StubApplication: WindowLifecycleController.Delegate {
 
     private(set) var askedReasons: [WindowLifecycleController.PresentationReason] = []
     private(set) var isActive = false
+    /// Every activation policy the app was given, in order. It starts as a menu bar app.
+    private(set) var activationPolicies: [NSApplication.ActivationPolicy] = []
     private(set) var openedDocumentCount = 0
     var customPresentationCount = 0
 
@@ -328,6 +424,8 @@ private final class StubApplication: WindowLifecycleController.Delegate {
             currentAppleEvent: { [unowned self] in currentAppleEvent },
             declaresDocumentTypes: declaresDocumentTypes,
             activate: { [unowned self] in isActive = true },
+            activationPolicy: { [unowned self] in activationPolicies.last ?? .accessory },
+            setActivationPolicy: { [unowned self] in activationPolicies.append($0) },
             openUntitledDocument: { [unowned self] in openedDocumentCount += 1 },
             performLater: { [unowned self] block in laterBlocks.append(block) },
             notificationCenter: notificationCenter
@@ -397,11 +495,26 @@ private final class StubWindow: NSWindow {
         isReleasedWhenClosed = false
     }
 
+    func place(isShown: Bool, isInDock: Bool) {
+        self.isShown = isShown
+        self.isInDock = isInDock
+    }
+
     override var isVisible: Bool { isShown }
     override var isMiniaturized: Bool { isInDock }
 
-    override func makeKeyAndOrderFront(_ sender: Any?) { isShown = true }
-    override func orderFront(_ sender: Any?) { isShown = true }
+    /// Called as the window shows, before the method that shows it returns.
+    var didShow: (() -> Void)?
+
+    override func makeKeyAndOrderFront(_ sender: Any?) {
+        isShown = true
+        didShow?()
+    }
+
+    override func orderFront(_ sender: Any?) {
+        isShown = true
+        didShow?()
+    }
 
     override func deminiaturize(_ sender: Any?) {
         isInDock = false

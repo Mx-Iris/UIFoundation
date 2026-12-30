@@ -107,6 +107,18 @@ public final class WindowLifecycleController: NSObject {
     /// Without a delegate the controller leaves everything to AppKit.
     public weak var delegate: (any Delegate)?
 
+    /// Whether the app has a Dock icon and a menu bar only while it has a primary window, on screen or
+    /// in the Dock. `false` by default, which leaves the activation policy alone.
+    ///
+    /// For a menu bar app. Set `LSUIElement` in its `Info.plist` too, or the Dock icon shows for a
+    /// moment at every launch.
+    ///
+    /// Nothing changes while the app is hidden, nor when one primary window closes and another opens in
+    /// the same turn of the run loop.
+    public var automaticallyUpdatesActivationPolicy = false {
+        didSet { updateActivationPolicy() }
+    }
+
     private let environment: Environment
     /// Kept here because nobody else may: a delegate can make the window controller it returns on the spot.
     private var presentedWindowController: NSWindowController?
@@ -128,7 +140,9 @@ public final class WindowLifecycleController: NSObject {
 
         let notificationCenter = environment.notificationCenter
         notificationCenter.addObserver(self, selector: #selector(windowDidBecomeMain(_:)), name: NSWindow.didBecomeMainNotification, object: nil)
-        notificationCenter.addObserver(self, selector: #selector(windowDidShow(_:)), name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        // The first notice of a window that shows without becoming main, and the only one of a window
+        // that is ordered out.
+        notificationCenter.addObserver(self, selector: #selector(windowDidChangeOcclusionState(_:)), name: NSWindow.didChangeOcclusionStateNotification, object: nil)
         notificationCenter.addObserver(self, selector: #selector(windowWillClose(_:)), name: NSWindow.willCloseNotification, object: nil)
         notificationCenter.addObserver(self, selector: #selector(applicationWillTerminate(_:)), name: NSApplication.willTerminateNotification, object: nil)
     }
@@ -154,10 +168,10 @@ public final class WindowLifecycleController: NSObject {
         case .leaveToAppKit:
             return true
         case .deminiaturize(let windowIndex):
-            environment.activate()
+            activate(for: .reopen)
             windows[windowIndex].deminiaturize(nil)
         case .orderFront(let windowIndex):
-            environment.activate()
+            activate(for: .reopen)
             windows[windowIndex].makeKeyAndOrderFront(nil)
         case .askDelegate:
             askDelegate(for: .reopen)
@@ -207,11 +221,12 @@ public final class WindowLifecycleController: NSObject {
         pendingReason = nil
         switch presentation.kind {
         case .window(let windowController, let closesForAnotherWindow):
+            // Before it shows: it becomes main right then, and must not be taken for another window.
             presentedWindowController = windowController
+            presentedWindow = windowController.window
             closesPresentedWindowForAnother = closesForAnotherWindow
             activate(for: reason)
             windowController.showWindow(nil)
-            presentedWindow = windowController.window
         case .untitledDocument:
             activate(for: reason)
             environment.openUntitledDocument()
@@ -228,13 +243,46 @@ public final class WindowLifecycleController: NSObject {
     private func activate(for reason: PresentationReason) {
         // A document can close while the user is in another app, which is no reason to take them out of it.
         guard reason != .lastDocumentClosed else { return }
+        // First, because a window of an app without a Dock icon opens behind the ones of the active app.
+        addDockIcon()
         environment.activate()
+    }
+
+    // MARK: - The Dock icon
+
+    private func updateActivationPolicy() {
+        guard automaticallyUpdatesActivationPolicy, !environment.isApplicationHidden() else { return }
+        if hasOpenPrimaryWindow {
+            guard environment.activationPolicy() != .regular else { return }
+            addDockIcon()
+            environment.activate()
+        } else {
+            // Another window may be about to open, and the icon would go and come back.
+            environment.performLater { [weak self] in
+                self?.removeDockIconWithoutPrimaryWindow()
+            }
+        }
+    }
+
+    private func addDockIcon() {
+        guard automaticallyUpdatesActivationPolicy, environment.activationPolicy() != .regular else { return }
+        environment.setActivationPolicy(.regular)
+    }
+
+    private func removeDockIconWithoutPrimaryWindow() {
+        guard automaticallyUpdatesActivationPolicy,
+              !environment.isApplicationHidden(),
+              !hasOpenPrimaryWindow,
+              environment.activationPolicy() == .regular
+        else { return }
+        environment.setActivationPolicy(.accessory)
     }
 
     // MARK: - Following the windows
 
     @objc private func windowDidBecomeMain(_ notification: Notification) {
         noteDocumentWindows()
+        updateActivationPolicy()
 
         guard closesPresentedWindowForAnother,
               let window = notification.object as? NSWindow,
@@ -245,8 +293,9 @@ public final class WindowLifecycleController: NSObject {
         presentedWindowController?.close()
     }
 
-    @objc private func windowDidShow(_ notification: Notification) {
+    @objc private func windowDidChangeOcclusionState(_ notification: Notification) {
         noteDocumentWindows()
+        updateActivationPolicy()
     }
 
     private func noteDocumentWindows() {
@@ -254,11 +303,12 @@ public final class WindowLifecycleController: NSObject {
     }
 
     @objc private func windowWillClose(_ notification: Notification) {
-        guard hadDocumentWindow else { return }
-        // The window still belongs to its document, or no longer does: AppKit takes them apart in an
-        // order of its own. After this turn of the run loop it is settled either way.
+        // The window is still visible, and still belongs to its document or no longer does: AppKit
+        // takes them apart in an order of its own. After this turn of the run loop it is settled.
         environment.performLater { [weak self] in
-            self?.askAfterLastDocumentClosed()
+            guard let self else { return }
+            askAfterLastDocumentClosed()
+            removeDockIconWithoutPrimaryWindow()
         }
     }
 
@@ -321,6 +371,8 @@ extension WindowLifecycleController {
         var currentAppleEvent: () -> NSAppleEventDescriptor?
         var declaresDocumentTypes: Bool
         var activate: () -> Void
+        var activationPolicy: () -> NSApplication.ActivationPolicy
+        var setActivationPolicy: (NSApplication.ActivationPolicy) -> Void
         var openUntitledDocument: () -> Void
         /// Runs a block after the current turn of the run loop.
         var performLater: (@escaping @MainActor () -> Void) -> Void
@@ -333,6 +385,8 @@ extension WindowLifecycleController {
                 currentAppleEvent: { NSAppleEventManager.shared().currentAppleEvent },
                 declaresDocumentTypes: Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes") != nil,
                 activate: { NSApplication.shared.activate() },
+                activationPolicy: { NSApplication.shared.activationPolicy() },
+                setActivationPolicy: { NSApplication.shared.setActivationPolicy($0) },
                 openUntitledDocument: {
                     do {
                         try NSDocumentController.shared.openUntitledDocumentAndDisplay(true)
@@ -342,7 +396,7 @@ extension WindowLifecycleController {
                         NSDocumentController.shared.presentError(error)
                     }
                 },
-                performLater: { block in DispatchQueue.main.async(execute: block) },
+                performLater: { block in DispatchQueue.main.async { block() } },
                 notificationCenter: .default
             )
         }

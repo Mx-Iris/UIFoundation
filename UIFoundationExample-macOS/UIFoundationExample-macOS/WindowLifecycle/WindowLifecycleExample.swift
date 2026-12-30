@@ -34,8 +34,7 @@ final class WindowLifecycleExample: NSObject {
         self.mode = mode
         super.init()
         UserDefaults.standard.set([String](), forKey: Self.eventsKey)
-        // It follows the windows from the moment it is made.
-        _ = controller
+        controller.automaticallyUpdatesActivationPolicy = mode == .menuBar
     }
 
     /// Call it when the app has finished launching.
