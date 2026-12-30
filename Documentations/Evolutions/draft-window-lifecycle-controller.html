@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - WindowLifecycleController：没有窗口时该显示什么</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> WindowLifecycleController：没有窗口时该显示什么</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-30</dd></div>
+    <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
+    <div><dt>原文</dt><dd><code>draft-window-lifecycle-controller.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#decide">要你定</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>给 App 一个现成的控制器，管「现在没有窗口，该显示什么」：用户再次打开正在运行的 App、App 刚启动、最后一份文档关掉。显示设置窗口、欢迎窗口还是新文档，由 App 在一个 delegate 方法里回答。状态栏 App 还可以让 Dock 图标随窗口出现和消失。</p>
+  <p>状态栏图标被隐藏之后，用户从访达、聚焦或启动台再打开一次 App，就能回到设置窗口。纯新增。</p>
+</section>
+
+<section id="decide">
+  <h2>要你定</h2>
+  <div class="callout">
+    <p class="callout-title">已批准（2026-12-30），正在实现</p>
+    <ol>
+      <li>接口与规则见「架构图」「提议方案」。</li>
+      <li>各 App 的接入不在这份提案里，发版后分别做。</li>
+    </ol>
+  </div>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 300" role="img" aria-label="Types and who calls whom">
+    <rect class="group" x="10" y="10" width="290" height="280" rx="10"/>
+    <text class="group-label" x="22" y="30">App target</text>
+    <rect class="box-added" x="25" y="44" width="260" height="66" rx="6"/><text x="35" y="64">AppDelegate</text><text class="caption" x="35" y="82">applicationShouldHandleReopen</text><text class="caption" x="35" y="99">applicationShouldOpenUntitledFile</text>
+    <rect class="box-added" x="25" y="142" width="260" height="50" rx="6"/><text x="35" y="162">Delegate conformance</text><text class="caption" x="35" y="180">answers: what to show</text>
+    <rect class="box-kept" x="25" y="224" width="260" height="50" rx="6"/><text x="35" y="244">the app's windows</text><text class="caption" x="35" y="262">settings, welcome, documents</text>
+
+    <rect class="group" x="420" y="10" width="570" height="280" rx="10"/>
+    <text class="group-label" x="432" y="30">UIFoundationAppKit/Controller</text>
+    <rect class="box-added" x="435" y="44" width="270" height="66" rx="6"/><text x="445" y="64">WindowLifecycleController</text><text class="caption" x="445" y="82">handleReopen()</text><text class="caption" x="445" y="99">shouldOpenUntitledDocument()</text>
+    <rect class="box-added" x="435" y="142" width="270" height="50" rx="6"/><text x="445" y="162">Delegate</text><text class="caption" x="445" y="180">PresentationReason → Presentation</text>
+    <rect class="box-added" x="760" y="44" width="215" height="66" rx="6"/><text x="770" y="64">WindowLifecycleDecision</text><text class="caption" x="770" y="82">internal rules,</text><text class="caption" x="770" y="99">no AppKit calls</text>
+    <rect class="box-kept" x="435" y="224" width="270" height="50" rx="6"/><text x="445" y="244">NSWindow notifications</text><text class="caption" x="445" y="262">key, occlusion, close</text>
+
+    <path class="arrow" d="M 285 77 L 435 77"/>
+    <path class="arrow" d="M 570 110 L 570 142"/>
+    <path class="arrow" d="M 435 167 L 285 167"/>
+    <path class="arrow" d="M 155 192 L 155 224"/>
+    <path class="arrow" d="M 705 77 L 760 77"/>
+    <path class="arrow arrow-weak" d="M 705 249 L 735 249 L 735 100 L 705 100"/>
+  </svg>
+  </div>
+  <p class="figure-caption">App 转发两个回调；控制器先按规则找已有的窗口，没有才问 delegate。</p>
+
+  <div class="figure">
+  <svg viewBox="0 0 1000 430" role="img" aria-label="What happens when the user opens the running app again">
+    <rect class="box-kept" x="20" y="20" width="300" height="50" rx="6"/><text x="30" y="40">user opens the running app again</text><text class="caption" x="30" y="58">AppKit _handleAEReopen:</text>
+    <rect class="box-added" x="20" y="110" width="300" height="50" rx="6"/><text x="30" y="130">handleReopen()</text><text class="caption" x="30" y="148">looks at the primary windows</text>
+    <path class="arrow" d="M 170 70 L 170 110"/>
+
+    <rect class="box-kept" x="420" y="20" width="560" height="44" rx="6"/><text x="430" y="38">app hidden, or a primary window visible</text><text class="caption" x="430" y="55">returns true: AppKit unhides and activates</text>
+    <rect class="box-added" x="420" y="76" width="560" height="44" rx="6"/><text x="430" y="94">a primary window miniaturized</text><text class="caption" x="430" y="111">deminiaturize, activate</text>
+    <rect class="box-added" x="420" y="132" width="560" height="44" rx="6"/><text x="430" y="150">a document window ordered out</text><text class="caption" x="430" y="167">order front, activate</text>
+    <rect class="box-added" x="420" y="188" width="560" height="44" rx="6"/><text x="430" y="206">none: ask the delegate</text><text class="caption" x="430" y="223">presentationFor: .reopen</text>
+    <path class="arrow" d="M 320 128 L 370 128 L 370 42 L 420 42"/>
+    <path class="arrow" d="M 320 132 L 380 132 L 380 98 L 420 98"/>
+    <path class="arrow" d="M 320 138 L 390 138 L 390 154 L 420 154"/>
+    <path class="arrow" d="M 320 144 L 370 144 L 370 210 L 420 210"/>
+
+    <rect class="box-added" x="20" y="290" width="180" height="60" rx="6"/><text x="30" y="312">.window</text><text class="caption" x="30" y="332">show, activate</text>
+    <rect class="box-added" x="215" y="290" width="180" height="60" rx="6"/><text x="225" y="312">.welcomeWindow</text><text class="caption" x="225" y="332">closes by itself</text>
+    <rect class="box-added" x="410" y="290" width="180" height="60" rx="6"/><text x="420" y="312">.untitledDocument</text><text class="caption" x="420" y="332">open a new one</text>
+    <rect class="box-added" x="605" y="290" width="180" height="60" rx="6"/><text x="615" y="312">.custom</text><text class="caption" x="615" y="332">run the app's code</text>
+    <rect class="box-added" x="800" y="290" width="180" height="60" rx="6"/><text x="810" y="312">.later</text><text class="caption" x="810" y="332">until resumed</text>
+    <path class="arrow" d="M 700 232 L 700 262 L 110 262 L 110 290"/>
+    <path class="arrow" d="M 700 262 L 305 262 L 305 290"/>
+    <path class="arrow" d="M 700 262 L 500 262 L 500 290"/>
+    <path class="arrow" d="M 695 262 L 695 290"/>
+    <path class="arrow" d="M 700 262 L 890 262 L 890 290"/>
+    <text class="caption" x="20" y="385">.nothing shows no window. A modal window on screen: AppKit stops before asking the app.</text>
+  </svg>
+  </div>
+  <p class="figure-caption">再次打开时的判断顺序。</p>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <ul>
+    <li><strong>App 转发两个回调</strong>：在 <code>AppDelegate</code> 里各写一行。不替换任何方法，不占用 <code>NSDocumentController</code> 的子类名额。</li>
+    <li><strong>先找已有的主窗口，没有才问 delegate</strong>。主窗口指 Dock 图标代表的那种窗口。声明了文档类型的 App 默认只算文档窗口，其他 App 算有标题栏、不是面板的窗口；delegate 可以改。控制器自己显示的窗口总是算。</li>
+    <li><strong>欢迎窗口</strong>与普通窗口只差一条：别的主窗口成为主窗口时，它自动关闭。</li>
+    <li><strong>「以后再说」</strong>给设置还没读完、引导页还没看完的 App：控制器记下请求，App 准备好后让它再问一次；期间已经有主窗口了就作罢。</li>
+    <li><strong>以登录项启动时不问 delegate</strong>：AppKit 本来就不发请求，App 安静地待在状态栏。</li>
+    <li><strong>显示时总是激活 App</strong>：回调返回 <code>false</code> 后 AppKit 不会激活。</li>
+    <li><strong>Dock 图标</strong>：打开 <code>automaticallyUpdatesActivationPolicy</code> 后，有主窗口时是普通 App，一个都没有时变回状态栏 App。变回去推迟一轮再确认，免得换窗口时图标闪。</li>
+  </ul>
+  <h3>没问就定的假设</h3>
+  <ul>
+    <li>类名沿用 RuntimeViewer 的 <code>WindowLifecycleController</code>。</li>
+    <li>不加 trait，随 <code>UIFoundation</code> 直接可用。</li>
+    <li>Dock 图标默认不管，要显式打开。</li>
+  </ul>
+  <h3>非目标</h3>
+  <ul>
+    <li>改各个 App 的代码：发版后分别接入。</li>
+    <li>替换 <code>AppDelegate</code> 的回调实现自动接入：不值得动运行时。</li>
+    <li>关掉最后一个窗口是否退出：各 App 自己写。</li>
+    <li>SwiftUI 生命周期的启动时机：SwiftUI 自己回答，不转发；再次打开照常可用。</li>
+    <li>检测状态栏图标是否被隐藏：再次打开能进窗口之后不再需要。</li>
+  </ul>
+  <p>界面原型图：无。控制器只决定何时显示 App 自己的窗口，不带界面。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Controller/WindowLifecycleDecision.swift</code></td><td><span class="tag tag-added">新增</span></td><td>内部类型：由窗口清单与 App 状态算出该做什么</td><td>规则与 AppKit 分开，才测得全</td><td class="numeric">1</td></tr>
+      <tr><td><code>WindowLifecycleDecisionTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>每条规则一个测试</td><td>钉住规则</td><td class="numeric">1</td></tr>
+      <tr><td><code>Controller/WindowLifecycleController.swift</code></td><td><span class="tag tag-added">新增</span></td><td>公开接口；再次打开、启动、以后再说</td><td>本提案的主体</td><td class="numeric">2</td></tr>
+      <tr><td>同上</td><td><span class="tag tag-changed">修改</span></td><td>欢迎窗口自动关闭；最后一份文档关闭时询问</td><td>文档 App 需要</td><td class="numeric">3</td></tr>
+      <tr><td>同上</td><td><span class="tag tag-changed">修改</span></td><td><code>automaticallyUpdatesActivationPolicy</code></td><td>收掉 6 份拷贝</td><td class="numeric">4</td></tr>
+      <tr><td><code>WindowLifecycleControllerTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>控制器的行为，外部状态用替身</td><td>不启动 App 也能测</td><td class="numeric">2–4</td></tr>
+      <tr><td>示例程序 <code>WindowLifecycle/WindowLifecycleExample.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>menuBar</code> 与 <code>document</code> 两种启动方式</td><td>再次打开只有真 App 才测得到</td><td class="numeric">2、3</td></tr>
+      <tr><td>示例程序 <code>AppDelegate.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>带启动参数时交给上面的类型；平时不变</td><td>同上</td><td class="numeric">2</td></tr>
+      <tr><td><code>Documentations/WindowLifecycle.md</code></td><td><span class="tag tag-added">新增</span></td><td>使用指南：两种 App 的接法与契约</td><td>仓库规定每个组件一篇</td><td class="numeric">5</td></tr>
+      <tr><td><code>Documentations/README.md</code>、<code>Glossary.md</code>、<code>AGENTS.md</code></td><td><span class="tag tag-changed">修改</span></td><td>索引、术语「主窗口」、组件清单</td><td>仓库规定</td><td class="numeric">5</td></tr>
+      <tr><td><code>uifoundation-widgets/SKILL.md</code>、三份 <code>plugin.json</code></td><td><span class="tag tag-changed">修改</span></td><td>写进这个组件，升版本</td><td>改公开接口要同步 skill</td><td class="numeric">5</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <p>示例程序会开窗口，在没人用的机器上跑。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>步骤</th><th>依赖</th><th>交付的行为</th><th>验收</th></tr></thead>
+    <tbody>
+      <tr><td>1. 判断规则</td><td>无</td><td>隐藏、可见、最小化、移出屏幕、只有非主窗口五种情形各有结论；分得清启动与再次打开</td><td>只有单元测试</td></tr>
+      <tr><td>2. 再次打开与启动</td><td>1</td><td>没有主窗口时显示 delegate 给的窗口并激活；「以后再说」恢复后再问一次；没有 delegate 时交给 AppKit</td><td>示例以 <code>menuBar</code> 方式启动，2 秒后关窗，再 <code>open</code> 一次 → 日志依次为 <code>launch</code>、<code>closed</code>、<code>reopen</code>，窗口重新出现</td></tr>
+      <tr><td>3. 欢迎窗口与文档</td><td>2</td><td>文档窗口成为主窗口后欢迎窗口关闭；最后一份文档关闭时询问一次；退出途中不问</td><td>示例以 <code>document</code> 方式启动 → 日志依次为 <code>welcome shown</code>、<code>welcome closed</code>、<code>lastDocumentClosed</code></td></tr>
+      <tr><td>4. Dock 图标</td><td>2</td><td>随主窗口出现和消失；换窗口、最小化、隐藏时不变；默认不改动</td><td><code>lsappinfo</code> 查 App 类型：关窗后 <code>UIElement</code>，再次打开后 <code>Foreground</code></td></tr>
+      <tr><td>C1. 检查点</td><td>2、4</td><td>状态栏图标隐藏时也能回到窗口</td><td>示例隐藏自己的状态栏图标、关窗，再 <code>open</code> → 窗口出现；以登录项的启动事件打开 → 没有窗口</td></tr>
+      <tr><td>5. 文档与 skill</td><td>1–4</td><td>无代码行为</td><td>指南里的两段接法能通过构建；索引与 <code>AGENTS.md</code> 各有一行</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>实测结果：实现后填写。</p>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details open>
+    <summary>公开接口</summary>
+    <div class="details-body">
+<pre><code>@MainActor
+<span class="token-keyword">public final class</span> <span class="token-type">WindowLifecycleController</span>: <span class="token-type">NSObject</span> {
+    <span class="token-keyword">public enum</span> <span class="token-type">PresentationReason</span>: <span class="token-type">Hashable</span>, <span class="token-type">Sendable</span> {
+        <span class="token-keyword">case</span> launch
+        <span class="token-keyword">case</span> reopen
+        <span class="token-keyword">case</span> lastDocumentClosed
+    }
+
+    @MainActor
+    <span class="token-keyword">public struct</span> <span class="token-type">Presentation</span> {
+        <span class="token-keyword">public static func</span> window(_ windowController: <span class="token-type">NSWindowController</span>) -&gt; <span class="token-type">Presentation</span>
+        <span class="token-keyword">public static func</span> welcomeWindow(_ windowController: <span class="token-type">NSWindowController</span>) -&gt; <span class="token-type">Presentation</span>
+        <span class="token-keyword">public static var</span> untitledDocument: <span class="token-type">Presentation</span> { <span class="token-keyword">get</span> }
+        <span class="token-keyword">public static func</span> custom(_ present: <span class="token-keyword">@escaping</span> @MainActor () -&gt; <span class="token-type">Void</span>) -&gt; <span class="token-type">Presentation</span>
+        <span class="token-keyword">public static var</span> later: <span class="token-type">Presentation</span> { <span class="token-keyword">get</span> }
+        <span class="token-keyword">public static var</span> nothing: <span class="token-type">Presentation</span> { <span class="token-keyword">get</span> }
+    }
+
+    @MainActor
+    <span class="token-keyword">public protocol</span> <span class="token-type">Delegate</span>: <span class="token-type">AnyObject</span> {
+        <span class="token-keyword">func</span> windowLifecycleController(
+            _ controller: <span class="token-type">WindowLifecycleController</span>,
+            presentationFor reason: <span class="token-type">PresentationReason</span>
+        ) -&gt; <span class="token-type">Presentation</span>
+
+        <span class="token-keyword">func</span> windowLifecycleController(
+            _ controller: <span class="token-type">WindowLifecycleController</span>,
+            isPrimaryWindow window: <span class="token-type">NSWindow</span>
+        ) -&gt; <span class="token-type">Bool</span>   <span class="token-comment">// has a default implementation</span>
+    }
+
+    <span class="token-keyword">public weak var</span> delegate: (<span class="token-keyword">any</span> <span class="token-type">Delegate</span>)?
+    <span class="token-keyword">public var</span> automaticallyUpdatesActivationPolicy: <span class="token-type">Bool</span>   <span class="token-comment">// false by default</span>
+
+    <span class="token-keyword">public init</span>(delegate: (<span class="token-keyword">any</span> <span class="token-type">Delegate</span>)? = <span class="token-keyword">nil</span>)
+    <span class="token-keyword">public func</span> handleReopen() -&gt; <span class="token-type">Bool</span>
+    <span class="token-keyword">public func</span> shouldOpenUntitledDocument() -&gt; <span class="token-type">Bool</span>
+    <span class="token-keyword">public func</span> resumePendingPresentation()
+}</code></pre>
+    </div>
+  </details>
+  <details open>
+    <summary>调用点</summary>
+    <div class="details-body">
+      <p>状态栏 App：</p>
+<pre><code><span class="token-keyword">func</span> applicationShouldHandleReopen(_ sender: <span class="token-type">NSApplication</span>, hasVisibleWindows: <span class="token-type">Bool</span>) -&gt; <span class="token-type">Bool</span> {
+    windowLifecycleController.handleReopen()
+}
+
+<span class="token-keyword">func</span> windowLifecycleController(
+    _ controller: <span class="token-type">WindowLifecycleController</span>,
+    presentationFor reason: <span class="token-type">WindowLifecycleController</span>.<span class="token-type">PresentationReason</span>
+) -&gt; <span class="token-type">WindowLifecycleController</span>.<span class="token-type">Presentation</span> {
+    .window(settingsWindowController)
+}</code></pre>
+      <p>文档 App：</p>
+<pre><code><span class="token-keyword">switch</span> reason {
+<span class="token-keyword">case</span> .launch, .reopen:
+    <span class="token-keyword">guard</span> settings.isLoaded <span class="token-keyword">else</span> { <span class="token-keyword">return</span> .later }
+    <span class="token-keyword">return</span> settings.showsWelcomeWindow ? .welcomeWindow(welcomePanel) : .untitledDocument
+<span class="token-keyword">case</span> .lastDocumentClosed:
+    <span class="token-keyword">return</span> .nothing
+}</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>实现要点</summary>
+    <div class="details-body">
+      <ul>
+        <li><code>Presentation</code> 用 struct 加静态成员，以后加种类不破坏使用方；<code>PresentationReason</code> 要让使用方 <code>switch</code>，所以是 enum。</li>
+        <li>App 隐藏着又没有窗口时，AppKit 会接着问「要不要新建」。控制器看当前 Apple event 是不是 <code>kAEReopenApplication</code>，分清再次打开与启动。</li>
+        <li><code>.untitledDocument</code>：在「要不要新建」的回调里返回 <code>true</code> 由 AppKit 新建；其余时机调 <code>openUntitledDocumentAndDisplay(true)</code>，出错用 <code>presentError(_:)</code> 报告，用户取消除外。</li>
+        <li>Dock 图标：观察 <code>didBecomeKey</code>、<code>didDeminiaturize</code>、<code>didChangeOcclusionState</code>、<code>willClose</code>。<code>willClose</code> 时按对象排除正在关的窗口。</li>
+        <li>最后一份文档关闭：推迟一轮；仍有文档窗口、或正在退出时不问。</li>
+        <li>测试入口：窗口清单、激活、Dock 图标与当前 Apple event 经内部构造器传入。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <ul>
+    <li><strong>状态栏 App 会把用户关在门外</strong>：<code>LSUIElement</code> 为 1 的 App 关掉设置窗口后没有 Dock 图标；状态栏图标再被隐藏，就只剩「再打开一次」这条路，而 App 不处理时什么都不会发生。StarLight 与另一个未公开的状态栏 App 都没有处理。</li>
+    <li><strong>AppKit 的默认处理对文档 App 也不够</strong>：设置窗口还开着时，点 Dock 图标不会带回文档窗口，也不会新建。</li>
+    <li><strong>同一段逻辑到处各写一份</strong>：处理再次打开的有 6 个 App；让 Dock 图标随窗口出现的控制器有 6 份拷贝。</li>
+  </ul>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <details>
+    <summary>AppKit 与 SwiftUI 27.2 的行为（读代码得出，没有运行验证）</summary>
+    <div class="details-body">
+      <p>dyld shared cache UUID <code>b411828b445038e3973aafe7b7b5bef5</code>，地址都属于这一份。</p>
+      <ul>
+        <li><strong>再次打开</strong>（<code>_handleAEReopen:</code>，<code>0x18A551040</code>）：有模态窗口时不问 delegate；返回 <code>false</code> 后 AppKit 什么都不做，也不激活；返回 <code>true</code> 时有窗口就激活，没有就走「新建无标题文档」。</li>
+        <li><strong><code>hasVisibleWindows</code></strong>（<code>0x18A4FA220</code>）：可见、最小化或随 App 隐藏的 <code>NSWindow</code> 都算，面板不算；状态栏图标的窗口给自己标了「不算」。不区分文档窗口与设置窗口。</li>
+        <li><strong>启动</strong>（<code>_handleAEOpenEvent:</code>，<code>0x18A401DF8</code>）：以登录项启动、已打开文件、已有窗口时，都不请求新建。</li>
+        <li><strong>新建请求</strong>（<code>_doOpenUntitled</code>，<code>0x18A56CC1C</code>）：先问 App 的两个回调，不看有没有文档类型。只有启动与再次打开会调它。</li>
+        <li><strong>SwiftUI 生命周期</strong>：再次打开会转给适配的 delegate；「要不要新建」由 SwiftUI 自己回答，随后显示初始窗口。所以主场景是 <code>Window</code> 的 App 很可能本来就能恢复窗口（推测，没有实测）。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>前人怎么做的</summary>
+    <div class="details-body">
+      <ul>
+        <li>RuntimeViewer <code>WindowLifecycleController</code>：可见交给 AppKit，最小化就还原，移出屏幕就带回，都没有才显示欢迎窗口或新建。</li>
+        <li>RuntimeViewer <code>WelcomeController</code>：设置没读完时先记下请求；文档窗口成为主窗口时才关欢迎窗口，不在文档刚加入时关，否则「关掉最后一个窗口就退出」会直接退出 App。</li>
+        <li>LaunchpadAwakener <code>ApplicationLaunch</code>：从当前 Apple event 判断是不是登录时启动。</li>
+        <li><code>ApplicationActivationPolicyController</code>：<code>willClose</code> 发出时，正在关的窗口仍然可见，要按对象排除。</li>
+        <li>AppKitPlus 的 <code>NSDocumentController.launchOptions</code> 自带欢迎窗口，会接管新建请求；两者二选一。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <ul>
+    <li><strong>源码兼容性</strong>：纯新增。RuntimeViewer 自己的同名类会遮住本库的，编译不受影响。</li>
+    <li><strong>ABI 兼容性</strong>：不适用，本库以 SPM 源码分发。</li>
+    <li><strong>下游</strong>：不接入就没有变化。会接入的有 StarLight、RuntimeViewer、LaunchpadAwakener、几个未公开的状态栏 App，以及两个项目模板。</li>
+    <li><strong>release note</strong>：新增 <code>WindowLifecycleController</code>，再次打开没有窗口的 App 时显示你指定的窗口。</li>
+  </ul>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li>StarLight 与同样缺这段处理的状态栏 App 接入：发版后先做。</li>
+    <li>SwiftUI 生命周期的 App 先实测再定：系统可能已经会恢复窗口。</li>
+    <li>RuntimeViewer 换用：删掉自己的 <code>WindowLifecycleController</code> 与 <code>WelcomeWindowPolicy</code>。</li>
+    <li>两个项目模板换用。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>5 条，最近一条：Accepted，随即 In Progress</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-30</td><td>Created as Draft</td><td>状态栏 App 关窗又隐藏图标后无法再进入；用户要求照 RuntimeViewer 的做法封装，同时覆盖欢迎窗口与文档窗口，用 delegate 自定义</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>放在 UIFoundation</td><td>用户选定；使用方多数已依赖它。否了 AppKitPlus：要写两套语言接口，且要先接入的 App 都没有依赖它</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>可选工序</td><td>用了带验收，没用独立方案对比、做小实验；带验收由用户选定，另两道没有询问，轻量档默认不做</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>启动时机不带「是否登录启动」</td><td>登录启动时 AppKit 根本不发请求，delegate 不会被问到</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>Accepted，随即 In Progress</td><td>用户批准，开始实现。提案随功能分支走，不先落 <code>main</code></td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
