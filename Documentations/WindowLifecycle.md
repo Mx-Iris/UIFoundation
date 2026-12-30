@@ -1,0 +1,99 @@
+# WindowLifecycleController —— 没有窗口时该显示什么
+
+`UIFoundationAppKit` 里的一个控制器，管三个时机：用户再次打开正在运行的 App、App 启动、最后一份文档关闭。已经有
+[主窗口](Glossary.md#主窗口primary-window)就带回来，没有就问 delegate 显示什么。
+
+状态栏 App 尤其需要它：关掉设置窗口后没有 Dock 图标，状态栏图标再被用户隐藏，剩下的路只有「再打开一次 App」，
+而 AppKit 默认什么都不做。
+
+决策记录见[提案](Evolutions/draft-window-lifecycle-controller.md)。
+
+## 用法
+
+App 自己持有控制器，并把 `NSApplicationDelegate` 的两个方法转给它：
+
+```swift
+private lazy var windowLifecycleController = WindowLifecycleController(delegate: self)
+
+func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    windowLifecycleController.handleReopen()
+}
+
+func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool {
+    windowLifecycleController.shouldOpenUntitledDocument()
+}
+```
+
+### 状态栏 App
+
+`Info.plist` 里设 `LSUIElement`，启动时打开 Dock 图标的跟随，delegate 总是回答设置窗口：
+
+```swift
+func applicationWillFinishLaunching(_ notification: Notification) {
+    windowLifecycleController.automaticallyUpdatesActivationPolicy = true
+}
+
+func windowLifecycleController(
+    _ controller: WindowLifecycleController,
+    presentationFor reason: WindowLifecycleController.PresentationReason
+) -> WindowLifecycleController.Presentation {
+    .window(settingsWindowController)
+}
+```
+
+窗口由别的机制打开时（SwiftUI 的 `openSettings()`、路由），用 `.custom { … }`。
+
+### 有欢迎窗口的文档 App
+
+```swift
+func windowLifecycleController(
+    _ controller: WindowLifecycleController,
+    presentationFor reason: WindowLifecycleController.PresentationReason
+) -> WindowLifecycleController.Presentation {
+    switch reason {
+    case .launch, .reopen:
+        guard settings.isLoaded else { return .later }
+        return settings.showsWelcomeWindow ? .welcomeWindow(welcomePanelController) : .untitledDocument
+    case .lastDocumentClosed:
+        return .nothing
+    }
+}
+```
+
+回答了 `.later` 的，准备好之后调 `resumePendingPresentation()`，控制器会再问一次；期间已经有主窗口了就不问。
+
+## 要注意
+
+- **尽早创建控制器**，不晚于 `applicationWillFinishLaunching(_:)`。它从创建起才跟踪窗口。
+- **以登录项启动时不会问 `.launch`**，窗口不会弹出来：AppKit 这时不请求新建文档。不需要自己判断是不是登录时启动。
+- **SwiftUI 生命周期的 App 只有「再次打开」有用**：SwiftUI 自己回答 `applicationShouldOpenUntitledFile(_:)`，不转给
+  `@NSApplicationDelegateAdaptor` 的对象。启动时显不显示窗口用 `defaultLaunchBehavior(_:)`。
+- **关掉最后一个窗口就退出的 App，`.lastDocumentClosed` 要回答 `.nothing`**，否则退出前会闪出一个窗口。
+- **有模态窗口时，再次打开不会问任何人**：AppKit 在问 App 之前就返回了。
+- **不要与 AppKitPlus 的 `NSDocumentController.launchOptions` 同时用**：它接管新建无标题文档的请求，
+  回答 `.untitledDocument` 时出来的会是它的欢迎窗口。
+- **`.custom` 里没显示出主窗口，Dock 图标会留着**，直到下一次有窗口变化。没有东西可显示时回答 `.nothing`。
+
+## 实现要点（不要去掉）
+
+- **`handleReopen()` 自己激活 App。** 回调返回 `false` 之后 AppKit 什么都不做，包括不激活。
+- **不看 `hasVisibleWindows`。** 它把设置窗口也算进去；文档都关了、设置窗口还开着时，按它判断就什么都不会发生。
+- **记下要显示的窗口，再显示它。** 窗口显示时同步成为主窗口（main），晚一步，欢迎窗口会把自己当成别的窗口关掉。
+- **欢迎窗口等文档窗口成为 main 才关**，不在文档刚加入时关：那时文档窗口还没上屏，关掉唯一的窗口会让设了
+  「关掉最后一个窗口就退出」的 App 直接退出。
+- **关窗后的判断都推迟一轮。** `willClose` 发出时窗口仍然可见，文档与窗口的关联解没解开也不一定。
+- **去掉 Dock 图标之前重新清点**，免得登录窗口换成设置窗口时图标消失又出现。App 被隐藏期间不清点：
+  所有窗口这时都不可见，分不清是隐藏还是关闭。
+- **启动与再次打开共用一个回调**：隐藏着又没有窗口的 App 被再次打开时，AppKit 也会问要不要新建。靠当前的
+  Apple event 分清是哪一种。
+
+## 亲眼看效果
+
+示例程序可以扮成另外两种 App。它把发生的事按顺序记在自己的偏好设置里：
+
+```bash
+open <示例程序> --args -windowLifecycle menuBar -hidesStatusItem YES -closeWindowAfter 2
+open <示例程序>      # 2 秒之后再打开一次，窗口回来
+open <示例程序> --args -windowLifecycle document -openDocumentAfter 2 -closeDocumentAfter 4
+defaults read com.JH.UIFoundationExample-macOS WindowLifecycleEvents
+```

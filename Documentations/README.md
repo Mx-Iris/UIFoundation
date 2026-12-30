@@ -8,7 +8,7 @@
 
 ## 使用指南
 
-二十四篇都是完整指南：怎么用、宿主必须遵守什么契约、有哪些已知偏离，以及维护时看似能简化、实则不能动的实现细节。
+二十五篇都是完整指南：怎么用、宿主必须遵守什么契约、有哪些已知偏离，以及维护时看似能简化、实则不能动的实现细节。
 **接入或修改任何一个组件前先读对应那篇。** 根目录的 `AGENTS.md` 只给每个组件留一行指向这里，细节一律写在指南里。
 
 - [MainMenu](MainMenu.md) —— 纯代码构建 MainMenu.xib 等价的标准主菜单，四级粒度自定义，
@@ -50,6 +50,8 @@
   —— 索引是惰性的，直接调会搜到空文档且不报错。另有表格的 run-length 快路径与大纲的外部索引机制。
 - [FloatingPlatter](FloatingPlatter.md) —— 浮在画布上的控件板（macOS 26 起是玻璃）与装几块板的容器：板以外的点击归画布。
 - [FlexibleColumnLayout](FlexibleColumnLayout.md) —— 把表格富余的宽度交给指定的一列，跟随滚动视图与用户拖动。
+- [WindowLifecycle](WindowLifecycle.md) —— 没有窗口时该显示什么：再次打开 App、启动、最后一份文档关闭时，先带回已有的主窗口，
+  没有就由 delegate 回答；可让状态栏 App 的 Dock 图标随窗口出现和消失。
 - [StatefulOutlineView](StatefulOutlineView.md) —— 面向侧栏与导航树的 `OutlineView` 子类：过滤态展开/选中恢复、
   按层批量展开、避开悬浮栏与浮动分组头滚动、`reloadData()` 在屏 cell 复用、带版本陈旧保护的防抖展开持久化、
   macOS 27 单选拖拽回退，以及在开启 `AppleInternal` trait 时自动关闭行高估算防叠行。
