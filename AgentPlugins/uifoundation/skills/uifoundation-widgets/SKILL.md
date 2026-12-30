@@ -154,6 +154,8 @@ func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool {
 }
 // Asked only when there is no window to bring back. Other answers: .welcomeWindow(_:), which closes
 // for a document, .untitledDocument, .custom { … }, .later with resumePendingPresentation(), .nothing.
+// In a menu bar app give that window isRestorable = false: after the app was killed, a state to restore
+// can keep AppKit from asking at the next launch.
 func windowLifecycleController(
     _ controller: WindowLifecycleController,
     presentationFor reason: WindowLifecycleController.PresentationReason
