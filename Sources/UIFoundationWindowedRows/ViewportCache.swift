@@ -393,12 +393,14 @@ public final class ViewportCache<Row: Sendable> {
                 guard let self, !self.isCancelled else { return }
                 self.latestWindowDurationMillis = elapsedMillis
                 self.pendingWindows.remove(windowIndex)
-                // `row(at:)` may have waited for the rows, or a synchronous
-                // prewarm have filled the slot meanwhile.
-                if self.windows[windowIndex] == nil {
+                // When `row(at:)` has waited for the rows, the window was resident
+                // already, and has had to make room if it no longer is: inserted
+                // again, it would push out one that is in view.
+                self.isLoadedWindowShown = self.windowsShownAtOnce.remove(windowIndex) != nil
+                // A synchronous prewarm may have filled the slot meanwhile.
+                if !self.isLoadedWindowShown, self.windows[windowIndex] == nil {
                     self.insertWindow(windowIndex: windowIndex, rows: rows)
                 }
-                self.isLoadedWindowShown = self.windowsShownAtOnce.remove(windowIndex) != nil
                 self.onWindowLoaded?(range)
                 self.isLoadedWindowShown = false
             }
