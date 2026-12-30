@@ -401,6 +401,35 @@ struct WindowLifecycleControllerTests {
         window.didShow = nil
     }
 
+    @Test("the Dock icon stays for a custom window that shows a turn later, which does not activate the app either")
+    func customWindowThatShowsLater() {
+        let application = StubApplication()
+        let (document, documentWindow) = application.addDocument()
+        application.controller.automaticallyUpdatesActivationPolicy = true
+        application.post(NSWindow.didBecomeMainNotification, documentWindow)
+        #expect(application.activationPolicies == [.regular])
+        application.isActive = false
+
+        let window = StubWindow()
+        application.windows.append(window)
+        application.presentation = .custom { [unowned application] in
+            application.performLater { [unowned application] in
+                window.place(isShown: true, isInDock: false)
+                application.post(NSWindow.didBecomeMainNotification, window)
+            }
+        }
+        application.close(document, documentWindow)
+        #expect(window.isVisible)
+        #expect(application.askedReasons == [.lastDocumentClosed])
+        #expect(application.activationPolicies == [.regular])
+        #expect(!application.isActive)
+
+        application.post(NSWindow.willCloseNotification, window)
+        window.close()
+        application.runLaterBlocks()
+        #expect(application.activationPolicies == [.regular, .accessory])
+    }
+
     @Test("what is put off waits for the default run loop mode, which an app that terminates later never gets to")
     func putOffUntilTheDefaultMode() {
         _ = NSApplication.shared
@@ -624,7 +653,7 @@ private final class StubApplication: WindowLifecycleController.Delegate {
             activationPolicy: { [unowned self] in activationPolicies.last ?? .accessory },
             setActivationPolicy: { [unowned self] in activationPolicies.append($0) },
             openUntitledDocument: { [unowned self] in openedDocumentCount += 1 },
-            performLater: { [unowned self] block in laterBlocks.append(block) },
+            performLater: { [unowned self] block in performLater(block) },
             notificationCenter: notificationCenter
         )
     )
@@ -643,11 +672,17 @@ private final class StubApplication: WindowLifecycleController.Delegate {
         notificationCenter.post(name: name, object: object)
     }
 
-    /// Ends the turn of the run loop.
+    func performLater(_ block: @escaping @MainActor () -> Void) {
+        laterBlocks.append(block)
+    }
+
+    /// Runs what was put off, and what that puts off in turn, until nothing is left.
     func runLaterBlocks() {
-        let blocks = laterBlocks
-        laterBlocks = []
-        blocks.forEach { $0() }
+        while !laterBlocks.isEmpty {
+            let blocks = laterBlocks
+            laterBlocks = []
+            blocks.forEach { $0() }
+        }
     }
 
     func addDocument() -> (NSDocument, StubWindow) {
