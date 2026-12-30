@@ -80,7 +80,8 @@ public final class WindowedRowsController<Row: Sendable> {
         /// resolve, in seconds. A ``reloadAllRows`` follows.
         case cacheDidInstall(ViewportCache<Row>, countResolveDuration: TimeInterval)
         /// A window of source rows has arrived. A ``reloadRows(_:)`` for the
-        /// displayed rows it covers follows.
+        /// displayed rows it covers follows, unless the table already has them
+        /// (``ViewportWindowingPolicy/missingRowWaitMillis``).
         case windowDidLoad(Range<Int>)
         /// Reload these displayed rows: their window has arrived.
         case reloadRows(IndexSet)
@@ -271,7 +272,10 @@ public final class WindowedRowsController<Row: Sendable> {
     private func install(_ cache: ViewportCache<Row>, countResolveDuration: TimeInterval) {
         cache.onWindowLoaded = { [weak self, weak cache] loadedRange in
             guard let self, let cache, self.installedCache === cache else { return }
+            // Emitting can start another fetch, but none ends before this does.
+            let isShown = cache.isLoadedWindowShown
             self.emit(.windowDidLoad(loadedRange))
+            guard !isShown else { return }
             self.reloadDisplayedRows(coveringSourceRows: loadedRange, in: cache)
         }
         installedCache = cache

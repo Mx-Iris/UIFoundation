@@ -42,13 +42,26 @@ public struct ViewportWindowingPolicy: Sendable, Equatable {
     /// applies at once.
     public var searchDebounceMillis: Int
 
+    /// The most time, in milliseconds, that ``ViewportCache/row(at:)`` waits on
+    /// the main thread for missing rows, in one turn of the run loop. Default 8,
+    /// half a frame at 60 Hz. `0` never waits.
+    ///
+    /// It waits only for a source whose latest window took no longer than what
+    /// is left of this. The table then has the rows at once, instead of laying
+    /// out placeholders first and the rows a moment later, which takes it twice
+    /// the work on every step of a drag. The rows are still fetched in the
+    /// background, so a window that takes longer than the ones before it costs
+    /// this much and no more.
+    public var missingRowWaitMillis: Int
+
     public init(
         windowSize: Int = 256,
         maxResidentWindows: Int = 4,
         prefetchNeighbors: Bool = true,
         prewarmSynchronousMaxRadius: Int = 64,
         scrollCoalesceMillis: Int = 16,
-        searchDebounceMillis: Int = 200
+        searchDebounceMillis: Int = 200,
+        missingRowWaitMillis: Int = 8
     ) {
         self.windowSize = windowSize
         self.maxResidentWindows = maxResidentWindows
@@ -56,6 +69,7 @@ public struct ViewportWindowingPolicy: Sendable, Equatable {
         self.prewarmSynchronousMaxRadius = prewarmSynchronousMaxRadius
         self.scrollCoalesceMillis = scrollCoalesceMillis
         self.searchDebounceMillis = searchDebounceMillis
+        self.missingRowWaitMillis = missingRowWaitMillis
     }
 
     public static let `default` = ViewportWindowingPolicy()
