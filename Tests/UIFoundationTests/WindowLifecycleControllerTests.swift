@@ -179,6 +179,93 @@ struct WindowLifecycleControllerTests {
         #expect(application.askedReasons == [.reopen])
     }
 
+    // MARK: The welcome window
+
+    @Test("the welcome window closes once a document's window becomes main, not when the document is added")
+    func welcomeWindowCloses() {
+        let application = StubApplication(declaresDocumentTypes: true)
+        let welcomeWindow = StubWindow()
+        application.windows = [welcomeWindow]
+        application.presentation = .welcomeWindow(NSWindowController(window: welcomeWindow))
+        _ = application.controller.shouldOpenUntitledDocument()
+        #expect(welcomeWindow.isVisible)
+
+        application.post(NSWindow.didBecomeMainNotification, welcomeWindow)
+        #expect(welcomeWindow.isVisible)
+
+        let (document, documentWindow) = application.addDocument()
+        #expect(welcomeWindow.isVisible)
+
+        application.post(NSWindow.didBecomeMainNotification, documentWindow)
+        #expect(!welcomeWindow.isVisible)
+        withExtendedLifetime(document) {}
+    }
+
+    @Test("the welcome window stays when a window that is not primary becomes main")
+    func welcomeWindowStays() {
+        let application = StubApplication(declaresDocumentTypes: true)
+        let welcomeWindow = StubWindow()
+        application.presentation = .welcomeWindow(NSWindowController(window: welcomeWindow))
+        _ = application.controller.handleReopen()
+
+        application.post(NSWindow.didBecomeMainNotification, StubWindow(isShown: true))
+        #expect(welcomeWindow.isVisible)
+    }
+
+    @Test("an ordinary window stays when another becomes main")
+    func ordinaryWindowStays() {
+        let application = StubApplication()
+        let window = StubWindow()
+        application.presentation = .window(NSWindowController(window: window))
+        _ = application.controller.handleReopen()
+
+        application.post(NSWindow.didBecomeMainNotification, StubWindow(isShown: true))
+        #expect(window.isVisible)
+    }
+
+    // MARK: The last document
+
+    @Test("closing the last document asks once, and does not activate the app")
+    func lastDocumentClosed() {
+        let application = StubApplication(declaresDocumentTypes: true)
+        let welcomeWindow = StubWindow()
+        application.presentation = .welcomeWindow(NSWindowController(window: welcomeWindow))
+        let (firstDocument, firstWindow) = application.addDocument()
+        let (secondDocument, secondWindow) = application.addDocument()
+        application.post(NSWindow.didBecomeMainNotification, firstWindow)
+        application.post(NSWindow.didBecomeMainNotification, secondWindow)
+
+        application.close(firstDocument, firstWindow)
+        #expect(application.askedReasons.isEmpty)
+
+        application.close(secondDocument, secondWindow)
+        application.post(NSWindow.willCloseNotification, StubWindow())
+        application.runLaterBlocks()
+        #expect(application.askedReasons == [.lastDocumentClosed])
+        #expect(welcomeWindow.isVisible)
+        #expect(!application.isActive)
+    }
+
+    @Test("closing a window asks nothing where there never was a document")
+    func closingAWindowWithoutDocuments() {
+        let application = StubApplication()
+        application.post(NSWindow.didBecomeMainNotification, StubWindow(isShown: true))
+        application.post(NSWindow.willCloseNotification, StubWindow())
+        application.runLaterBlocks()
+        #expect(application.askedReasons.isEmpty)
+    }
+
+    @Test("documents that close as the app terminates ask nothing")
+    func terminating() {
+        let application = StubApplication(declaresDocumentTypes: true)
+        let (document, window) = application.addDocument()
+        application.post(NSWindow.didBecomeMainNotification, window)
+        application.post(NSApplication.willTerminateNotification, nil)
+
+        application.close(document, window)
+        #expect(application.askedReasons.isEmpty)
+    }
+
     // MARK: Primary windows
 
     @Test("without document types every titled window is primary, and no panel or borderless window")
@@ -241,12 +328,47 @@ private final class StubApplication: WindowLifecycleController.Delegate {
             currentAppleEvent: { [unowned self] in currentAppleEvent },
             declaresDocumentTypes: declaresDocumentTypes,
             activate: { [unowned self] in isActive = true },
-            openUntitledDocument: { [unowned self] in openedDocumentCount += 1 }
+            openUntitledDocument: { [unowned self] in openedDocumentCount += 1 },
+            performLater: { [unowned self] block in laterBlocks.append(block) },
+            notificationCenter: notificationCenter
         )
     )
 
+    /// Its own, so that the windows of other tests are none of this app's.
+    private let notificationCenter = NotificationCenter()
+    private var laterBlocks: [@MainActor () -> Void] = []
+
     init(declaresDocumentTypes: Bool = false) {
         self.declaresDocumentTypes = declaresDocumentTypes
+        // It follows the windows from the moment it is made.
+        _ = controller
+    }
+
+    func post(_ name: Notification.Name, _ object: AnyObject?) {
+        notificationCenter.post(name: name, object: object)
+    }
+
+    /// Ends the turn of the run loop.
+    func runLaterBlocks() {
+        let blocks = laterBlocks
+        laterBlocks = []
+        blocks.forEach { $0() }
+    }
+
+    func addDocument() -> (NSDocument, StubWindow) {
+        let document = NSDocument()
+        let window = StubWindow(isShown: true)
+        document.addWindowController(NSWindowController(window: window))
+        windows.append(window)
+        return (document, window)
+    }
+
+    /// Closes a document the way AppKit does: the window says so while it still has its document.
+    func close(_ document: NSDocument, _ window: StubWindow) {
+        post(NSWindow.willCloseNotification, window)
+        document.windowControllers.forEach(document.removeWindowController)
+        window.close()
+        runLaterBlocks()
     }
 
     func windowLifecycleController(

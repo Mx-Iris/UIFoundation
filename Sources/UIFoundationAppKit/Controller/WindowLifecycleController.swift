@@ -2,8 +2,8 @@
 
 import AppKit
 
-/// Decides what an app shows when it has no window: when the user opens it again, and when it
-/// launches.
+/// Decides what an app shows when it has no window: when the user opens it again, when it launches,
+/// and when its last document closes.
 ///
 /// Without it, a menu bar app whose window is closed cannot be reached once its status item is
 /// hidden, since opening the app again does nothing. Keep one controller for as long as the app runs,
@@ -35,13 +35,17 @@ public final class WindowLifecycleController: NSObject {
         case launch
         /// The user opened the running app again: from the Finder, Spotlight, the Dock or `open`.
         case reopen
+        /// The window of the last open document closed. What is shown then does not activate the app.
+        ///
+        /// Answer ``Presentation/nothing`` in an app that terminates after its last window closed.
+        case lastDocumentClosed
     }
 
     /// What to show.
     @MainActor
     public struct Presentation {
         enum Kind {
-            case window(NSWindowController)
+            case window(NSWindowController, closesForAnotherWindow: Bool)
             case untitledDocument
             case custom(@MainActor () -> Void)
             case later
@@ -52,7 +56,16 @@ public final class WindowLifecycleController: NSObject {
 
         /// Shows the window of `windowController`, which the controller keeps until it shows another.
         public static func window(_ windowController: NSWindowController) -> Presentation {
-            Presentation(kind: .window(windowController))
+            Presentation(kind: .window(windowController, closesForAnotherWindow: false))
+        }
+
+        /// Shows the window of `windowController`, and closes it once another primary window becomes
+        /// the main one.
+        ///
+        /// Not as soon as a document is added: its window is not on screen yet then, and closing the
+        /// only window terminates an app that is set to do so after its last one closed.
+        public static func welcomeWindow(_ windowController: NSWindowController) -> Presentation {
+            Presentation(kind: .window(windowController, closesForAnotherWindow: true))
         }
 
         /// Opens an untitled document.
@@ -98,7 +111,11 @@ public final class WindowLifecycleController: NSObject {
     /// Kept here because nobody else may: a delegate can make the window controller it returns on the spot.
     private var presentedWindowController: NSWindowController?
     private weak var presentedWindow: NSWindow?
+    private var closesPresentedWindowForAnother = false
     private var pendingReason: PresentationReason?
+    /// Whether a document had a window when the windows were last looked at.
+    private var hadDocumentWindow = false
+    private var isTerminating = false
 
     public convenience init(delegate: (any Delegate)? = nil) {
         self.init(delegate: delegate, environment: .application)
@@ -108,6 +125,12 @@ public final class WindowLifecycleController: NSObject {
         self.delegate = delegate
         self.environment = environment
         super.init()
+
+        let notificationCenter = environment.notificationCenter
+        notificationCenter.addObserver(self, selector: #selector(windowDidBecomeMain(_:)), name: NSWindow.didBecomeMainNotification, object: nil)
+        notificationCenter.addObserver(self, selector: #selector(windowDidShow(_:)), name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        notificationCenter.addObserver(self, selector: #selector(windowWillClose(_:)), name: NSWindow.willCloseNotification, object: nil)
+        notificationCenter.addObserver(self, selector: #selector(applicationWillTerminate(_:)), name: NSApplication.willTerminateNotification, object: nil)
     }
 
     // MARK: - Requests from AppKit
@@ -183,16 +206,17 @@ public final class WindowLifecycleController: NSObject {
     private func present(_ presentation: Presentation, for reason: PresentationReason) {
         pendingReason = nil
         switch presentation.kind {
-        case .window(let windowController):
+        case .window(let windowController, let closesForAnotherWindow):
             presentedWindowController = windowController
-            environment.activate()
+            closesPresentedWindowForAnother = closesForAnotherWindow
+            activate(for: reason)
             windowController.showWindow(nil)
             presentedWindow = windowController.window
         case .untitledDocument:
-            environment.activate()
+            activate(for: reason)
             environment.openUntitledDocument()
         case .custom(let present):
-            environment.activate()
+            activate(for: reason)
             present()
         case .later:
             pendingReason = reason
@@ -201,7 +225,58 @@ public final class WindowLifecycleController: NSObject {
         }
     }
 
+    private func activate(for reason: PresentationReason) {
+        // A document can close while the user is in another app, which is no reason to take them out of it.
+        guard reason != .lastDocumentClosed else { return }
+        environment.activate()
+    }
+
+    // MARK: - Following the windows
+
+    @objc private func windowDidBecomeMain(_ notification: Notification) {
+        noteDocumentWindows()
+
+        guard closesPresentedWindowForAnother,
+              let window = notification.object as? NSWindow,
+              window !== presentedWindow,
+              isPrimaryWindow(window)
+        else { return }
+        closesPresentedWindowForAnother = false
+        presentedWindowController?.close()
+    }
+
+    @objc private func windowDidShow(_ notification: Notification) {
+        noteDocumentWindows()
+    }
+
+    private func noteDocumentWindows() {
+        hadDocumentWindow = hadDocumentWindow || hasDocumentWindow
+    }
+
+    @objc private func windowWillClose(_ notification: Notification) {
+        guard hadDocumentWindow else { return }
+        // The window still belongs to its document, or no longer does: AppKit takes them apart in an
+        // order of its own. After this turn of the run loop it is settled either way.
+        environment.performLater { [weak self] in
+            self?.askAfterLastDocumentClosed()
+        }
+    }
+
+    private func askAfterLastDocumentClosed() {
+        guard hadDocumentWindow, !hasDocumentWindow, !isTerminating else { return }
+        hadDocumentWindow = false
+        askDelegate(for: .lastDocumentClosed)
+    }
+
+    @objc private func applicationWillTerminate(_ notification: Notification) {
+        isTerminating = true
+    }
+
     // MARK: - Windows
+
+    private var hasDocumentWindow: Bool {
+        environment.windows().contains { $0.windowController?.document != nil }
+    }
 
     private var hasOpenPrimaryWindow: Bool {
         environment.windows().lazy.map(state(of:)).contains { $0.isPrimary && $0.isOpen }
@@ -247,6 +322,9 @@ extension WindowLifecycleController {
         var declaresDocumentTypes: Bool
         var activate: () -> Void
         var openUntitledDocument: () -> Void
+        /// Runs a block after the current turn of the run loop.
+        var performLater: (@escaping @MainActor () -> Void) -> Void
+        var notificationCenter: NotificationCenter
 
         static var application: Environment {
             Environment(
@@ -263,7 +341,9 @@ extension WindowLifecycleController {
                     } catch {
                         NSDocumentController.shared.presentError(error)
                     }
-                }
+                },
+                performLater: { block in DispatchQueue.main.async(execute: block) },
+                notificationCenter: .default
             )
         }
     }

@@ -4,15 +4,18 @@ import UIFoundation
 /// The example app as another kind of app, to see `WindowLifecycleController` at work: opening an app
 /// again, a launch at login and the Dock icon only happen to a real one.
 ///
-/// Launch it with `-windowLifecycle menuBar`: a menu bar app with a settings window. With
-/// `-closeWindowAfter <seconds>` the window closes by itself, and with `-hidesStatusItem YES` the
-/// status item is hidden, which leaves opening the app again as the only way back.
+/// - `-windowLifecycle menuBar`: a menu bar app with a settings window. With `-closeWindowAfter
+///   <seconds>` the window closes by itself, and with `-hidesStatusItem YES` the status item is
+///   hidden, which leaves opening the app again as the only way back.
+/// - `-windowLifecycle document`: an app with a welcome window. With `-openDocumentAfter <seconds>` and
+///   `-closeDocumentAfter <seconds>` a document opens and closes by itself.
 ///
 /// What happens is listed, in order, under `WindowLifecycleEvents` in the app's defaults.
 @MainActor
 final class WindowLifecycleExample: NSObject {
     enum Mode: String {
         case menuBar
+        case document
     }
 
     /// The mode the launch arguments ask for; `nil` when the app runs as the demo browser.
@@ -24,12 +27,15 @@ final class WindowLifecycleExample: NSObject {
 
     private let mode: Mode
     private lazy var settingsWindowController = makeWindowController(title: "Settings")
+    private lazy var welcomeWindowController = makeWindowController(title: "Welcome")
     private var statusItem: NSStatusItem?
 
     init(mode: Mode) {
         self.mode = mode
         super.init()
         UserDefaults.standard.set([String](), forKey: Self.eventsKey)
+        // It follows the windows from the moment it is made.
+        _ = controller
     }
 
     /// Call it when the app has finished launching.
@@ -44,7 +50,17 @@ final class WindowLifecycleExample: NSObject {
 
             perform(afterSecondsUnder: "closeWindowAfter") { [weak self] in
                 self?.settingsWindowController.close()
-                self?.record("closed")
+            }
+        case .document:
+            let document = WindowLifecycleDocument()
+            perform(afterSecondsUnder: "openDocumentAfter") { [weak self] in
+                guard let self else { return }
+                NSDocumentController.shared.addDocument(document)
+                document.addWindowController(makeWindowController(title: "Document"))
+                document.showWindows()
+            }
+            perform(afterSecondsUnder: "closeDocumentAfter") {
+                document.close()
             }
         }
     }
@@ -70,7 +86,21 @@ final class WindowLifecycleExample: NSObject {
             ])
         }
         window.center()
+        NotificationCenter.default.addObserver(self, selector: #selector(windowDidBecomeMain(_:)), name: NSWindow.didBecomeMainNotification, object: window)
+        NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose(_:)), name: NSWindow.willCloseNotification, object: window)
         return NSWindowController(window: window)
+    }
+
+    @objc private func windowDidBecomeMain(_ notification: Notification) {
+        record("\(windowTitle(in: notification)) main")
+    }
+
+    @objc private func windowWillClose(_ notification: Notification) {
+        record("\(windowTitle(in: notification)) closed")
+    }
+
+    private func windowTitle(in notification: Notification) -> String {
+        (notification.object as? NSWindow)?.title ?? ""
     }
 
     // MARK: Events
@@ -97,10 +127,20 @@ extension WindowLifecycleExample: WindowLifecycleController.Delegate {
         _ controller: WindowLifecycleController,
         presentationFor reason: WindowLifecycleController.PresentationReason
     ) -> WindowLifecycleController.Presentation {
-        record("\(reason)")
+        record("asked: \(reason)")
         switch mode {
         case .menuBar:
             return .window(settingsWindowController)
+        case .document:
+            return .welcomeWindow(welcomeWindowController)
         }
+    }
+}
+
+/// A document with nothing in it, never saved.
+private final class WindowLifecycleDocument: NSDocument {
+    override var displayName: String! {
+        get { "Document" }
+        set {}
     }
 }
