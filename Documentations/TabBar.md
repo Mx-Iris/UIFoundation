@@ -7,6 +7,9 @@
 > Ships behind the opt-in SPM trait `TabBar` (default: off); every source file is wrapped in
 > `#if TabBar && os(macOS)`, so the trait compiles to nothing on UIKit, Mac Catalyst, tvOS and
 > visionOS even if enabled there. macOS only.
+>
+> **Frozen since 2026-12-28: bug fixes only.** New code uses AppKitPlus's `NSTabBar`, unless it needs
+> renaming by double-click, custom styles or alternate icons, which `NSTabBar` does not have.
 
 ---
 

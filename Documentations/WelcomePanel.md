@@ -6,6 +6,10 @@
 > Ported from [Mx-Iris/WelcomeKit](https://github.com/Mx-Iris/WelcomeKit).
 > Ships behind the opt-in SPM trait `WelcomePanel` (default: off); every source file is wrapped in
 > `#if WelcomePanel && os(macOS)`. macOS only. Pure AppKit, no private API.
+>
+> **Frozen since 2026-12-28: bug fixes only.** A new document-based app uses AppKitPlus's
+> `NSDocumentController.launchOptions`, which shows the same window in the same three styles. An app
+> without documents still uses this one.
 
 ---
 
