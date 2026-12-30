@@ -71,7 +71,10 @@ public final class WindowLifecycleController: NSObject {
         /// Opens an untitled document.
         public static var untitledDocument: Presentation { Presentation(kind: .untitledDocument) }
 
-        /// Runs `present`, for a window the app shows some other way. The app is active by then.
+        /// Runs `present`, for a window the app shows some other way.
+        ///
+        /// The app is active by then, except after the last document closed: see
+        /// ``PresentationReason/lastDocumentClosed``.
         public static func custom(_ present: @escaping @MainActor () -> Void) -> Presentation {
             Presentation(kind: .custom(present))
         }
@@ -349,7 +352,8 @@ public final class WindowLifecycleController: NSObject {
             guard let self else { return }
             releasePresentedWindowIfClosed()
             askAfterLastDocumentClosed()
-            removeDockIconWithoutPrimaryWindow()
+            // Takes the icon away a turn later still: what the delegate just answered may show by then.
+            updateActivationPolicy()
         }
     }
 
