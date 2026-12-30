@@ -1,6 +1,6 @@
 ---
 name: uifoundation-widgets
-description: Building or migrating AppKit UI on Mx-Iris/UIFoundation — what the library already provides before hand-rolling a widget, a stack, a toolbar, a menu, a media time slider or a cell-reuse dance (scrollable view factories, .box makeView, VStackView / HStackView, NSToolbar and NSMenu result builders, PlaybackSlider), and the traps in Label, ScrollView and the builders. Use before writing AppKit view code in a project that depends on UIFoundation, and when replacing system classes with UIFoundation ones.
+description: Building or migrating AppKit UI on Mx-Iris/UIFoundation — what the library already provides before hand-rolling a widget, a stack, a toolbar, a menu, a media time slider, a cell-reuse dance or applicationShouldHandleReopen (scrollable view factories, .box makeView, VStackView / HStackView, NSToolbar and NSMenu result builders, PlaybackSlider, WindowLifecycleController), and the traps in Label, ScrollView and the builders. Use before writing AppKit view code in a project that depends on UIFoundation, and when replacing system classes with UIFoundation ones.
 ---
 
 # Building AppKit UI on UIFoundation
@@ -32,6 +32,7 @@ Read the package source rather than guessing. SwiftPM checks it out at
 | Menu builder | `Sources/UIFoundationAppKit/Menu/` |
 | `.box` helpers on system types | `Sources/UIFoundationToolbox/AppKit/` |
 | Controllers: the `Xibless*` bases and `LayerBackedViewController` | `Sources/UIFoundationAppKit/Controller/` (`XiblessViewController` itself is in `Sources/UIFoundationShared/Controller/`) |
+| What an app shows when it has no window — opened again, launched, its last document closed — and a Dock icon only while there is a window, for a menu bar app | `Sources/UIFoundationAppKit/Controller/WindowLifecycleController.swift` |
 | A table of millions of rows that builds only the rows in view, with a filter and ⌘F over all of them — instead of an array of every row, or a diffable data source with an identifier per row | `Sources/UIFoundationAppKit/WindowedTable/` (`WindowedTableViewDataSource` over `UIFoundationWindowedRows`' `WindowedRowsController`; the table must be in its scroll view first, and the controller's events go to `handle(_:)`) |
 | The data behind such a table — a row source that fetches any range on demand, a cache of the windows around the visible rows, a background row search, a controller — for a model or view-model module that must not import AppKit | `Sources/UIFoundationWindowedRows/` (product `UIFoundationWindowedRows`; depends on no other target here, so no AppKit; `fetch` must be a pure function and the row count is never read on the main thread) |
 | A media time slider — Music's full-screen player bar: no knob, grows when pressed, `scrubbingDelegate` for press and release — instead of a hand-drawn progress bar or an `NSSlider` subclass | `Sources/UIFoundationAppKit/PlaybackSlider/` (`PlaybackSlider`; its plus-lighter colours need the `AppleInternal` trait, and a seek belongs on release, not on every action) |
@@ -130,6 +131,37 @@ columnLayout.setFlexibleColumn(nameColumn)
 let splitView = SplitView()
 splitView.dividerThickness = 8
 splitView.dividerColor = .clear
+```
+
+A way back into an app without a window. A menu bar app needs one: with its window closed and its
+status item hidden, opening the app again does nothing by default.
+
+```swift
+// Not lazy: it follows the windows from the moment it is made.
+private let windowLifecycleController = WindowLifecycleController()
+
+func applicationWillFinishLaunching(_ notification: Notification) {
+    windowLifecycleController.delegate = self
+    // Menu bar app (LSUIElement): a Dock icon only while a window is open.
+    windowLifecycleController.automaticallyUpdatesActivationPolicy = true
+}
+
+func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    windowLifecycleController.handleReopen()
+}
+func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool {
+    windowLifecycleController.shouldOpenUntitledDocument()
+}
+// Asked only when there is no window to bring back. Other answers: .welcomeWindow(_:), which closes
+// for a document, .untitledDocument, .custom { … }, .later with resumePendingPresentation(), .nothing.
+// In a menu bar app give that window isRestorable = false: after the app was killed, a state to restore
+// can keep AppKit from asking at the next launch.
+func windowLifecycleController(
+    _ controller: WindowLifecycleController,
+    presentationFor reason: WindowLifecycleController.PresentationReason
+) -> WindowLifecycleController.Presentation {
+    .window(settingsWindowController)
+}
 ```
 
 ## Traps, each one paid for

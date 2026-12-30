@@ -54,6 +54,12 @@ iCloud 同步每次启动时——应用启动后第一次加载，或用户重�
 所以打开同步时，iCloud 上已有的值胜出。见提案 [0050](Evolutions/0050-settings-icloud-sync.md)、
 [0052](Evolutions/0052-settings-icloud-sync-toggle.md)。
 
+### 主窗口（primary window）
+
+`WindowLifecycleController` 的用语：Dock 图标代表的那种窗口。文档 App 里是文档窗口，其他 App 里是有标题栏、
+不是面板的窗口，delegate 可以改。与 AppKit 的 main window（`NSWindow.isMainWindow`，当前正在操作的那一个）
+不是一回事：主窗口可以同时有好几个，也可以都不是 main。见[指南](WindowLifecycle.md)。
+
 ### 历史
 
 本表原有的五条（`ExclaveCore / ExclaveKit`、`field 与 column`、`guest 进程`、`style（呈现样式）`、

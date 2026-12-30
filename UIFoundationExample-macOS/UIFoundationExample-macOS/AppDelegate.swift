@@ -7,12 +7,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let shared = AppDelegate()
     private let windowController = DemoBrowserWindowController()
     private var settingsSceneRepresentationExample: (any SettingsSceneRepresentationPresenting)?
+    /// What the app is instead of the demo browser, when it is launched with `-windowLifecycle <mode>`.
+    private let windowLifecycleExample = WindowLifecycleExample.requestedMode.map(WindowLifecycleExample.init(mode:))
 
     static func main() {
         let app = autoreleasepool {
             let app = NSApplication.shared
             app.delegate = AppDelegate.shared
-            app.setActivationPolicy(.regular)
+            app.setActivationPolicy(WindowLifecycleExample.requestedMode == .menuBar ? .accessory : .regular)
             app.mainMenu = MainMenu.standard { builder in
                 builder.item(for: .Application.settings)?.action = #selector(AppDelegate.openSettings(_:))
             }
@@ -22,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     func applicationWillFinishLaunching(_ notification: Notification) {
-        if #available(macOS 26.0, *) {
+        if #available(macOS 26.0, *), windowLifecycleExample == nil {
             let settingsSceneRepresentationExample = SettingsSceneRepresentationExample()
             settingsSceneRepresentationExample.register(with: NSApplication.shared)
             self.settingsSceneRepresentationExample = settingsSceneRepresentationExample
@@ -30,6 +32,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if let windowLifecycleExample {
+            windowLifecycleExample.start()
+            return
+        }
+
         CustomToolTipManager.install()
 
         // For screenshots in either: `-appearance light` or `-appearance dark`.
@@ -52,7 +59,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
+        windowLifecycleExample == nil
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        windowLifecycleExample?.shouldTerminate(sender) ?? .terminateNow
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        windowLifecycleExample?.controller.handleReopen() ?? true
+    }
+
+    func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool {
+        windowLifecycleExample?.controller.shouldOpenUntitledDocument() ?? true
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
