@@ -42,7 +42,10 @@ struct WindowedRowsControllerTests {
     ) -> (WindowedRowsController<NumberedRow>, EventLog) {
         let log = EventLog()
         let controller = WindowedRowsController(
-            policy: ViewportWindowingPolicy(windowSize: 10, scrollCoalesceMillis: 0, searchDebounceMillis: searchDebounceMillis),
+            // Placeholders until a window is reported; `MissingRowWaitTests` has the wait.
+            policy: ViewportWindowingPolicy(
+                windowSize: 10, scrollCoalesceMillis: 0, searchDebounceMillis: searchDebounceMillis, missingRowWaitMillis: 0
+            ),
             placeholder: NumberedRow.placeholder,
             scheduler: scheduler
         ) { source, keyword in

@@ -34,7 +34,8 @@ public struct ViewportCacheDiagnostics: Sendable {
 /// asks for rows with ``row(at:)``; a row whose window is not resident comes
 /// back as the placeholder while the window is fetched in the background, and
 /// ``onWindowLoaded`` reports the window's rows once it arrives, so the table
-/// can reload them.
+/// can reload them. When the source has been fast so far, ``row(at:)`` waits a
+/// moment for the rows instead (``ViewportWindowingPolicy/missingRowWaitMillis``).
 ///
 /// Threading: everything except the initializer runs on the main thread.
 /// Fetches run on detached tasks and their results are applied back on the main
@@ -73,6 +74,22 @@ public final class ViewportCache<Row: Sendable> {
     private var missCount: Int = 0
     private var evictionCount: Int = 0
     private var lastFetchDurationMillis: Double = 0.0
+
+    /// How long the latest window took to arrive, from when it was asked for: a
+    /// fetch may have to wait for a thread. `nil` before the first one.
+    private var latestWindowDurationMillis: Double?
+
+    /// How long `row(at:)` has waited in this turn of the run loop.
+    private var waitedMillis: Double = 0.0
+    private var isWaitedMillisResetScheduled = false
+
+    /// While ``onWindowLoaded`` runs: whether the table already has the window's
+    /// rows, because `row(at:)` waited for them and gave out no placeholder.
+    private(set) var isLoadedWindowShown = false
+
+    /// The windows that `row(at:)` waited for and has given out no placeholder of.
+    private var windowsShownAtOnce: Set<Int> = []
+
     private var mainThreadFetchCount: Int = 0
 
     #if DEBUG
@@ -191,9 +208,10 @@ public final class ViewportCache<Row: Sendable> {
         }
     }
 
-    /// The row at `index`: the real row when its window is resident, otherwise
-    /// the placeholder, in which case the window is fetched in the background
-    /// and ``onWindowLoaded`` fires when it arrives.
+    /// The row at `index`: the real row when its window is resident, or arrives
+    /// within the policy's `missingRowWaitMillis`; otherwise the placeholder. A
+    /// missing window is fetched in the background, and ``onWindowLoaded`` fires
+    /// when it has arrived.
     public func row(at index: Int) -> Row {
         precondition(
             index >= 0 && index < totalCount,
@@ -212,8 +230,14 @@ public final class ViewportCache<Row: Sendable> {
         if !pendingWindows.contains(windowIndex) {
             missCount += 1
             #log(.debug, "cache_miss — row=\(index) window=\(windowIndex)")
-            scheduleAsyncFetch(windowIndex: windowIndex)
+            let delivery = scheduleAsyncFetch(windowIndex: windowIndex)
+            if let rows = rowsArrivingSoon(from: delivery) {
+                insertWindow(windowIndex: windowIndex, rows: rows)
+                windowsShownAtOnce.insert(windowIndex)
+                return rows[index - windowIndex * policy.windowSize]
+            }
         }
+        windowsShownAtOnce.remove(windowIndex)
         return placeholder
     }
 
@@ -279,6 +303,28 @@ public final class ViewportCache<Row: Sendable> {
 
     // MARK: - Private
 
+    /// The rows of a window whose fetch has just started, if they arrive within
+    /// what is left of the wait in this turn. Does not wait at all for a source
+    /// that has not shown that it can be that fast.
+    private func rowsArrivingSoon(from delivery: WindowDelivery<Row>) -> [Row]? {
+        let remainingMillis = Double(policy.missingRowWaitMillis) - waitedMillis
+        guard let latestWindowDurationMillis, latestWindowDurationMillis <= remainingMillis else { return nil }
+        // A table asks for all rows in view in one turn, which can be in as many
+        // windows while a search is active.
+        if !isWaitedMillisResetScheduled {
+            isWaitedMillisResetScheduled = true
+            Task { @MainActor [weak self] in
+                self?.waitedMillis = 0
+                self?.isWaitedMillisResetScheduled = false
+            }
+        }
+        let waitStart = ProcessInfo.processInfo.systemUptime
+        let rows = delivery.rows(waitingAtMostSeconds: remainingMillis / 1_000)
+        waitedMillis += (ProcessInfo.processInfo.systemUptime - waitStart) * 1_000
+        #log(.debug, "waited_for_window — arrived=\(rows != nil) waitedMsThisTurn=\(self.waitedMillis)")
+        return rows
+    }
+
     /// Marks a resident window recently used, or starts a background fetch for
     /// a missing one unless a fetch is already in flight.
     private func enqueueFetchIfNeeded(windowIndex: Int) {
@@ -311,6 +357,7 @@ public final class ViewportCache<Row: Sendable> {
         #signpost(.end, fetchInterval)
         let elapsedMillis = (ProcessInfo.processInfo.systemUptime - fetchStart) * 1_000
         lastFetchDurationMillis = elapsedMillis
+        latestWindowDurationMillis = elapsedMillis
 
         let isMainThread = Thread.isMainThread
         if isMainThread {
@@ -324,29 +371,41 @@ public final class ViewportCache<Row: Sendable> {
         insertWindow(windowIndex: windowIndex, rows: rows)
     }
 
-    private func scheduleAsyncFetch(windowIndex: Int) {
+    @discardableResult
+    private func scheduleAsyncFetch(windowIndex: Int) -> WindowDelivery<Row> {
+        let delivery = WindowDelivery<Row>()
         pendingWindows.insert(windowIndex)
         let range = windowRange(forWindow: windowIndex)
         #log(.debug, "prewarm — range=\(range.lowerBound)..<\(range.upperBound)")
         // The interval runs from scheduling to the insert on the main actor:
         // how long the user sees placeholders for this window.
         let fetchInterval = #signpost(.begin, "window_fetch_async", "range=\(range.lowerBound)..<\(range.upperBound)")
+        let requestTime = ProcessInfo.processInfo.systemUptime
         // Detached, not a plain `Task`: a plain one would inherit the caller's
         // main-actor isolation and fetch on the main thread.
         Task.detached(priority: .userInitiated) { [weak self, source] in
             let rows = source.fetch(range)
+            let elapsedMillis = (ProcessInfo.processInfo.systemUptime - requestTime) * 1_000
+            delivery.deliver(rows)
             source.prewarm(range)
             await MainActor.run { [weak self] in
                 #signpost(.end, fetchInterval)
                 guard let self, !self.isCancelled else { return }
+                self.latestWindowDurationMillis = elapsedMillis
                 self.pendingWindows.remove(windowIndex)
+                // When `row(at:)` has waited for the rows, the window was resident
+                // already, and has had to make room if it no longer is: inserted
+                // again, it would push out one that is in view.
+                self.isLoadedWindowShown = self.windowsShownAtOnce.remove(windowIndex) != nil
                 // A synchronous prewarm may have filled the slot meanwhile.
-                if self.windows[windowIndex] == nil {
+                if !self.isLoadedWindowShown, self.windows[windowIndex] == nil {
                     self.insertWindow(windowIndex: windowIndex, rows: rows)
                 }
                 self.onWindowLoaded?(range)
+                self.isLoadedWindowShown = false
             }
         }
+        return delivery
     }
 
     private func insertWindow(windowIndex: Int, rows: [Row]) {
@@ -372,5 +431,29 @@ public final class ViewportCache<Row: Sendable> {
         let lower = windowIndex * policy.windowSize
         let upper = min(lower + policy.windowSize, totalCount)
         return lower..<upper
+    }
+}
+
+/// Hands the rows of one window from the thread that fetches them to the main
+/// thread, should that wait for them.
+private final class WindowDelivery<Row: Sendable>: @unchecked Sendable {
+    private let condition = NSCondition()
+    private var deliveredRows: [Row]?
+
+    func deliver(_ rows: [Row]) {
+        condition.lock()
+        deliveredRows = rows
+        condition.broadcast()
+        condition.unlock()
+    }
+
+    func rows(waitingAtMostSeconds seconds: TimeInterval) -> [Row]? {
+        let deadline = Date(timeIntervalSinceNow: seconds)
+        condition.lock()
+        defer { condition.unlock() }
+        while deliveredRows == nil {
+            guard condition.wait(until: deadline) else { break }
+        }
+        return deliveredRows
     }
 }
