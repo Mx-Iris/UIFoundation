@@ -215,7 +215,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="decide">
   <h2>要你定</h2>
   <div class="callout">
-    <p class="callout-title">已批准（2026-12-30），正在实现</p>
+    <p class="callout-title">已批准（2026-12-30），已实现，待看过后收尾</p>
     <ol>
       <li>接口与规则见「架构图」「提议方案」。</li>
       <li>各 App 的接入不在这份提案里，发版后分别做。</li>
@@ -344,14 +344,22 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <tbody>
       <tr><td>1. 判断规则</td><td>无</td><td>隐藏、可见、最小化、移出屏幕、只有非主窗口五种情形各有结论；分得清启动与再次打开</td><td>只有单元测试</td></tr>
       <tr><td>2. 再次打开与启动</td><td>1</td><td>没有主窗口时显示 delegate 给的窗口并激活；「以后再说」恢复后再问一次；没有 delegate 时交给 AppKit</td><td>示例以 <code>menuBar</code> 方式启动，2 秒后关窗，再 <code>open</code> 一次 → 事件里依次有 <code>asked: launch</code>、<code>Settings main</code>、<code>Settings closed</code>、<code>asked: reopen</code>、<code>Settings main</code></td></tr>
-      <tr><td>3. 欢迎窗口与文档</td><td>2</td><td>文档窗口成为主窗口后欢迎窗口关闭；最后一份文档关闭时询问一次，还有别的主窗口开着时不问；退出途中不问，App 要求稍后退出时也一样</td><td>示例以 <code>document</code> 方式启动 → 事件里依次有 <code>Welcome main</code>、<code>Document main</code> 与 <code>Welcome closed</code>（两者先后不限）、<code>Document closed</code>、<code>asked: lastDocumentClosed</code>；另跑一次让它自己退出 → 以 <code>Document closed</code>、<code>terminating</code> 收尾，进程已退出</td></tr>
+      <tr><td>3. 欢迎窗口与文档</td><td>2</td><td>文档窗口成为主窗口后欢迎窗口关闭；最后一份文档关闭时询问一次，还有别的主窗口开着时不问；退出途中不问，App 要求稍后退出时也一样</td><td>示例以 <code>document</code> 方式启动 → 事件里依次有 <code>Welcome main</code>、<code>Document main</code> 与 <code>Welcome closed</code>（两者先后不限）、<code>Document closed</code>、<code>asked: lastDocumentClosed</code>；另跑一次让它关掉文档、一秒后才同意退出 → 以 <code>terminating</code>、<code>Document closed</code> 收尾，没有再问，进程已退出</td></tr>
       <tr><td>4. Dock 图标</td><td>2</td><td>随主窗口出现和消失；换窗口、最小化、隐藏时不变；默认不改动</td><td><code>lsappinfo</code> 查 App 类型：关窗后 <code>UIElement</code>，再次打开后 <code>Foreground</code></td></tr>
       <tr><td>C1. 检查点</td><td>2、4</td><td>状态栏图标隐藏时也能回到窗口</td><td>示例隐藏自己的状态栏图标、关窗，再 <code>open</code> → 窗口出现；以登录项的启动事件打开 → 没有窗口</td></tr>
       <tr><td>5. 文档与 skill</td><td>1–4</td><td>无代码行为</td><td>指南里的两段接法能通过构建；索引与 <code>AGENTS.md</code> 各有一行</td></tr>
     </tbody>
   </table>
   </div>
-  <p>实测结果：实现后填写。</p>
+  <h3>实测结果</h3>
+  <p>macOS 27.2、Xcode 27.2 上，各步验收都与预期一致。</p>
+  <ul>
+    <li><code>swift test</code>：退出码 0，Swift Testing 525 条、XCTest 9 条全部通过，其中本组件 49 条。审查后补的测试在修复前的三个版本上分别失败 11、7、1 条。</li>
+    <li>打开全部 trait 的 <code>swift build</code>：退出码 0。</li>
+    <li>Dock 图标：窗口开着时 <code>Foreground</code>，关窗后 <code>UIElement</code>，再次打开后 <code>Foreground</code>；状态栏图标隐藏时也一样。</li>
+    <li>反证：把「推迟一轮」换成 <code>DispatchQueue.main.async</code>，退出途中就多出 <code>asked: lastDocumentClosed</code>、<code>Welcome main</code>。</li>
+    <li>没做：以登录项启动时不问 delegate，只有代码依据。</li>
+  </ul>
 </section>
 
 <section id="design">
@@ -432,7 +440,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li>App 隐藏着又没有窗口时，AppKit 会接着问「要不要新建」。控制器看当前 Apple event 是不是 <code>kAEReopenApplication</code>，分清再次打开与启动。</li>
         <li><code>.untitledDocument</code>：在「要不要新建」的回调里返回 <code>true</code> 由 AppKit 新建；其余时机调 <code>openUntitledDocumentAndDisplay(true)</code>，出错用 <code>presentError(_:)</code> 报告，用户取消除外。</li>
         <li>Dock 图标：观察 <code>didBecomeMain</code>、<code>didChangeOcclusionState</code>、<code>willClose</code> 后重新清点。去掉图标推迟一轮再确认，所以正在关的窗口不必另外排除。</li>
-        <li>最后一份文档关闭：推迟一轮；仍有文档窗口或别的主窗口开着、或正在退出时不问；App 被隐藏时等到取消隐藏再判断。</li><li>「推迟一轮」只在默认运行循环模式里执行：退出时 AppKit 先关掉所有文档，再问 App 能不能退；App 回答稍后再说时，它在模态面板模式里等。用主队列推迟，退出途中就会弹出欢迎窗口。</li><li><code>shouldOpenUntitledDocument()</code> 也先找已有的主窗口：AppKit 找不到窗口才来问，可它不把面板和移出屏幕的窗口算在内。</li><li>先记下要显示的窗口，再显示它：窗口显示时同步成为 main，晚一步，欢迎窗口会把自己当成别的窗口关掉。</li>
+        <li>最后一份文档关闭：推迟一轮；仍有文档窗口或别的主窗口开着、或正在退出时不问；App 被隐藏时等到取消隐藏再判断。</li><li>「推迟一轮」只在默认运行循环模式里执行：App 可以在 <code>applicationShouldTerminate(_:)</code> 里关掉文档、回答 <code>.terminateLater</code>，AppKit 随后在模态面板模式里等答复。用主队列推迟，退出途中就会弹出欢迎窗口。</li><li><code>shouldOpenUntitledDocument()</code> 也先找已有的主窗口：AppKit 找不到窗口才来问，可它不把面板和移出屏幕的窗口算在内。</li><li>先记下要显示的窗口，再显示它：窗口显示时同步成为 main，晚一步，欢迎窗口会把自己当成别的窗口关掉。</li>
         <li>测试入口：窗口清单、激活、Dock 图标、当前 Apple event、「推迟一轮」与通知中心经内部构造器传入。</li>
       </ul>
     </div>
@@ -451,13 +459,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="research">
   <h2>调研</h2>
   <details>
-    <summary>AppKit 与 SwiftUI 27.2 的行为（读代码得出，没有运行验证）</summary>
+    <summary>AppKit 与 SwiftUI 27.2 的行为（读代码得出；SwiftUI 与以登录项启动的部分没有实测）</summary>
     <div class="details-body">
       <p>dyld shared cache UUID <code>b411828b445038e3973aafe7b7b5bef5</code>，地址都属于这一份。</p>
       <ul>
         <li><strong>再次打开</strong>（<code>_handleAEReopen:</code>，<code>0x18A551040</code>）：有模态窗口时不问 delegate；返回 <code>false</code> 后 AppKit 什么都不做，也不激活；返回 <code>true</code> 时有窗口就激活，没有就走「新建无标题文档」。</li>
         <li><strong><code>hasVisibleWindows</code></strong>（<code>0x18A4FA220</code>）：可见、最小化或随 App 隐藏的 <code>NSWindow</code> 都算，面板不算；状态栏图标的窗口给自己标了「不算」。不区分文档窗口与设置窗口。</li>
-        <li><strong>启动</strong>（<code>_handleAEOpenEvent:</code>，<code>0x18A401DF8</code>）：以登录项启动、已打开文件、已有窗口时，都不请求新建。</li>
+        <li><strong>启动</strong>（<code>_handleAEOpenEvent:</code>，<code>0x18A401DF8</code>）：以登录项启动、已打开文件、已有窗口时，都不请求新建；有窗口状态要恢复、App 又不在前台时也不请求（实测，窗口设 <code>isRestorable = false</code> 可以避开）。</li>
         <li><strong>新建请求</strong>（<code>_doOpenUntitled</code>，<code>0x18A56CC1C</code>）：先问 App 的两个回调，不看有没有文档类型。只有启动与再次打开会调它。</li>
         <li><strong>SwiftUI 生命周期</strong>：再次打开会转给适配的 delegate；「要不要新建」由 SwiftUI 自己回答，随后显示初始窗口。所以主场景是 <code>Window</code> 的 App 很可能本来就能恢复窗口（推测，没有实测）。</li>
       </ul>
@@ -494,13 +502,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li>SwiftUI 生命周期的 App 先实测再定：系统可能已经会恢复窗口。</li>
     <li>RuntimeViewer 换用：删掉自己的 <code>WindowLifecycleController</code> 与 <code>WelcomeWindowPolicy</code>。</li>
     <li>两个项目模板换用。</li>
+    <li>示例程序的 <code>swift-tree-sitter</code> 依赖要换写法：上游删掉了 <code>0.25.0</code> 这个标签，没有缓存的机器编不出示例。</li>
   </ul>
 </section>
 
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>8 条，最近一条：旁边还有主窗口时，关掉最后一份文档不问</summary>
+    <summary>11 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -514,6 +523,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-30</td><td>最后一份文档关闭时不激活 App</td><td>文档可能在用户使用别的 App 时关闭，激活会把用户拉过来</td></tr>
           <tr><td class="numeric">2026-12-30</td><td>插件版本用 1.14.0</td><td>1.13.0 已被另一项还没提交的改动占用</td></tr>
           <tr><td class="numeric">2026-12-30</td><td>旁边还有主窗口时，关掉最后一份文档不问</td><td>这时并不是「没有窗口」，再弹欢迎窗口是多余的</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>步骤 3 的退出验收改了预期顺序，示例改为自己先关文档</td><td>原以为 AppKit 先关文档再问能不能退，实测相反；示例自己关，才测得到退出途中不弹窗</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>状态恢复挡住启动询问，只写进指南，不在控制器里补</td><td>把窗口设成不恢复即可避开，再次打开不受影响；补问要自己判断是不是以登录项启动，又会与系统恢复的窗口重复</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>实现完成，待用户看过后收尾</td><td>三轮审查与各步验收做完；配套文档已写，术语「主窗口」已收录</td></tr>
         </tbody>
       </table>
       </div>

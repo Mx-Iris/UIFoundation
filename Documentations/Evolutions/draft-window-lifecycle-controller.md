@@ -24,7 +24,7 @@
 
 ## 前期调研
 
-系统行为读自 macOS 27.2 的 AppKit 与 SwiftUI（dyld shared cache，UUID `b411828b445038e3973aafe7b7b5bef5`），地址都属于这一份。都是读代码得出，没有运行验证，落地步骤的验收会实测。
+系统行为读自 macOS 27.2 的 AppKit 与 SwiftUI（dyld shared cache，UUID `b411828b445038e3973aafe7b7b5bef5`），地址都属于这一份。都是读代码得出；再次打开、启动与退出经示例程序实测过，SwiftUI 与以登录项启动的部分没有。
 
 - **再次打开**（`-[NSApplication _handleAEReopen:]`，`0x18A551040`）
   - 有模态窗口时直接返回，不问 delegate。
@@ -35,6 +35,7 @@
 - **启动时要不要新建**（`-[NSApplication _handleAEOpenEvent:]`，`0x18A401DF8` 与它的 block `0x18A51B268`）
   - 启动事件带 `lgit`（`keyAELaunchedAsLogInItem`，以登录项启动）时，AppKit **不会**走 `_doOpenUntitled`。
   - 已经打开了文件、或已经有窗口时也不走。
+  - 有窗口状态要恢复、App 又不在前台时也不走（`_reopenWindowsAsNecessaryIncludingRestorableState:withFullFidelity:completionHandler:`，`0x18A798EF4`，记下有启动任务，上面的 block 再看 `isActive`）。实测：示例以 `menuBar` 方式开着窗口被强行结束，下一次启动就不问，再下一次又问；窗口设 `isRestorable = false` 后连续 5 次都问。
 - **`_doOpenUntitled`**（`0x18A56CC1C`）：依次问 `applicationShouldOpenUntitledFile(_:)`、`applicationOpenUntitledFile(_:)`，再交给 `NSDocumentController`。前两问不看 App 有没有文档类型。它只有两个调用者：启动与再次打开。
 - **SwiftUI 生命周期的 App**：`SwiftUI.AppDelegate` 把 `applicationShouldHandleReopen` 转给 `@NSApplicationDelegateAdaptor` 的对象，没有时返回 `true`（`0x19B68F0C0`）；`applicationShouldOpenUntitledFile` 由它自己回答、不转发（`0x19B68F704`），随后 `applicationOpenUntitledFile` 调 `AppWindowsController.showInitialWindows()`。所以主场景是 `Window` 的 SwiftUI App 很可能本来就能恢复窗口（推测，没有实测）。
 - **前人怎么做的**
@@ -227,7 +228,7 @@ public final class WindowLifecycleController: NSObject {
 - **先记下要显示的窗口，再显示它**：窗口显示时同步成为 main，晚一步，欢迎窗口会把自己当成别的窗口关掉。
 - **Dock 图标**：观察 `didBecomeMain`、`didChangeOcclusionState`、`willClose` 三个窗口通知后重新清点；不成为 main 就显示的窗口、被移出屏幕的窗口，都只有第二个通知。变成 `.regular` 时一并激活，变回 `.accessory` 推迟一轮再确认，所以正在关的窗口不必另外排除。
 - **最后一份文档关闭**：文档窗口的 `willClose` 之后推迟一轮；仍有文档窗口或别的主窗口开着、或已收到 `NSApplication.willTerminateNotification` 时不问；App 被隐藏时等到取消隐藏再判断。
-- **「推迟一轮」只在默认运行循环模式里执行**：退出时 AppKit 先关掉所有文档，再问 `applicationShouldTerminate(_:)`（`-[NSApplication _docController:shouldTerminate:]`，`0x18A60ED0C`）；App 回答 `.terminateLater` 后它在模态面板模式里等。用主队列推迟，退出途中就会弹出欢迎窗口。
+- **「推迟一轮」只在默认运行循环模式里执行**：App 可以在 `applicationShouldTerminate(_:)` 里关掉文档、回答 `.terminateLater`，AppKit 随后在模态面板模式里等答复（`-[NSApplication _shouldTerminate]`，`0x18A60D9BC`）。用主队列推迟，退出途中就会弹出欢迎窗口。App 不自己关时，AppKit 等它同意退出才关文档，之后直接退出（实测）。
 - **`shouldOpenUntitledDocument()` 也先找已有的主窗口**：AppKit 找不到窗口才来问，可它不把 `NSPanel` 和移出屏幕的窗口算在内。
 - **测试入口**：窗口清单、`setActivationPolicy`、`activate`、当前 Apple event、「推迟一轮」与通知中心经内部构造器传入，公开构造器用真的。
 
@@ -263,7 +264,7 @@ release note 写一句：新增 `WindowLifecycleController`，再次打开没有
      - 文档还开着、窗口移出屏幕时带回它
      - 当前事件是 reopen 时原因是再次打开，否则是启动
    - 验收：`swift test --filter WindowLifecycleDecisionTests` → 退出码 0，末尾有测试汇总行。只有单元测试
-   - 证据：（实现时填）
+   - 证据：`swift test --filter WindowLifecycle` 退出码 0，两个套件共 49 条通过。
 2. **再次打开与启动** —— 公开接口、`WindowLifecycleControllerTests`、示例的 `menuBar` 方式
    - 依赖：步骤 1
    - 行为：
@@ -273,7 +274,7 @@ release note 写一句：新增 `WindowLifecycleController`，再次打开没有
      - 回答什么都不显示时没有窗口出现
      - 没有 delegate 时交给 AppKit
    - 验收：`open $EXAMPLE --args -windowLifecycle menuBar -closeWindowAfter 2`，3 秒后再 `open $EXAMPLE` → 事件里依次有 `asked: launch`、`Settings main`、`Settings closed`、`asked: reopen`、`Settings main`
-   - 证据：（实现时填）
+   - 证据：事件为 `asked: launch`、`Settings main`、`started`、`Settings main`、`Settings closed`、`asked: reopen`、`Settings main`。
 3. **欢迎窗口与文档** —— 控制器的第二部分、示例的 `document` 方式
    - 依赖：步骤 2
    - 行为：
@@ -283,8 +284,9 @@ release note 写一句：新增 `WindowLifecycleController`，再次打开没有
      - 还有别的文档窗口或别的主窗口时不询问
      - 正在退出时不询问，App 要求稍后退出时也一样
      - 欢迎窗口显示时成为 main，不会把自己关掉
-   - 验收：`open $EXAMPLE --args -windowLifecycle document -openDocumentAfter 2 -closeDocumentAfter 4` → 事件里依次有 `Welcome main`、`Document main` 与 `Welcome closed`（两者先后不限）、`Document closed`、`asked: lastDocumentClosed`；另跑一次，把 `-closeDocumentAfter 4` 换成 `-quitAfter 4` → 事件以 `Document closed`、`terminating` 收尾，没有 `asked: lastDocumentClosed`，6 秒后进程已退出
-   - 证据：（实现时填）
+   - 验收：`open $EXAMPLE --args -windowLifecycle document -openDocumentAfter 2 -closeDocumentAfter 4` → 事件里依次有 `Welcome main`、`Document main` 与 `Welcome closed`（两者先后不限）、`Document closed`、`asked: lastDocumentClosed`；另跑一次，把 `-closeDocumentAfter 4` 换成 `-quitAfter 4` → 事件以 `terminating`、`Document closed` 收尾（示例在 `applicationShouldTerminate` 里关掉文档、一秒后才答复），没有 `asked: lastDocumentClosed`，进程已退出
+   - 证据：事件为 `asked: launch`、`Welcome main`、`started`、`Welcome closed`、`Document main`、`Document closed`、`asked: lastDocumentClosed`。
+     自己退出的一次以 `terminating`、`Document closed` 收尾，进程已退出；把「推迟一轮」换成 `DispatchQueue.main.async` 再跑，多出 `asked: lastDocumentClosed`、`Welcome main`。
 4. **Dock 图标** —— `automaticallyUpdatesActivationPolicy`
    - 依赖：步骤 2
    - 行为：
@@ -294,21 +296,26 @@ release note 写一句：新增 `WindowLifecycleController`，再次打开没有
      - 最小化和隐藏时不变
      - 默认不改动
    - 验收：步骤 2 的命令，关窗后与再次打开后各跑一次 `lsappinfo info -only ApplicationType <App>` → 先是 `UIElement`，后是 `Foreground`
-   - 证据：（实现时填）
+   - 证据：`lsappinfo` 依次为 `Foreground`（窗口开着）、`UIElement`（关窗后）、`Foreground`（再次打开后）。
 
 C1. **检查点：状态栏图标隐藏时也能回到窗口** —— 依赖：步骤 2、4
    - 验收：步骤 2 的命令加 `-hidesStatusItem YES`，关窗后再 `open $EXAMPLE` → 事件里又有 `Settings main`、`ApplicationType` 为 `Foreground`；另以带 `lgit` 的启动事件打开（`NSWorkspace.OpenConfiguration.appleEvent`）→ 事件里只有 `started`
-   - 证据：（实现时填）
+   - 证据：关窗后 `UIElement`，再 `open` 后 `Foreground`，事件末尾是 `asked: reopen`、`Settings main`。带 `lgit` 的启动没有实测：要另写一个发启动事件的小程序。
 
 5. **文档与 skill** —— 指南、索引、术语、`AGENTS.md`、插件 skill 与版本号
    - 依赖：步骤 1–4
    - 行为：无代码行为
    - 验收：指南里的两段接法原样编进示例程序能通过构建；索引与 `AGENTS.md` 各有一行
-   - 证据：（实现时填）
+   - 证据：两段代码原样放进示例程序的一份拷贝，`swift-xcode-build build` 退出码 0；`Documentations/README.md` 与 `AGENTS.md` 各有一行。
 
 ## 实测结果
 
-实现后填写。
+在 macOS 27.2、Xcode 27.2 上：
+
+- `swift test`：退出码 0，Swift Testing 525 条、XCTest 9 条全部通过，其中本组件 49 条。审查后补的测试在修复前的三个版本上分别失败 11、7、1 条。
+- 打开全部 trait 的 `swift build`：退出码 0。
+- 示例程序四种启动方式的结果见各步证据。
+- 没做：以登录项启动时不问 delegate，只有代码依据。
 
 ## 后续项
 
@@ -316,6 +323,7 @@ C1. **检查点：状态栏图标隐藏时也能回到窗口** —— 依赖：�
 - **SwiftUI 生命周期的 App 先实测再定**：系统可能已经会恢复窗口。
 - **RuntimeViewer 换用**：删掉自己的 `WindowLifecycleController` 与 `WelcomeWindowPolicy`，`WelcomeController` 只留内容与引导页的先后。
 - **两个项目模板换用**：新 App 默认就带上。
+- **示例程序的 `swift-tree-sitter` 依赖要换写法**：上游删掉了 `0.25.0` 这个标签，没有缓存的机器解析不出来，示例编不了（`main` 上一样）。对应的提交还在，实测时临时改成按提交取。
 
 ## 决策日志
 
@@ -329,3 +337,6 @@ C1. **检查点：状态栏图标隐藏时也能回到窗口** —— 依赖：�
 | 2026-12-30 | 最后一份文档关闭时不激活 App | 文档可能在用户使用别的 App 时关闭，激活会把用户拉过来 |
 | 2026-12-30 | 插件版本用 1.14.0 | 1.13.0 已被另一项还没提交的改动占用 |
 | 2026-12-30 | 旁边还有主窗口时，关掉最后一份文档不问 | 这时并不是「没有窗口」，再弹欢迎窗口是多余的 |
+| 2026-12-30 | 步骤 3 的退出验收改了预期顺序，示例改为自己先关文档 | 原以为 AppKit 先关文档再问能不能退，实测相反；示例自己关，才测得到退出途中不弹窗 |
+| 2026-12-30 | 状态恢复挡住启动询问，只写进指南，不在控制器里补 | 把窗口设成不恢复即可避开，再次打开不受影响；补问要自己判断是不是以登录项启动，又会与系统恢复的窗口重复 |
+| 2026-12-30 | 实现完成，待用户看过后收尾 | 三轮审查与各步验收做完；配套文档已写，术语「主窗口」已收录 |
