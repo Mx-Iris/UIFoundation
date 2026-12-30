@@ -46,8 +46,8 @@ public struct ViewportWindowingPolicy: Sendable, Equatable {
     /// the main thread for missing rows, in one turn of the run loop. Default 8,
     /// half a frame at 60 Hz. `0` never waits.
     ///
-    /// It waits only for a source whose latest window took no longer than what
-    /// is left of this. The table then has the rows at once, instead of laying
+    /// It waits only for a source whose latest window arrived within what is
+    /// left of this. The table then has the rows at once, instead of laying
     /// out placeholders first and the rows a moment later, which takes it twice
     /// the work on every step of a drag. The rows are still fetched in the
     /// background, so a window that takes longer than the ones before it costs

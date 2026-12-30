@@ -33,7 +33,7 @@ controller.setSource(WindowedRowSource.rowByRow(totalCount: entries.count) { ind
 
 // The delegate makes the cells:
 func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-    let logRow = controller.row(atDisplayedRow: row)   // the placeholder until its window arrives
+    let logRow = controller.row(atDisplayedRow: row)   // the placeholder until its window arrives, unless that is quick
     ...
 }
 ```

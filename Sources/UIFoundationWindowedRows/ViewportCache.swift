@@ -75,8 +75,8 @@ public final class ViewportCache<Row: Sendable> {
     private var evictionCount: Int = 0
     private var lastFetchDurationMillis: Double = 0.0
 
-    /// How long the latest window took to fetch, wherever it was fetched; `nil`
-    /// before the first one.
+    /// How long the latest window took to arrive, from when it was asked for: a
+    /// fetch may have to wait for a thread. `nil` before the first one.
     private var latestWindowDurationMillis: Double?
 
     /// How long `row(at:)` has waited in this turn of the run loop.
@@ -380,12 +380,12 @@ public final class ViewportCache<Row: Sendable> {
         // The interval runs from scheduling to the insert on the main actor:
         // how long the user sees placeholders for this window.
         let fetchInterval = #signpost(.begin, "window_fetch_async", "range=\(range.lowerBound)..<\(range.upperBound)")
+        let requestTime = ProcessInfo.processInfo.systemUptime
         // Detached, not a plain `Task`: a plain one would inherit the caller's
         // main-actor isolation and fetch on the main thread.
         Task.detached(priority: .userInitiated) { [weak self, source] in
-            let fetchStart = ProcessInfo.processInfo.systemUptime
             let rows = source.fetch(range)
-            let elapsedMillis = (ProcessInfo.processInfo.systemUptime - fetchStart) * 1_000
+            let elapsedMillis = (ProcessInfo.processInfo.systemUptime - requestTime) * 1_000
             delivery.deliver(rows)
             source.prewarm(range)
             await MainActor.run { [weak self] in
