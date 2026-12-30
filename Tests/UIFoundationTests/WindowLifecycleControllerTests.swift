@@ -1,0 +1,292 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+
+import Testing
+import AppKit
+@testable import UIFoundationAppKit
+
+/// Drives the controller with windows that never go on screen: each says by itself whether it is
+/// visible, and the app around them is a stand-in.
+@Suite("WindowLifecycleController", .serialized)
+@MainActor
+struct WindowLifecycleControllerTests {
+    // MARK: Opening the app again
+
+    @Test("without a primary window, opening the app again shows the delegate's window and activates the app")
+    func reopeningShowsTheWindow() {
+        let application = StubApplication()
+        let windowController = NSWindowController(window: StubWindow())
+        application.presentation = .window(windowController)
+
+        #expect(application.controller.handleReopen() == false)
+        #expect(application.askedReasons == [.reopen])
+        #expect(windowController.window?.isVisible == true)
+        #expect(application.isActive)
+    }
+
+    @Test("a visible primary window leaves the reopen to AppKit")
+    func reopeningWithAVisibleWindow() {
+        let application = StubApplication()
+        application.windows = [StubWindow(isShown: true)]
+
+        #expect(application.controller.handleReopen())
+        #expect(application.askedReasons.isEmpty)
+    }
+
+    @Test("a miniaturized window comes back, and nobody is asked")
+    func reopeningWithAMiniaturizedWindow() {
+        let application = StubApplication()
+        let window = StubWindow(isInDock: true)
+        application.windows = [window]
+
+        #expect(application.controller.handleReopen() == false)
+        #expect(window.isVisible)
+        #expect(!window.isMiniaturized)
+        #expect(application.askedReasons.isEmpty)
+        #expect(application.isActive)
+    }
+
+    @Test("the ordered out window of an open document comes back, though a settings window is visible")
+    func reopeningWithAnOrderedOutDocument() {
+        let application = StubApplication(declaresDocumentTypes: true)
+        let settingsWindow = StubWindow(isShown: true)
+        let document = NSDocument()
+        let documentWindow = StubWindow()
+        document.addWindowController(NSWindowController(window: documentWindow))
+        application.windows = [settingsWindow, documentWindow]
+
+        #expect(application.controller.handleReopen() == false)
+        #expect(documentWindow.isVisible)
+        #expect(application.askedReasons.isEmpty)
+    }
+
+    @Test("a hidden app is left to AppKit")
+    func reopeningAHiddenApplication() {
+        let application = StubApplication()
+        application.isHidden = true
+
+        #expect(application.controller.handleReopen())
+        #expect(application.askedReasons.isEmpty)
+    }
+
+    @Test("without a delegate everything is left to AppKit")
+    func withoutADelegate() {
+        let application = StubApplication()
+        application.controller.delegate = nil
+
+        #expect(application.controller.handleReopen())
+        #expect(application.controller.shouldOpenUntitledDocument())
+    }
+
+    @Test("an answer of nothing shows nothing and does not activate the app")
+    func showingNothing() {
+        let application = StubApplication()
+        application.presentation = .nothing
+
+        #expect(application.controller.handleReopen() == false)
+        #expect(!application.isActive)
+    }
+
+    @Test("a window made on the spot is kept while it shows")
+    func keepsTheWindowController() {
+        let application = StubApplication()
+        weak var windowController: NSWindowController?
+        autoreleasepool {
+            let madeOnTheSpot = NSWindowController(window: StubWindow())
+            windowController = madeOnTheSpot
+            application.presentation = .window(madeOnTheSpot)
+            _ = application.controller.handleReopen()
+            application.presentation = .nothing
+        }
+        #expect(windowController != nil)
+    }
+
+    // MARK: Launching
+
+    @Test("launching asks for the launch, and keeps AppKit from opening a document")
+    func launching() {
+        let application = StubApplication()
+        application.presentation = .custom { application.customPresentationCount += 1 }
+
+        #expect(application.controller.shouldOpenUntitledDocument() == false)
+        #expect(application.askedReasons == [.launch])
+        #expect(application.customPresentationCount == 1)
+        #expect(application.isActive)
+    }
+
+    @Test("an untitled document at launch is AppKit's to open")
+    func launchingWithAnUntitledDocument() {
+        let application = StubApplication()
+        application.presentation = .untitledDocument
+
+        #expect(application.controller.shouldOpenUntitledDocument())
+        #expect(application.openedDocumentCount == 0)
+    }
+
+    @Test("an untitled document on reopening is the controller's to open")
+    func reopeningWithAnUntitledDocument() {
+        let application = StubApplication()
+        application.presentation = .untitledDocument
+
+        #expect(application.controller.handleReopen() == false)
+        #expect(application.openedDocumentCount == 1)
+    }
+
+    @Test("a request that comes with the reopen event asks for the reopen")
+    func untitledRequestWhileReopening() {
+        let application = StubApplication()
+        application.presentation = .nothing
+        application.currentAppleEvent = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kCoreEventClass),
+            eventID: AEEventID(kAEReopenApplication),
+            targetDescriptor: nil,
+            returnID: AEReturnID(kAutoGenerateReturnID),
+            transactionID: AETransactionID(kAnyTransactionID)
+        )
+
+        #expect(application.controller.shouldOpenUntitledDocument() == false)
+        #expect(application.askedReasons == [.reopen])
+    }
+
+    // MARK: Later
+
+    @Test("a request put off is asked again, once, when it is resumed")
+    func resuming() {
+        let application = StubApplication()
+        application.presentation = .later
+        #expect(application.controller.shouldOpenUntitledDocument() == false)
+        #expect(!application.isActive)
+
+        let windowController = NSWindowController(window: StubWindow())
+        application.presentation = .window(windowController)
+        application.controller.resumePendingPresentation()
+        application.controller.resumePendingPresentation()
+
+        #expect(application.askedReasons == [.launch, .launch])
+        #expect(windowController.window?.isVisible == true)
+    }
+
+    @Test("a request put off is dropped when a primary window came up in the meantime")
+    func resumingTooLate() {
+        let application = StubApplication()
+        application.presentation = .later
+        _ = application.controller.handleReopen()
+
+        application.windows = [StubWindow(isShown: true)]
+        application.controller.resumePendingPresentation()
+        application.windows = []
+        application.controller.resumePendingPresentation()
+
+        #expect(application.askedReasons == [.reopen])
+    }
+
+    // MARK: Primary windows
+
+    @Test("without document types every titled window is primary, and no panel or borderless window")
+    func primaryWindowsWithoutDocuments() {
+        let application = StubApplication()
+        application.presentation = .nothing
+        let panel = NSPanel(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+
+        #expect(application.isPrimaryByDefault(StubWindow()))
+        #expect(!application.isPrimaryByDefault(StubWindow(styleMask: .borderless)))
+        #expect(!application.isPrimaryByDefault(panel))
+    }
+
+    @Test("with document types only a document's window is primary")
+    func primaryWindowsWithDocuments() {
+        let application = StubApplication(declaresDocumentTypes: true)
+        let document = NSDocument()
+        let documentWindow = StubWindow()
+        document.addWindowController(NSWindowController(window: documentWindow))
+
+        #expect(application.isPrimaryByDefault(documentWindow))
+        #expect(!application.isPrimaryByDefault(StubWindow()))
+    }
+
+    @Test("a window the controller showed is primary, whatever the default says")
+    func presentedWindowIsPrimary() {
+        let application = StubApplication(declaresDocumentTypes: true)
+        let window = StubWindow()
+        application.windows = [window]
+        application.presentation = .window(NSWindowController(window: window))
+        _ = application.controller.handleReopen()
+
+        #expect(application.controller.handleReopen())
+        #expect(application.askedReasons == [.reopen])
+    }
+}
+
+// MARK: - Stand-ins
+
+/// The app and its delegate in one: what the controller sees of the app, and what it did to it.
+@MainActor
+private final class StubApplication: WindowLifecycleController.Delegate {
+    var windows: [NSWindow] = []
+    var isHidden = false
+    var currentAppleEvent: NSAppleEventDescriptor?
+    var presentation: WindowLifecycleController.Presentation = .nothing
+
+    private(set) var askedReasons: [WindowLifecycleController.PresentationReason] = []
+    private(set) var isActive = false
+    private(set) var openedDocumentCount = 0
+    var customPresentationCount = 0
+
+    private let declaresDocumentTypes: Bool
+
+    private(set) lazy var controller = WindowLifecycleController(
+        delegate: self,
+        environment: WindowLifecycleController.Environment(
+            windows: { [unowned self] in windows },
+            isApplicationHidden: { [unowned self] in isHidden },
+            currentAppleEvent: { [unowned self] in currentAppleEvent },
+            declaresDocumentTypes: declaresDocumentTypes,
+            activate: { [unowned self] in isActive = true },
+            openUntitledDocument: { [unowned self] in openedDocumentCount += 1 }
+        )
+    )
+
+    init(declaresDocumentTypes: Bool = false) {
+        self.declaresDocumentTypes = declaresDocumentTypes
+    }
+
+    func windowLifecycleController(
+        _ controller: WindowLifecycleController,
+        presentationFor reason: WindowLifecycleController.PresentationReason
+    ) -> WindowLifecycleController.Presentation {
+        askedReasons.append(reason)
+        return presentation
+    }
+
+    /// What the protocol's default implementation answers.
+    func isPrimaryByDefault(_ window: NSWindow) -> Bool {
+        windowLifecycleController(controller, isPrimaryWindow: window)
+    }
+}
+
+/// A window that stays off screen and says it is where it was put.
+private final class StubWindow: NSWindow {
+    private var isShown: Bool
+    private var isInDock: Bool
+
+    init(isShown: Bool = false, isInDock: Bool = false, styleMask: NSWindow.StyleMask = [.titled, .closable, .miniaturizable]) {
+        self.isShown = isShown
+        self.isInDock = isInDock
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: styleMask, backing: .buffered, defer: true)
+        isReleasedWhenClosed = false
+    }
+
+    override var isVisible: Bool { isShown }
+    override var isMiniaturized: Bool { isInDock }
+
+    override func makeKeyAndOrderFront(_ sender: Any?) { isShown = true }
+    override func orderFront(_ sender: Any?) { isShown = true }
+
+    override func deminiaturize(_ sender: Any?) {
+        isInDock = false
+        isShown = true
+    }
+
+    override func close() { isShown = false }
+}
+
+#endif
