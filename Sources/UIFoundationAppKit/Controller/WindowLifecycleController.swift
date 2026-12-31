@@ -141,6 +141,8 @@ public final class WindowLifecycleController: NSObject {
     /// Whether the user launched the app, it has no Dock icon of its own, and it has not been in front
     /// since: the system does not bring such an app forward, so it does so itself.
     private var isComingForward = false
+    /// Whether the app was in front as it got its Dock icon, when the menu bar stays that of the app before.
+    private var mayLackMenuBar = false
     /// Whether a document had a window when the windows were last looked at.
     private var hadDocumentWindow = false
     private var isTerminating = false
@@ -331,6 +333,25 @@ public final class WindowLifecycleController: NSObject {
         environment.activate(true)
     }
 
+    /// Takes the menu bar for an app that was in front before it had a Dock icon.
+    ///
+    /// The system settles whose menu bar shows as an app comes to the front, and passes over one without a
+    /// Dock icon. The icon that comes after that changes nothing, and neither does asking to be active: the
+    /// app is in front already. So the front has to change hands once, and not before a window is on the
+    /// screen, without which the app would not get it back.
+    private func takeMenuBarWithWindow() {
+        guard mayLackMenuBar, !environment.isApplicationHidden(), hasOpenPrimaryWindow else { return }
+        mayLackMenuBar = false
+        environment.performLater { [weak self] in
+            guard let self,
+                  hasOpenPrimaryWindow,
+                  environment.isFrontmostApplication(),
+                  !environment.ownsMenuBar()
+            else { return }
+            environment.takeMenuBar()
+        }
+    }
+
     // MARK: - The Dock icon
 
     private func updateActivationPolicy() {
@@ -350,6 +371,7 @@ public final class WindowLifecycleController: NSObject {
     private func addDockIcon() {
         guard automaticallyUpdatesActivationPolicy, environment.activationPolicy() != .regular else { return }
         environment.setActivationPolicy(.regular)
+        mayLackMenuBar = environment.isFrontmostApplication()
     }
 
     private func removeDockIconWithoutPrimaryWindow() {
@@ -359,6 +381,7 @@ public final class WindowLifecycleController: NSObject {
               environment.activationPolicy() == .regular
         else { return }
         environment.setActivationPolicy(.accessory)
+        mayLackMenuBar = false
     }
 
     // MARK: - Following the windows
@@ -367,6 +390,7 @@ public final class WindowLifecycleController: NSObject {
         noteDocumentWindows()
         updateActivationPolicy()
         comeForwardWithWindow()
+        takeMenuBarWithWindow()
 
         guard closesPresentedWindowForAnother,
               let presentedWindowController,
@@ -382,6 +406,7 @@ public final class WindowLifecycleController: NSObject {
         noteDocumentWindows()
         updateActivationPolicy()
         comeForwardWithWindow()
+        takeMenuBarWithWindow()
     }
 
     @objc private func applicationDidBecomeActive(_ notification: Notification) {
