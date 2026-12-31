@@ -470,6 +470,7 @@ extension WindowLifecycleController {
     struct Environment {
         var windows: () -> [NSWindow]
         var isApplicationHidden: () -> Bool
+        var isApplicationActive: () -> Bool
         var currentAppleEvent: () -> NSAppleEventDescriptor?
         var declaresDocumentTypes: Bool
         /// Whether the app's `Info.plist` has it launched without a Dock icon, whatever it does after that.
@@ -492,6 +493,7 @@ extension WindowLifecycleController {
             Environment(
                 windows: { NSApplication.shared.windows },
                 isApplicationHidden: { NSApplication.shared.isHidden },
+                isApplicationActive: { NSApplication.shared.isActive },
                 currentAppleEvent: { NSAppleEventManager.shared().currentAppleEvent },
                 declaresDocumentTypes: Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes") != nil,
                 launchesWithoutDockIcon: ["LSUIElement", "LSBackgroundOnly"].contains { key in

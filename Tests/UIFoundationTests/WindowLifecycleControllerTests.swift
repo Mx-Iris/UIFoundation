@@ -225,6 +225,21 @@ struct WindowLifecycleControllerTests {
         #expect(application.activations == [.ignoringOtherApps])
     }
 
+    @Test("a menu bar app that was in front before AppKit asked does not insist on it for a window that shows later")
+    func launchingAMenuBarAppThatWasInFront() {
+        let application = StubApplication()
+        // It showed an alert as it was launching, say, and the user has gone to another app since.
+        application.isActive = true
+        application.presentation = .later
+        _ = application.controller.shouldOpenUntitledDocument()
+        application.isActive = false
+
+        application.presentation = .window(NSWindowController(window: StubWindow()))
+        application.controller.resumePendingPresentation()
+        application.showOwnWindow()
+        #expect(application.activations == [.cooperative])
+    }
+
     @Test("a menu bar app that shows nothing as it is launched stays behind, and does not push in front with a window later")
     func launchingAMenuBarAppWithNothingToShow() {
         let application = StubApplication()
@@ -248,6 +263,7 @@ struct WindowLifecycleControllerTests {
 
     @Test("a menu bar app comes to the front with a primary window it already had when it is launched")
     func launchingAMenuBarAppBesideItsWindow() {
+        // AppKit asks beside a panel, which it does not count, and an app may count one as primary.
         let withWindow = StubApplication()
         withWindow.windows = [StubWindow(isShown: true)]
         #expect(withWindow.controller.shouldOpenUntitledDocument() == false)
@@ -799,6 +815,7 @@ private final class StubApplication: WindowLifecycleController.Delegate {
         environment: WindowLifecycleController.Environment(
             windows: { [unowned self] in windows },
             isApplicationHidden: { [unowned self] in isHidden },
+            isApplicationActive: { [unowned self] in isActive },
             currentAppleEvent: { [unowned self] in currentAppleEvent },
             declaresDocumentTypes: declaresDocumentTypes,
             launchesWithoutDockIcon: launchesWithoutDockIcon,
