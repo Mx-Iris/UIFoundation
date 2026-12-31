@@ -1287,7 +1287,7 @@ private final class StubApplication: WindowLifecycleController.Delegate {
     private let declaresDocumentTypes: Bool
     private let launchesWithoutDockIcon: Bool
 
-    private(set) lazy var controller = WindowLifecycleController(
+    private(set) lazy var controller: WindowLifecycleController = WindowLifecycleController(
         delegate: self,
         environment: WindowLifecycleController.Environment(
             windows: { [unowned self] in windows },
