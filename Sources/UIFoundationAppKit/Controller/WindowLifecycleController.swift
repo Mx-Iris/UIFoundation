@@ -286,7 +286,7 @@ public final class WindowLifecycleController: NSObject {
         addDockIcon()
         // A document can close while the user is in another app, which is no reason to take them out of it.
         guard reason != .lastDocumentClosed else { return }
-        environment.activate()
+        environment.activate(false)
     }
 
     // MARK: - The Dock icon
@@ -296,7 +296,7 @@ public final class WindowLifecycleController: NSObject {
         if hasOpenPrimaryWindow {
             guard environment.activationPolicy() != .regular else { return }
             addDockIcon()
-            environment.activate()
+            environment.activate(false)
         } else {
             // Another window may be about to open, and the icon would go and come back.
             environment.performLater { [weak self] in
@@ -429,7 +429,8 @@ extension WindowLifecycleController {
         var isApplicationHidden: () -> Bool
         var currentAppleEvent: () -> NSAppleEventDescriptor?
         var declaresDocumentTypes: Bool
-        var activate: () -> Void
+        /// Brings the app to the front: when it is `false`, only where the system lets it.
+        var activate: (_ ignoringOtherApps: Bool) -> Void
         var activationPolicy: () -> NSApplication.ActivationPolicy
         var setActivationPolicy: (NSApplication.ActivationPolicy) -> Void
         var openUntitledDocument: () -> Void
@@ -447,7 +448,13 @@ extension WindowLifecycleController {
                 isApplicationHidden: { NSApplication.shared.isHidden },
                 currentAppleEvent: { NSAppleEventManager.shared().currentAppleEvent },
                 declaresDocumentTypes: Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes") != nil,
-                activate: { NSApplication.shared.activate() },
+                activate: { ignoringOtherApps in
+                    if ignoringOtherApps {
+                        NSApplication.shared.activate(ignoringOtherApps: true)
+                    } else {
+                        NSApplication.shared.activate()
+                    }
+                },
                 activationPolicy: { NSApplication.shared.activationPolicy() },
                 setActivationPolicy: { NSApplication.shared.setActivationPolicy($0) },
                 openUntitledDocument: {

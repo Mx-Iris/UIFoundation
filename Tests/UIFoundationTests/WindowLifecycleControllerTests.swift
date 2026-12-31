@@ -147,6 +147,48 @@ struct WindowLifecycleControllerTests {
         #expect(application.askedReasons == [.reopen])
     }
 
+    @Test("a menu bar app comes to the front when it is launched, though the system turns its request down", arguments: [true, false])
+    func launchingAMenuBarApp(updatesActivationPolicy: Bool) {
+        let application = StubApplication()
+        application.controller.automaticallyUpdatesActivationPolicy = updatesActivationPolicy
+        application.presentation = .window(NSWindowController(window: StubWindow()))
+
+        #expect(application.controller.shouldOpenUntitledDocument() == false)
+        #expect(application.activations == [.ignoringOtherApps])
+    }
+
+    @Test("a menu bar app that puts the launch off comes to the front once it shows its window")
+    func launchingAMenuBarAppLater() {
+        let application = StubApplication()
+        application.presentation = .later
+        _ = application.controller.shouldOpenUntitledDocument()
+        #expect(application.activations.isEmpty)
+
+        application.presentation = .window(NSWindowController(window: StubWindow()))
+        application.controller.resumePendingPresentation()
+        #expect(application.activations == [.ignoringOtherApps])
+    }
+
+    @Test("an app with a Dock icon leaves it to the system whether it comes to the front when it is launched")
+    func launchingAnAppWithADockIcon() {
+        let application = StubApplication()
+        application.activationPolicies = [.regular]
+        application.presentation = .window(NSWindowController(window: StubWindow()))
+
+        #expect(application.controller.shouldOpenUntitledDocument() == false)
+        #expect(application.activations == [.cooperative])
+    }
+
+    @Test("a menu bar app leaves it to the system whether it comes to the front when it is opened again")
+    func reopeningAMenuBarApp() {
+        let application = StubApplication()
+        application.controller.automaticallyUpdatesActivationPolicy = true
+        application.presentation = .window(NSWindowController(window: StubWindow()))
+
+        #expect(application.controller.handleReopen() == false)
+        #expect(application.activations == [.cooperative])
+    }
+
     // MARK: Later
 
     @Test("a request put off is asked again, once, when it is resumed")
@@ -635,8 +677,15 @@ private final class StubApplication: WindowLifecycleController.Delegate {
 
     private(set) var askedReasons: [WindowLifecycleController.PresentationReason] = []
     var isActive = false
+    enum Activation {
+        /// The system decides, and turns down an app that was launched without a Dock icon.
+        case cooperative
+        case ignoringOtherApps
+    }
+    /// How the app was brought to the front, each time.
+    private(set) var activations: [Activation] = []
     /// Every activation policy the app was given, in order. It starts as a menu bar app.
-    private(set) var activationPolicies: [NSApplication.ActivationPolicy] = []
+    var activationPolicies: [NSApplication.ActivationPolicy] = []
     private(set) var openedDocumentCount = 0
     var customPresentationCount = 0
 
@@ -649,7 +698,10 @@ private final class StubApplication: WindowLifecycleController.Delegate {
             isApplicationHidden: { [unowned self] in isHidden },
             currentAppleEvent: { [unowned self] in currentAppleEvent },
             declaresDocumentTypes: declaresDocumentTypes,
-            activate: { [unowned self] in isActive = true },
+            activate: { [unowned self] ignoringOtherApps in
+                isActive = true
+                activations.append(ignoringOtherApps ? .ignoringOtherApps : .cooperative)
+            },
             activationPolicy: { [unowned self] in activationPolicies.last ?? .accessory },
             setActivationPolicy: { [unowned self] in activationPolicies.append($0) },
             openUntitledDocument: { [unowned self] in openedDocumentCount += 1 },
