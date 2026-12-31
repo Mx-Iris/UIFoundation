@@ -340,14 +340,12 @@ public final class WindowLifecycleController: NSObject {
     /// app is in front already. So the front has to change hands once, and not before a window is on the
     /// screen, without which the app would not get it back.
     private func takeMenuBarWithWindow() {
-        guard mayLackMenuBar, !environment.isApplicationHidden(), hasOpenPrimaryWindow else { return }
-        mayLackMenuBar = false
+        guard mayLackMenuBar, hasVisiblePrimaryWindow else { return }
         environment.performLater { [weak self] in
-            guard let self,
-                  hasOpenPrimaryWindow,
-                  environment.isFrontmostApplication(),
-                  !environment.ownsMenuBar()
-            else { return }
+            // Until there is such a window the menu bar is still to be taken.
+            guard let self, mayLackMenuBar, !environment.isApplicationHidden(), hasVisiblePrimaryWindow else { return }
+            mayLackMenuBar = false
+            guard environment.isFrontmostApplication(), !environment.ownsMenuBar() else { return }
             environment.takeMenuBar()
         }
     }
@@ -357,9 +355,11 @@ public final class WindowLifecycleController: NSObject {
     private func updateActivationPolicy() {
         guard automaticallyUpdatesActivationPolicy, !environment.isApplicationHidden() else { return }
         if hasOpenPrimaryWindow {
-            guard environment.activationPolicy() != .regular else { return }
-            addDockIcon()
-            environment.activate(isComingForward)
+            if environment.activationPolicy() != .regular {
+                addDockIcon()
+                environment.activate(isComingForward)
+            }
+            takeMenuBarWithWindow()
         } else {
             // Another window may be about to open, and the icon would go and come back.
             environment.performLater { [weak self] in
@@ -390,7 +390,6 @@ public final class WindowLifecycleController: NSObject {
         noteDocumentWindows()
         updateActivationPolicy()
         comeForwardWithWindow()
-        takeMenuBarWithWindow()
 
         guard closesPresentedWindowForAnother,
               let presentedWindowController,
@@ -406,7 +405,6 @@ public final class WindowLifecycleController: NSObject {
         noteDocumentWindows()
         updateActivationPolicy()
         comeForwardWithWindow()
-        takeMenuBarWithWindow()
     }
 
     @objc private func applicationDidBecomeActive(_ notification: Notification) {
@@ -462,6 +460,10 @@ public final class WindowLifecycleController: NSObject {
 
     private var hasOpenPrimaryWindow: Bool {
         environment.windows().lazy.map(state(of:)).contains { $0.isPrimary && $0.isOpen }
+    }
+
+    private var hasVisiblePrimaryWindow: Bool {
+        environment.windows().lazy.map(state(of:)).contains { $0.isPrimary && $0.isVisible }
     }
 
     private func state(of window: NSWindow) -> WindowLifecycleDecision.WindowState {
