@@ -837,6 +837,70 @@ struct WindowLifecycleControllerTests {
         #expect(left.menuBarRequestCount == 0)
     }
 
+    @Test("an app in front that has the Dock icon follow its windows only while one is open takes the menu bar for it")
+    func followingTheWindowsWhileOneIsOpen() {
+        let application = StubApplication(launchesWithoutDockIcon: true)
+        application.isFrontmost = true
+        application.showOwnWindow()
+        application.runLaterBlocks()
+
+        application.controller.automaticallyUpdatesActivationPolicy = true
+        application.runLaterBlocks()
+        #expect(application.menuBarRequestCount == 1)
+    }
+
+    @Test("the menu bar waits for a window on the screen, without which the app would not get the front back")
+    func takingTheMenuBarWaitsForAVisibleWindow() throws {
+        let application = StubApplication(launchesWithoutDockIcon: true)
+        application.controller.automaticallyUpdatesActivationPolicy = true
+        application.isFrontmost = true
+        application.showOwnWindow()
+        let window = try #require(application.windows.first as? StubWindow)
+        window.place(isShown: false, isInDock: true)
+        application.runLaterBlocks()
+        #expect(application.menuBarRequestCount == 0)
+
+        window.place(isShown: true, isInDock: false)
+        application.post(NSWindow.didChangeOcclusionStateNotification, window)
+        application.runLaterBlocks()
+        #expect(application.menuBarRequestCount == 1)
+    }
+
+    @Test("the menu bar waits until a hidden app is back")
+    func takingTheMenuBarWaitsForAHiddenApp() {
+        let application = StubApplication(launchesWithoutDockIcon: true)
+        application.controller.automaticallyUpdatesActivationPolicy = true
+        application.isFrontmost = true
+        application.showOwnWindow()
+        application.isHidden = true
+        application.runLaterBlocks()
+        #expect(application.menuBarRequestCount == 0)
+
+        application.isHidden = false
+        application.post(NSApplication.didUnhideNotification, nil)
+        application.runLaterBlocks()
+        #expect(application.menuBarRequestCount == 1)
+    }
+
+    @Test("a window that closes at once leaves the menu bar where it was, and so does the next one of an app behind")
+    func closingTheWindowBeforeTheMenuBarIsTaken() throws {
+        let application = StubApplication(launchesWithoutDockIcon: true)
+        application.controller.automaticallyUpdatesActivationPolicy = true
+        application.isFrontmost = true
+        application.showOwnWindow()
+        let window = try #require(application.windows.first)
+        application.post(NSWindow.willCloseNotification, window)
+        window.close()
+        application.runLaterBlocks()
+        #expect(application.activationPolicies.last == .accessory)
+
+        application.isFrontmost = false
+        application.showOwnWindow()
+        application.isFrontmost = true
+        application.runLaterBlocks()
+        #expect(application.menuBarRequestCount == 0)
+    }
+
     @Test("an app that leaves its activation policy alone leaves the menu bar alone")
     func leavingTheMenuBarAlone() {
         let application = StubApplication(launchesWithoutDockIcon: true)
