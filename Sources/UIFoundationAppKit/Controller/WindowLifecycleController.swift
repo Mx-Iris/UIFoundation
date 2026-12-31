@@ -137,6 +137,9 @@ public final class WindowLifecycleController: NSObject {
     private var pendingReason: PresentationReason?
     /// Whether the pending request was resumed while the app was hidden.
     private var resumesWhenUnhidden = false
+    /// Whether the user launched the app, it has no Dock icon of its own, and it has not been in front
+    /// since: the system does not bring such an app forward, so it does so itself.
+    private var isComingForward = false
     /// Whether a document had a window when the windows were last looked at.
     private var hadDocumentWindow = false
     private var isTerminating = false
@@ -156,6 +159,7 @@ public final class WindowLifecycleController: NSObject {
         // that is ordered out.
         notificationCenter.addObserver(self, selector: #selector(windowDidChangeOcclusionState(_:)), name: NSWindow.didChangeOcclusionStateNotification, object: nil)
         notificationCenter.addObserver(self, selector: #selector(windowWillClose(_:)), name: NSWindow.willCloseNotification, object: nil)
+        notificationCenter.addObserver(self, selector: #selector(applicationDidBecomeActive(_:)), name: NSApplication.didBecomeActiveNotification, object: nil)
         notificationCenter.addObserver(self, selector: #selector(applicationDidUnhide(_:)), name: NSApplication.didUnhideNotification, object: nil)
         notificationCenter.addObserver(self, selector: #selector(applicationWillTerminate(_:)), name: NSApplication.willTerminateNotification, object: nil)
     }
@@ -172,7 +176,7 @@ public final class WindowLifecycleController: NSObject {
     public func handleReopen() -> Bool {
         guard delegate != nil else { return true }
 
-        switch bringPrimaryWindowBack(isApplicationHidden: environment.isApplicationHidden()) {
+        switch bringPrimaryWindowBack(for: .reopen, isApplicationHidden: environment.isApplicationHidden()) {
         case .leaveToAppKit:
             return true
         case .deminiaturize, .orderFront:
@@ -185,7 +189,7 @@ public final class WindowLifecycleController: NSObject {
     }
 
     /// Does what can be done without the delegate, and returns what was decided.
-    private func bringPrimaryWindowBack(isApplicationHidden: Bool) -> WindowLifecycleDecision {
+    private func bringPrimaryWindowBack(for reason: PresentationReason, isApplicationHidden: Bool) -> WindowLifecycleDecision {
         let windows = environment.windows()
         let decision = WindowLifecycleDecision.forReopening(
             isApplicationHidden: isApplicationHidden,
@@ -193,10 +197,10 @@ public final class WindowLifecycleController: NSObject {
         )
         switch decision {
         case .deminiaturize(let windowIndex):
-            activate(for: .reopen)
+            activate(for: reason)
             windows[windowIndex].deminiaturize(nil)
         case .orderFront(let windowIndex):
-            activate(for: .reopen)
+            activate(for: reason)
             windows[windowIndex].makeKeyAndOrderFront(nil)
         case .leaveToAppKit, .askDelegate:
             break
@@ -212,15 +216,31 @@ public final class WindowLifecycleController: NSObject {
     /// - Returns: Whether AppKit is to open an untitled document.
     public func shouldOpenUntitledDocument() -> Bool {
         guard let delegate else { return true }
-        // AppKit asks when it finds no window, but it counts neither a panel nor one that was ordered out.
-        // It has unhidden the app and activated it by now.
-        guard bringPrimaryWindowBack(isApplicationHidden: false) == .askDelegate else { return false }
-
-        // It also asks when a hidden app without a window is opened again.
+        // AppKit also asks when a hidden app without a window is opened again.
         let reason: PresentationReason = WindowLifecycleDecision.isReopening(environment.currentAppleEvent()) ? .reopen : .launch
+        if reason == .launch {
+            // By the policy too: an app can go without a Dock icon by itself, before it finishes launching.
+            isComingForward = environment.launchesWithoutDockIcon || environment.activationPolicy() != .regular
+        }
+
+        // AppKit asks when it finds no window, but it counts neither a panel nor one that was ordered out.
+        // It has unhidden the app by now, and activated it unless the app is coming forward by itself.
+        switch bringPrimaryWindowBack(for: reason, isApplicationHidden: false) {
+        case .askDelegate:
+            break
+        case .leaveToAppKit:
+            comeForwardWithWindow()
+            return false
+        case .deminiaturize, .orderFront:
+            return false
+        }
+
         let presentation = delegate.windowLifecycleController(self, presentationFor: reason)
         if case .untitledDocument = presentation.kind {
             clearPendingRequest()
+            if isComingForward {
+                activate(for: reason)
+            }
             return true
         }
         present(presentation, for: reason)
@@ -272,7 +292,8 @@ public final class WindowLifecycleController: NSObject {
         case .later:
             pendingReason = reason
         case .nothing:
-            break
+            // What the app shows after this, it does not show because it was launched.
+            isComingForward = false
         }
     }
 
@@ -286,16 +307,23 @@ public final class WindowLifecycleController: NSObject {
     }
 
     private func activate(for reason: PresentationReason) {
-        // The system brings an app to the front as it launches, but not one without a Dock icon. Asked by
-        // that app itself, it refuses, however late: the app in front did not yield. Its window would open
-        // behind the others. Any other app is left to the system, which knows when it was opened in the
-        // background.
-        let isLaunchingWithoutDockIcon = reason == .launch && environment.activationPolicy() != .regular
         // Before the window shows: one of an app without a Dock icon opens behind those of the active app.
         addDockIcon()
         // A document can close while the user is in another app, which is no reason to take them out of it.
         guard reason != .lastDocumentClosed else { return }
-        environment.activate(isLaunchingWithoutDockIcon)
+        // The system refuses an app that asks for itself while another is in front, unless the user just
+        // did something in it. Being launched does not count, however late it asks, so an app that is
+        // coming forward has to insist. Any other is left to the system, which has brought it forward
+        // already, or knows that it was opened in the background.
+        environment.activate(isComingForward)
+    }
+
+    /// Asks once more now that there is a window: without one the request was only noted, and is lost
+    /// if the user typed or clicked before the window showed.
+    private func comeForwardWithWindow() {
+        guard isComingForward, !environment.isApplicationHidden(), hasOpenPrimaryWindow else { return }
+        isComingForward = false
+        environment.activate(true)
     }
 
     // MARK: - The Dock icon
@@ -305,7 +333,7 @@ public final class WindowLifecycleController: NSObject {
         if hasOpenPrimaryWindow {
             guard environment.activationPolicy() != .regular else { return }
             addDockIcon()
-            environment.activate(false)
+            environment.activate(isComingForward)
         } else {
             // Another window may be about to open, and the icon would go and come back.
             environment.performLater { [weak self] in
@@ -333,6 +361,7 @@ public final class WindowLifecycleController: NSObject {
     @objc private func windowDidBecomeMain(_ notification: Notification) {
         noteDocumentWindows()
         updateActivationPolicy()
+        comeForwardWithWindow()
 
         guard closesPresentedWindowForAnother,
               let presentedWindowController,
@@ -347,6 +376,11 @@ public final class WindowLifecycleController: NSObject {
     @objc private func windowDidChangeOcclusionState(_ notification: Notification) {
         noteDocumentWindows()
         updateActivationPolicy()
+        comeForwardWithWindow()
+    }
+
+    @objc private func applicationDidBecomeActive(_ notification: Notification) {
+        isComingForward = false
     }
 
     private func noteDocumentWindows() {
@@ -440,7 +474,8 @@ extension WindowLifecycleController {
         var declaresDocumentTypes: Bool
         /// Whether the app's `Info.plist` has it launched without a Dock icon, whatever it does after that.
         var launchesWithoutDockIcon: Bool
-        /// Brings the app to the front, or with `false` asks the system to, which may refuse.
+        /// Asks the system to bring the app to the front. It refuses more often with `false`, but may
+        /// refuse either: for one, an app of which no window is on screen yet.
         var activate: (_ ignoringOtherApps: Bool) -> Void
         var activationPolicy: () -> NSApplication.ActivationPolicy
         var setActivationPolicy: (NSApplication.ActivationPolicy) -> Void

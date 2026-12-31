@@ -6,7 +6,9 @@ import UIFoundation
 ///
 /// - `-windowLifecycle menuBar`: a menu bar app with a settings window. With `-closeWindowAfter
 ///   <seconds>` the window closes by itself, and with `-hidesStatusItem YES` the status item is
-///   hidden, which leaves opening the app again as the only way back.
+///   hidden, which leaves opening the app again as the only way back. With `-showWindowAfter <seconds>`
+///   the window shows that long after it was asked for, and with `-staysOutOfDock YES` the app never
+///   has a Dock icon.
 /// - `-windowLifecycle document`: an app with a welcome window. With `-openDocumentAfter <seconds>` and
 ///   `-closeDocumentAfter <seconds>` a document opens and closes by itself. With `-quitAfter <seconds>`
 ///   the app quits, and takes a second to agree to it.
@@ -36,7 +38,7 @@ final class WindowLifecycleExample: NSObject {
         self.mode = mode
         super.init()
         UserDefaults.standard.set([String](), forKey: Self.eventsKey)
-        controller.automaticallyUpdatesActivationPolicy = mode == .menuBar
+        controller.automaticallyUpdatesActivationPolicy = mode == .menuBar && !UserDefaults.standard.bool(forKey: "staysOutOfDock")
     }
 
     /// Call it when the app has finished launching.
@@ -150,7 +152,12 @@ extension WindowLifecycleExample: WindowLifecycleController.Delegate {
         record("asked: \(reason)")
         switch mode {
         case .menuBar:
-            return .window(settingsWindowController)
+            guard UserDefaults.standard.double(forKey: "showWindowAfter") > 0 else { return .window(settingsWindowController) }
+            return .custom { [weak self] in
+                self?.perform(afterSecondsUnder: "showWindowAfter") {
+                    self?.settingsWindowController.showWindow(nil)
+                }
+            }
         case .document:
             return .welcomeWindow(welcomeWindowController)
         }

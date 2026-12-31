@@ -36,7 +36,9 @@ let package = Package(
         // `with-generated-files` branch -- the tagged releases carry the grammar
         // source and expect you to run `tree-sitter generate` yourself, which a
         // SwiftPM consumer cannot do.
-        // Its 0.25.0 tag, asked for before, was deleted upstream; 0.10.0 came out later and holds it.
+        //
+        // `swift-tree-sitter` had a 0.25.0 tag, which was deleted upstream; 0.10.0 came out after it and
+        // holds its commits.
         .package(url: "https://github.com/tree-sitter/swift-tree-sitter", from: "0.10.0"),
         .package(url: "https://github.com/alex-pinkus/tree-sitter-swift", branch: "with-generated-files"),
     ],
