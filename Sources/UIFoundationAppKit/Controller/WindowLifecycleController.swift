@@ -31,9 +31,9 @@ public final class WindowLifecycleController: NSObject {
     public enum PresentationReason: Hashable, Sendable {
         /// The user launched the app, and no document was opened with it or restored.
         ///
-        /// What is shown then comes to the front in a menu bar app too, which the system leaves behind
-        /// the active app. It does so even when the app was opened in the background (`open -g`): nothing
-        /// tells that app so.
+        /// The first primary window from then on comes to the front in a menu bar app too, which the
+        /// system leaves behind the active app. It does so even when the app was opened in the background
+        /// (`open -g`): nothing tells that app so.
         ///
         /// AppKit does not ask when the app is launched at login, so neither does the controller.
         case launch
@@ -77,8 +77,9 @@ public final class WindowLifecycleController: NSObject {
 
         /// Runs `present`, for a window the app shows some other way.
         ///
-        /// The app is active by then, except after the last document closed: see
-        /// ``PresentationReason/lastDocumentClosed``.
+        /// The app has asked to be active by then, except after the last document closed: see
+        /// ``PresentationReason/lastDocumentClosed``. As a menu bar app is launched, it becomes active
+        /// only once the window shows.
         public static func custom(_ present: @escaping @MainActor () -> Void) -> Presentation {
             Presentation(kind: .custom(present))
         }
@@ -220,7 +221,8 @@ public final class WindowLifecycleController: NSObject {
         let reason: PresentationReason = WindowLifecycleDecision.isReopening(environment.currentAppleEvent()) ? .reopen : .launch
         if reason == .launch {
             // By the policy too: an app can go without a Dock icon by itself, before it finishes launching.
-            isComingForward = environment.launchesWithoutDockIcon || environment.activationPolicy() != .regular
+            isComingForward = !environment.isApplicationActive()
+                && (environment.launchesWithoutDockIcon || environment.activationPolicy() != .regular)
         }
 
         // AppKit asks when it finds no window, but it counts neither a panel nor one that was ordered out.

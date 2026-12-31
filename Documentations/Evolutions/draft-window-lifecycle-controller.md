@@ -70,6 +70,7 @@
 - **没有 Dock 图标的 App 启动时强行激活**（`activate(ignoringOtherApps: true)`），否则窗口会开在别的 App 后面。其余都用协作式激活，由系统决定。
   - 从 AppKit 问「要不要新建」、原因是启动那一刻起算，到 App 到过最前面，或 delegate 回答什么都不显示为止。这期间不管窗口从哪条路出来都算：delegate 给的、晚一点才显示的、App 自己先显示的、AppKit 新建的文档。
   - 登录时启动不问，所以不在此列。之后 App 自己显示窗口，用协作式激活，不抢前台。
+  - 双击文件启动、App 在被问之前已经显示了窗口，AppKit 也不问，同样不在此列：这时分不清是用户启动还是登录时启动，写进指南由 App 自己处理。
   - 「没有 Dock 图标」看 `Info.plist`（`LSUIElement`、`LSBackgroundOnly`）或被问时的 activation policy，两者有一个就算：App 可能启动后自己加上了图标，也可能自己去掉了图标。
 - **Dock 图标**：打开 `automaticallyUpdatesActivationPolicy` 后，有主窗口在屏幕上或最小化时是普通 App，一个都没有时变回状态栏 App。变回去推迟一轮并重新确认，免得登录窗口换成设置窗口时图标闪一下；App 被隐藏期间不变，取消隐藏后重新清点。
 
@@ -96,8 +97,10 @@
 | `Sources/UIFoundationAppKit/Controller/WindowLifecycleController.swift` · `WindowLifecycleController`、`.Delegate`、`.PresentationReason`、`.Presentation` | 新增 | 公开接口；再次打开、启动、以后再说 | 本提案的主体 | 2 |
 | 同上 | 修改 | 欢迎窗口自动关闭；最后一份文档关闭时询问 | 文档 App 需要 | 3 |
 | 同上 | 修改 | `automaticallyUpdatesActivationPolicy` | 收掉 6 份拷贝 | 4 |
-| `Tests/UIFoundationTests/WindowLifecycleControllerTests.swift` | 新增 | 控制器的行为，窗口清单、激活与 Dock 图标用替身 | 不启动 App 也能测 | 2–4 |
-| `UIFoundationExample-macOS/…/WindowLifecycle/WindowLifecycleExample.swift` · `WindowLifecycleExample` | 新增 | 示例程序的两种启动方式：`-windowLifecycle menuBar`、`-windowLifecycle document` | 再次打开只有真 App 才测得到 | 2、3 |
+| 同上 | 修改 | 记住「用户启动了没有 Dock 图标的 App、还没到过最前面」，期间强行激活 | 系统不带这种 App 到前面 | 6 |
+| `UIFoundationExample-macOS/ComponentLayoutExample/Package.swift`、`Package.resolved` | 修改 | `swift-tree-sitter` 改为 `from: "0.10.0"` | 上游删了 `0.25.0` 标签，示例编不了 | 6 |
+| `Tests/UIFoundationTests/WindowLifecycleControllerTests.swift` | 新增 | 控制器的行为，窗口清单、激活与 Dock 图标用替身 | 不启动 App 也能测 | 2–4、6 |
+| `UIFoundationExample-macOS/…/WindowLifecycle/WindowLifecycleExample.swift` · `WindowLifecycleExample` | 新增 | 示例程序的两种启动方式：`-windowLifecycle menuBar`、`-windowLifecycle document`；`-showWindowAfter`、`-staysOutOfDock` | 再次打开、启动时到不到最前面，只有真 App 才测得到 | 2、3、6 |
 | `UIFoundationExample-macOS/…/AppDelegate.swift` | 修改 | 带该启动参数时交给 `WindowLifecycleExample`；平时不变 | 同上 | 2 |
 | `Documentations/WindowLifecycle.md` | 新增 | 使用指南：两种 App 的接法、契约、与 AppKitPlus 欢迎窗口二选一 | 仓库规定每个组件一篇 | 5 |
 | `Documentations/README.md`、`Documentations/Glossary.md`、`AGENTS.md` | 修改 | 索引一行、术语「主窗口」、组件清单一行 | 仓库规定 | 5 |
@@ -323,8 +326,8 @@ C1. **检查点：状态栏图标隐藏时也能回到窗口** —— 依赖：�
    - 依赖：步骤 2、4
    - 行为：
      - 没有 Dock 图标的 App 启动时强行激活，先答「以后再说」的、自己给自己加了图标的也一样
-     - 启动时由 AppKit 新建文档、带回已有的主窗口、App 自己先显示窗口，都会到最前面
-     - 窗口在请求之后才出现时再请求一次，只这一次；已经到过最前面就不再请求
+     - AppKit 来问之后，由 AppKit 新建文档、带回已有的主窗口、App 自己先显示窗口，都会到最前面
+     - 窗口在请求之后才出现时再请求一次，只这一次；已经到过最前面就不再请求，来问之前就到过的也算
      - 启动时什么都不显示、或登录时启动的，之后自己显示的窗口不抢前台
      - 有 Dock 图标的 App 启动时、任何 App 再次打开时，仍由系统决定
    - 验收：
