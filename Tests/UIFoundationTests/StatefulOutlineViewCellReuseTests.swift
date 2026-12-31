@@ -259,16 +259,24 @@ extension StatefulOutlineViewCellReuseTests {
             }
         }
 
-        /// Says for every row view the outline has what keeps it from showing its item: no cell, a
+        /// Says for every row on screen what keeps it from showing its item: no row view, no cell, a
         /// cell that is in no row or in another one, a cell two rows share, or another item's title.
         func rowsWithoutTheirOwnCell() -> [String] {
             var problems: [String] = []
             var rowsOfCells: [ObjectIdentifier: Int] = [:]
-            outlineView.enumerateAvailableRowViews { rowView, row in
-                guard row >= 0, let item = outlineView.item(atRow: row) as? Item else { return }
+            if visibleRows().isEmpty {
+                problems.append("no row is on screen")
+            }
+            for row in visibleRows() {
+                guard let item = outlineView.item(atRow: row) as? Item,
+                      let rowView = outlineView.rowView(atRow: row, makeIfNecessary: false)
+                else {
+                    problems.append("row \(row) has no row view")
+                    continue
+                }
                 guard let cellView = rowView.view(atColumn: 0) as? LabelCellView else {
                     problems.append("row \(row) has no cell")
-                    return
+                    continue
                 }
                 if let otherRow = rowsOfCells.updateValue(row, forKey: ObjectIdentifier(cellView)) {
                     problems.append("rows \(otherRow) and \(row) share a cell")
