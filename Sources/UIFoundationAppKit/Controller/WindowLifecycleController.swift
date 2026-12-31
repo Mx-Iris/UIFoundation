@@ -220,9 +220,12 @@ public final class WindowLifecycleController: NSObject {
         // AppKit also asks when a hidden app without a window is opened again.
         let reason: PresentationReason = WindowLifecycleDecision.isReopening(environment.currentAppleEvent()) ? .reopen : .launch
         if reason == .launch {
-            // By the policy too: an app can go without a Dock icon by itself, before it finishes launching.
-            isComingForward = !environment.isApplicationActive()
-                && (environment.launchesWithoutDockIcon || environment.activationPolicy() != .regular)
+            // An app may also give its Dock icon up by itself before it finishes launching. The system has
+            // brought that one to the front, and taken it back as the icon went, but the app does not know
+            // yet: it still counts as active.
+            isComingForward = environment.launchesWithoutDockIcon
+                ? !environment.isApplicationActive()
+                : environment.activationPolicy() != .regular
         }
 
         // AppKit asks when it finds no window, but it counts neither a panel nor one that was ordered out.

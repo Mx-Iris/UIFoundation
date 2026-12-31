@@ -72,6 +72,7 @@
   - 登录时启动不问，所以不在此列。之后 App 自己显示窗口，用协作式激活，不抢前台。
   - 双击文件启动、App 在被问之前已经显示了窗口，AppKit 也不问，同样不在此列：这时分不清是用户启动还是登录时启动，写进指南由 App 自己处理。
   - 「没有 Dock 图标」看 `Info.plist`（`LSUIElement`、`LSBackgroundOnly`）或被问时的 activation policy，两者有一个就算：App 可能启动后自己加上了图标，也可能自己去掉了图标。
+  - 被问时已经在最前面的不算，但只对 `Info.plist` 里就没有图标的 App 这样看。自己去掉图标的 App 刚被系统带到前面又收回，这时它的 `isActive` 还是 `true`，不能当真（实测）。
 - **Dock 图标**：打开 `automaticallyUpdatesActivationPolicy` 后，有主窗口在屏幕上或最小化时是普通 App，一个都没有时变回状态栏 App。变回去推迟一轮并重新确认，免得登录窗口换成设置窗口时图标闪一下；App 被隐藏期间不变，取消隐藏后重新清点。
 
 ### 没问就定的假设
