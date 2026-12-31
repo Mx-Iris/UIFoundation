@@ -11,7 +11,8 @@ import UIFoundation
 ///   has a Dock icon.
 /// - `-windowLifecycle document`: an app with a welcome window. With `-openDocumentAfter <seconds>` and
 ///   `-closeDocumentAfter <seconds>` a document opens and closes by itself. With `-quitAfter <seconds>`
-///   the app quits, and takes a second to agree to it.
+///   the app quits, and takes a second to agree to it. Opened with a file, which it cannot read, it
+///   shows its welcome window once the alert is dismissed.
 ///
 /// `open` hands arguments only to an app that is not running yet, so quit it before another mode.
 /// What happens is listed, in order, under `WindowLifecycleEvents` in the app's defaults.
@@ -33,12 +34,20 @@ final class WindowLifecycleExample: NSObject {
     private lazy var settingsWindowController = makeWindowController(title: "Settings")
     private lazy var welcomeWindowController = makeWindowController(title: "Welcome")
     private var statusItem: NSStatusItem?
+    private var documentController: WindowLifecycleDocumentController?
 
     init(mode: Mode) {
         self.mode = mode
         super.init()
         UserDefaults.standard.set([String](), forKey: Self.eventsKey)
         controller.automaticallyUpdatesActivationPolicy = mode == .menuBar && !UserDefaults.standard.bool(forKey: "staysOutOfDock")
+        if mode == .document {
+            // The first one made is the shared one.
+            documentController = WindowLifecycleDocumentController { [weak self] in
+                self?.record("error dismissed")
+                self?.controller.presentIfNeeded()
+            }
+        }
     }
 
     /// Call it when the app has finished launching.
@@ -161,6 +170,28 @@ extension WindowLifecycleExample: WindowLifecycleController.Delegate {
         case .document:
             return .welcomeWindow(welcomeWindowController)
         }
+    }
+}
+
+/// Says when the user has dismissed the alert about files that could not be opened: AppKit does not ask what
+/// to show instead.
+private final class WindowLifecycleDocumentController: NSDocumentController {
+    private let didPresentError: @MainActor () -> Void
+
+    init(didPresentError: @escaping @MainActor () -> Void) {
+        self.didPresentError = didPresentError
+        super.init()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func presentError(_ error: any Error) -> Bool {
+        let hasRecovered = super.presentError(error)
+        didPresentError()
+        return hasRecovered
     }
 }
 

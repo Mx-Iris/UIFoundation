@@ -49,6 +49,14 @@ enum WindowLifecycleDecision: Equatable {
         return appleEvent.eventClass == AEEventClass(kCoreEventClass)
             && appleEvent.eventID == AEEventID(kAEReopenApplication)
     }
+
+    /// Whether `appleEvent` is the one that launches an app as a login item.
+    static func isLaunchingAtLogin(_ appleEvent: NSAppleEventDescriptor?) -> Bool {
+        guard let appleEvent else { return false }
+        return appleEvent.eventClass == AEEventClass(kCoreEventClass)
+            && appleEvent.eventID == AEEventID(kAEOpenApplication)
+            && appleEvent.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+    }
 }
 
 #endif
