@@ -45,6 +45,11 @@
   - 没有可见窗口时被拒的请求会记下来，窗口上屏时 AppKit 重发一次。重发的请求不带这个标志，只带原来的时间，这之后用户又敲了键盘或点了鼠标就被拒。所以窗口晚一点才出现时，要在它出现时再请求一次。
   - 已在运行的 App 被再次打开时，系统自己把它带到最前面，`activate()` 就够。
   - `open -g`（在后台打开）时，普通 App 调 `activate()` 仍留在后面，符合用户的意思；不顾别的 App 就会抢到前面。启动事件里看不出是不是 `-g`。
+- **菜单栏归哪个 App**（读自 macOS 27.3.1；在 15.5 与 27.2 上实测）
+  - 只在「最前面的 App 换人」时决定：`launchservicesd` 从最近到过前面的 App 里取第一个类型是 `Foreground` 的。`UIElement` 的 App 到了最前面也被跳过，菜单栏留给前一个。
+  - App 已经在最前面时才改成 `.regular`，不会重算。`TransformProcessType` 本来会补一次「设为前台」，窗口服务见它已经是前台就直接返回；`activate()`、`activate(ignoringOtherApps: true)` 停在同一处。
+  - 用 `Info.plist` 设了 `LSUIElement` 的 App 被再次打开，正是先到最前面、后有图标。没有设、用代码去掉图标的 App，系统会先把类型升回 `Foreground` 再带到最前面，所以没有这个问题。
+  - 实测 30 多种写法：不让最前面换手的都不行，包括先停用再激活、隐藏再取消隐藏、切换菜单栏显隐、重设 `mainMenu`。同一轮里先激活 Dock 再激活自己可以，10 次都对；`.regular` → `.accessory` → `.regular` 再激活也可以，但中途前一个 App 会到最前面。
 - **SwiftUI 生命周期的 App**：`SwiftUI.AppDelegate` 把 `applicationShouldHandleReopen` 转给 `@NSApplicationDelegateAdaptor` 的对象，没有时返回 `true`（`0x19B68F0C0`）；`applicationShouldOpenUntitledFile` 由它自己回答、不转发（`0x19B68F704`），随后 `applicationOpenUntitledFile` 调 `AppWindowsController.showInitialWindows()`。所以主场景是 `Window` 的 SwiftUI App 很可能本来就能恢复窗口（推测，没有实测）。
 - **前人怎么做的**
   - RuntimeViewer `RuntimeViewerUsingAppKit/App/WindowLifecycleController.swift`：先看文档窗口，可见交给 AppKit，最小化就还原，移出屏幕就带回，都没有才显示欢迎窗口或新建文档。
@@ -74,6 +79,7 @@
   - 「没有 Dock 图标」看 `Info.plist`（`LSUIElement`、`LSBackgroundOnly`）或被问时的 activation policy，两者有一个就算：App 可能启动后自己加上了图标，也可能自己去掉了图标。
   - 被问时已经在最前面的不算，但只对 `Info.plist` 里就没有图标的 App 这样看。自己去掉图标的 App 刚被系统带到前面又收回，这时它的 `isActive` 还是 `true`，不能当真（实测）。
 - **Dock 图标**：打开 `automaticallyUpdatesActivationPolicy` 后，有主窗口在屏幕上或最小化时是普通 App，一个都没有时变回状态栏 App。变回去推迟一轮并重新确认，免得登录窗口换成设置窗口时图标闪一下；App 被隐藏期间不变，取消隐藏后重新清点。
+- **菜单栏跟着 Dock 图标走**：图标出现时 App 已经在最前面的，菜单栏还是前一个 App 的，再激活自己也没有用。等主窗口上屏后核对一次，不归自己就先激活 Dock、紧接着激活自己。
 
 ### 没问就定的假设
 
@@ -99,8 +105,9 @@
 | 同上 | 修改 | 欢迎窗口自动关闭；最后一份文档关闭时询问 | 文档 App 需要 | 3 |
 | 同上 | 修改 | `automaticallyUpdatesActivationPolicy` | 收掉 6 份拷贝 | 4 |
 | 同上 | 修改 | 记住「用户启动了没有 Dock 图标的 App、还没到过最前面」，期间强行激活 | 系统不带这种 App 到前面 | 6 |
+| 同上 | 修改 | 图标出现时已经在最前面的 App，窗口上屏后接管菜单栏 | 系统只在最前面换人时决定菜单栏归谁 | 7 |
 | `UIFoundationExample-macOS/ComponentLayoutExample/Package.swift`、`Package.resolved` | 修改 | `swift-tree-sitter` 改为 `from: "0.10.0"` | 上游删了 `0.25.0` 标签，示例编不了 | 6 |
-| `Tests/UIFoundationTests/WindowLifecycleControllerTests.swift` | 新增 | 控制器的行为，窗口清单、激活与 Dock 图标用替身 | 不启动 App 也能测 | 2–4、6 |
+| `Tests/UIFoundationTests/WindowLifecycleControllerTests.swift` | 新增 | 控制器的行为，窗口清单、激活与 Dock 图标用替身 | 不启动 App 也能测 | 2–4、6、7 |
 | `UIFoundationExample-macOS/…/WindowLifecycle/WindowLifecycleExample.swift` · `WindowLifecycleExample` | 新增 | 示例程序的两种启动方式：`-windowLifecycle menuBar`、`-windowLifecycle document`；`-showWindowAfter`、`-staysOutOfDock` | 再次打开、启动时到不到最前面，只有真 App 才测得到 | 2、3、6 |
 | `UIFoundationExample-macOS/…/AppDelegate.swift` | 修改 | 带该启动参数时交给 `WindowLifecycleExample`；平时不变 | 同上 | 2 |
 | `Documentations/WindowLifecycle.md` | 新增 | 使用指南：两种 App 的接法、契约、与 AppKitPlus 欢迎窗口二选一 | 仓库规定每个组件一篇 | 5 |
@@ -335,6 +342,13 @@ C1. **检查点：状态栏图标隐藏时也能回到窗口** —— 依赖：�
      - 示例的 `menuBar` 方式从「终端」和访达打开几轮，每轮看最前面的 App 是谁 → 都是示例
      - `menuBar` 与 `document` 两种方式，各以普通、`open -g`、登录时启动、再次打开四种途径打开，修复前后对比 → 只有 `menuBar` 的前两种变了
    - 证据：见「实测结果」。
+7. **菜单栏跟着 Dock 图标走** —— 状态栏 App 再次打开后，窗口在最前面，菜单栏还是前一个 App 的
+   - 依赖：步骤 4
+   - 行为：
+     - 图标出现时已经在最前面的 App，主窗口上屏后菜单栏归它；窗口是 App 自己显示的也一样
+     - 每次出现图标最多接管一次；菜单栏已经归自己、App 不在最前面、没有打开 `automaticallyUpdatesActivationPolicy` 时不做
+   - 验收：示例的 `menuBar` 方式关窗后再打开，看 `NSWorkspace.menuBarOwningApplication` 与菜单栏截图 → 都是示例；修复前是「终端」
+   - 证据：见「实测结果」。
 
 ## 实测结果
 
@@ -392,3 +406,5 @@ C1. **检查点：状态栏图标隐藏时也能回到窗口** —— 依赖：�
 | 2026-12-31 | 从状态栏图标或它的菜单、全局快捷键打开窗口，仍用协作式激活 | 实测系统都放行：那是用户刚在这个 App 里做的操作 |
 | 2026-12-31 | 接受状态栏 App 用 `open -g` 打开时窗口也到最前面 | 启动事件里分不出是不是 `-g`；要显示窗口却让它藏在后面，用户会以为没有打开 |
 | 2026-12-31 | 示例的 `swift-tree-sitter` 改为 `from: "0.10.0"` | 上游删掉了 `0.25.0` 标签。0.10.0 是后来发的，包含那个提交 |
+| 2026-12-31 | 接入 LyricsX 时发现再次打开后菜单栏还是前一个 App 的，补为步骤 7 | 图标、窗口、最前面的 App 都对，只有菜单栏不对，前面的验收没有看它 |
+| 2026-12-31 | 借 Dock 换手，不借前一个 App，也不来回切换自己的类型 | 三种都行。激活前一个 App 会把它的窗口提上来，来回切换类型时前一个 App 会短暂到最前面；Dock 没有窗口 |
