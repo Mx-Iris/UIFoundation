@@ -54,10 +54,10 @@ outlineView.selectRowBringingIntoView(targetRow)
 2. **`preservesSelectedItemAcrossReloads` 要求 item 具备稳定 `Hashable` 身份，且列表行缓存已物化。**
    `reloadData()` 在调用 `super.reloadData()` 前读取 `item(atRow: selectedRow)` 并在重载后找回对应行；
    若该项已不在树中则清空选区，不改变滚动位置。
-3. **复用在屏 cell 要求 cell 绑定覆盖所有状态。** `reloadData()` 会把当前在屏的带 identifier cell 从行视图摘下、
-   经 `prepareForReuse()` 后优先由 `makeView(withIdentifier:owner:)` 发回，并在 `viewWillDraw()` 清空余留缓存。
-   任何 cell 配置都必须和滚动复用一样完整重置所有子视图状态。
-   **不要去掉这层复用**：AppKit 的 `reloadData()` 会丢弃在屏 cell、为下一次布局的每一行新建一个，与列表总行数无关。
+3. **复用在屏 cell 要求 cell 绑定覆盖所有状态。** macOS 26 起，`reloadData()` 会把当前在屏的带 identifier cell
+   从行视图摘下、经 `prepareForReuse()` 后优先由 `makeView(withIdentifier:owner:)` 发回，并在 `viewWillDraw()`
+   清空余留缓存。更早的系统由 AppKit 自己复用，见第 8 条。任何 cell 配置都必须和滚动复用一样完整重置所有子视图状态。
+   **不要去掉这层复用**：macOS 26 起 AppKit 的 `reloadData()` 会丢弃在屏 cell、为下一次布局的每一行新建一个，与列表总行数无关。
    实测侧栏过滤框每次按键重载时新建 37 个 cell、每个布局四五遍，占一次按键 48–74 ms 里的约 39 ms；留用之后只需重新
    绑定、布局两遍，一次重载耗时约减半。
 4. **展开持久化的陈旧写保护依赖结构版本号。** 展开/折叠通知按主队列下一轮合并为单次遍历，写入 AppKit 兼容键
@@ -72,3 +72,9 @@ outlineView.selectRowBringingIntoView(targetRow)
 7. **批量展开、折叠要包在一次 `beginUpdates()` / `endUpdates()` 里，不要拆开逐个做。** 不在更新事务里时，每次
    `expandItem(_:)` 都会重建该项以下的全部行，代价是「行数 × 展开次数」：20,000 行的列表里展开 540 行，逐个做 85 ms，
    合成一次 9.8 ms。过滤重载、结束过滤与恢复持久化展开都走这条路；宿主自己批量展开时用 `expandItems(_:)`。
+8. **macOS 15 及更早不能留用在屏 cell。** 留用之后，过滤时一部分行会变成空白，要滚走再滚回来才恢复（0.56.0 到 0.57.3
+   就是这样）。`NSTableRowView` 记着自己每一列的 cell，cell 被 `removeFromSuperview()` 摘走也不会忘。这些系统重载时把旧行视图
+   连同它记着的 cell 放进复用队列；旧行视图再被取出来、拿到另一个 cell 时，AppKit 会把它记着的那个从父视图里移除，
+   不核对那是不是已经成了别的行的 cell。macOS 26 起，重载后的行建出来之前队列已被清空，旧行视图不会再回来。
+   在更早的系统上不留用并不会变慢：旧行视图带着自己的 cell 回来，AppKit 的 `makeView(withIdentifier:owner:)` 会把它发回去。
+   改动这里之后，要在 macOS 15 上跑 `StatefulOutlineViewCellReuseTests`：在更新的系统上，这个问题的测试永远是绿的。

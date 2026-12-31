@@ -18,9 +18,10 @@ import ObjectiveC.runtime
 /// - **Pinned-content-aware reveal**: ``selectRowBringingIntoView(_:)`` scrolls a row clear of
 ///   clip-view content insets and floating group headers, lays it out, and then selects it to
 ///   avoid an inactive-grey emphasis blink.
-/// - **On-screen cell reuse across `reloadData()`**: retains visible cell views by identifier
-///   across full reloads and hands them back from `makeView(withIdentifier:owner:)` after
-///   `prepareForReuse()`.
+/// - **On-screen cell reuse across `reloadData()`**: on macOS 26 and later, retains visible cell
+///   views by identifier across full reloads and hands them back from
+///   `makeView(withIdentifier:owner:)` after `prepareForReuse()`; earlier systems reuse them
+///   themselves.
 /// - **Coalesced expansion autosave**: persists expanded items under AppKit's wire-compatible
 ///   `"NSOutlineView Items <name>"` `UserDefaults` key with one coalesced walk per expand/collapse
 ///   burst and a structural version guard against stale writes after tree replacement.
@@ -332,7 +333,10 @@ open class StatefulOutlineView: OutlineView {
             nil
         }
 
-        keepCellViewsOnScreen()
+        // Not on earlier systems, where it leaves rows blank: see `keepCellViewsOnScreen()`.
+        if #available(macOS 26, *) {
+            keepCellViewsOnScreen()
+        }
         dataStructureVersion &+= 1
         super.reloadData()
 
@@ -365,11 +369,11 @@ open class StatefulOutlineView: OutlineView {
     /// of AppKit's own reuse queue. Do not remove it, nor the call in `reloadData()` that keeps
     /// the cells.
     ///
-    /// AppKit's `reloadData()` throws away the cells on screen and makes a new one for every row
-    /// the next layout shows, whatever the number of rows in the list. In a sidebar reloading on
-    /// every keystroke of its filter that was 37 new cells, each laid out four or five times: about
-    /// 39 ms of a 48 to 74 ms keystroke. Handed back, the same cells are only rebound and laid out
-    /// twice, and a reload takes about half as long.
+    /// Since macOS 26 AppKit's `reloadData()` throws away the cells on screen and makes a new one
+    /// for every row the next layout shows, whatever the number of rows in the list. In a sidebar
+    /// reloading on every keystroke of its filter that was 37 new cells, each laid out four or five
+    /// times: about 39 ms of a 48 to 74 ms keystroke. Handed back, the same cells are only rebound
+    /// and laid out twice, and a reload takes about half as long.
     open override func makeView(withIdentifier identifier: NSUserInterfaceItemIdentifier, owner: Any?) -> NSView? {
         if let keptCellView = cellViewsKeptAcrossReload[identifier]?.popLast() {
             keptCellView.prepareForReuse()
@@ -383,6 +387,19 @@ open class StatefulOutlineView: OutlineView {
         cellViewsKeptAcrossReload.removeAll()
     }
 
+    /// Only for macOS 26 and later. Do not call it on an earlier system.
+    ///
+    /// A row view remembers the cell of each column, and goes on remembering one that was removed
+    /// from it. Through macOS 15 a reload puts the old row views into AppKit's reuse queue with
+    /// their cells. When such a row view is used again and gets another cell, AppKit removes the
+    /// remembered one from its superview without checking whose it is by then: a cell handed to
+    /// another row in between vanishes from that row, which stays blank until it is scrolled away
+    /// and back. Since macOS 26 a reload empties the queue before the reloaded rows are made, so no
+    /// old row view comes back.
+    ///
+    /// Nothing is lost by leaving it out there: the old row views bring their own cells along, and
+    /// `makeView(withIdentifier:owner:)` hands those out.
+    @available(macOS 26, *)
     private func keepCellViewsOnScreen() {
         enumerateAvailableRowViews { rowView, _ in
             for columnIndex in 0 ..< rowView.numberOfColumns {
