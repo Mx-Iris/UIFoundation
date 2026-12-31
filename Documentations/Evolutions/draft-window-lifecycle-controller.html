@@ -181,7 +181,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h1><span class="proposal-number">Draft</span> WindowLifecycleController：没有窗口时该显示什么</h1>
   <dl class="meta">
     <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-30</dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-31</dd></div>
     <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
     <div><dt>原文</dt><dd><code>draft-window-lifecycle-controller.md</code></dd></div>
   </dl>
@@ -294,6 +294,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><strong>「以后再说」</strong>给设置还没读完、引导页还没看完的 App：控制器记下请求，App 准备好后让它再问一次；那时已经有主窗口开着就作罢，App 正被隐藏就等到取消隐藏。</li>
     <li><strong>以登录项启动时不问 delegate</strong>：AppKit 本来就不发请求，App 安静地待在状态栏。</li>
     <li><strong>启动与再次打开时，显示窗口会激活 App</strong>：回调返回 <code>false</code> 后 AppKit 不会激活。最后一份文档关闭时不激活，那时用户可能正在别的 App 里。</li>
+    <li><strong>没有 Dock 图标的 App 启动时强行激活</strong>（<code>activate(ignoringOtherApps: true)</code>），否则窗口会开在别的 App 后面：系统不带这种 App 到前面，也拒绝它自己的请求。从 AppKit 来问那一刻起，到 App 到过最前面或回答什么都不显示为止，不管窗口从哪条路出来都算。其余都用协作式激活，由系统决定，所以 <code>open -g</code> 打开的普通 App 仍留在后面。</li>
     <li><strong>Dock 图标</strong>：打开 <code>automaticallyUpdatesActivationPolicy</code> 后，有主窗口时是普通 App，一个都没有时变回状态栏 App。变回去推迟一轮再确认，免得换窗口时图标闪。App 被隐藏期间不变，取消隐藏后重新清点。</li>
   </ul>
   <h3>没问就定的假设</h3>
@@ -324,8 +325,10 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Controller/WindowLifecycleController.swift</code></td><td><span class="tag tag-added">新增</span></td><td>公开接口；再次打开、启动、以后再说</td><td>本提案的主体</td><td class="numeric">2</td></tr>
       <tr><td>同上</td><td><span class="tag tag-changed">修改</span></td><td>欢迎窗口自动关闭；最后一份文档关闭时询问</td><td>文档 App 需要</td><td class="numeric">3</td></tr>
       <tr><td>同上</td><td><span class="tag tag-changed">修改</span></td><td><code>automaticallyUpdatesActivationPolicy</code></td><td>收掉 6 份拷贝</td><td class="numeric">4</td></tr>
-      <tr><td><code>WindowLifecycleControllerTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>控制器的行为，外部状态用替身</td><td>不启动 App 也能测</td><td class="numeric">2–4</td></tr>
-      <tr><td>示例程序 <code>WindowLifecycle/WindowLifecycleExample.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>menuBar</code> 与 <code>document</code> 两种启动方式</td><td>再次打开只有真 App 才测得到</td><td class="numeric">2、3</td></tr>
+      <tr><td>同上</td><td><span class="tag tag-changed">修改</span></td><td>记住「用户启动了没有 Dock 图标的 App、还没到过最前面」，期间强行激活</td><td>系统不带这种 App 到前面</td><td class="numeric">6</td></tr>
+      <tr><td><code>ComponentLayoutExample/Package.swift</code>、<code>Package.resolved</code></td><td><span class="tag tag-changed">修改</span></td><td><code>swift-tree-sitter</code> 改为 <code>from: "0.10.0"</code></td><td>上游删了 <code>0.25.0</code> 标签，示例编不了</td><td class="numeric">6</td></tr>
+      <tr><td><code>WindowLifecycleControllerTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>控制器的行为，外部状态用替身</td><td>不启动 App 也能测</td><td class="numeric">2–4、6</td></tr>
+      <tr><td>示例程序 <code>WindowLifecycle/WindowLifecycleExample.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>menuBar</code> 与 <code>document</code> 两种启动方式；<code>-showWindowAfter</code>、<code>-staysOutOfDock</code></td><td>再次打开、启动时到不到最前面，只有真 App 才测得到</td><td class="numeric">2、3、6</td></tr>
       <tr><td>示例程序 <code>AppDelegate.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>带启动参数时交给上面的类型；平时不变</td><td>同上</td><td class="numeric">2</td></tr>
       <tr><td><code>Documentations/WindowLifecycle.md</code></td><td><span class="tag tag-added">新增</span></td><td>使用指南：两种 App 的接法与契约</td><td>仓库规定每个组件一篇</td><td class="numeric">5</td></tr>
       <tr><td><code>Documentations/README.md</code>、<code>Glossary.md</code>、<code>AGENTS.md</code></td><td><span class="tag tag-changed">修改</span></td><td>索引、术语「主窗口」、组件清单</td><td>仓库规定</td><td class="numeric">5</td></tr>
@@ -348,6 +351,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td>4. Dock 图标</td><td>2</td><td>随主窗口出现和消失；换窗口、最小化、隐藏时不变；默认不改动</td><td><code>lsappinfo</code> 查 App 类型：关窗后 <code>UIElement</code>，再次打开后 <code>Foreground</code></td></tr>
       <tr><td>C1. 检查点</td><td>2、4</td><td>状态栏图标隐藏时也能回到窗口</td><td>示例隐藏自己的状态栏图标、关窗，再 <code>open</code> → 窗口出现；以登录项的启动事件打开 → 没有窗口</td></tr>
       <tr><td>5. 文档与 skill</td><td>1–4</td><td>无代码行为</td><td>指南里的两段接法能通过构建；索引与 <code>AGENTS.md</code> 各有一行</td></tr>
+      <tr><td>6. 启动时到最前面</td><td>2、4</td><td>没有 Dock 图标的 App 启动时，窗口不管从哪条路出来都到最前面；窗口晚出现时再请求一次；登录时启动、或启动时什么都不显示的，之后自己显示的窗口不抢前台；有 Dock 图标的 App 与再次打开仍由系统决定</td><td>示例在虚拟机里以两种方式、经普通打开、<code>open -g</code>、登录时启动、再次打开各跑几轮，修复前后对比 → 只有状态栏 App 的前两种变了</td></tr>
     </tbody>
   </table>
   </div>
@@ -359,6 +363,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li>Dock 图标：窗口开着时 <code>Foreground</code>，关窗后 <code>UIElement</code>，再次打开后 <code>Foreground</code>；状态栏图标隐藏时也一样。</li>
     <li>反证：把「推迟一轮」换成 <code>DispatchQueue.main.async</code>，退出途中就多出 <code>asked: lastDocumentClosed</code>、<code>Welcome main</code>。</li>
     <li>以登录项启动时不问 delegate：用带 <code>lgit</code> 的启动事件打开示例两次，都没有询问、没有窗口。</li>
+    <li>启动时到最前面：15.5 与 27.2 上共 28 格、每格 3 轮，谁在最前面全部符合预期。修复前，状态栏 App 的窗口每次都留在「终端」后面。</li>
+    <li>开全部 trait 的整套测试：1,222 条通过；1 条失败、7 条被系统中途结束，<code>main</code> 上都一样。</li>
+    <li>示例程序在没有包缓存、没有锁文件的机器上从零构建通过。</li>
   </ul>
 </section>
 
@@ -466,6 +473,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li><strong>再次打开</strong>（<code>_handleAEReopen:</code>，<code>0x18A551040</code>）：有模态窗口时不问 delegate；返回 <code>false</code> 后 AppKit 什么都不做，也不激活；返回 <code>true</code> 时有窗口就激活，没有就走「新建无标题文档」。</li>
         <li><strong><code>hasVisibleWindows</code></strong>（<code>0x18A4FA220</code>）：可见、最小化或随 App 隐藏的 <code>NSWindow</code> 都算，面板不算；状态栏图标的窗口给自己标了「不算」。不区分文档窗口与设置窗口。</li>
         <li><strong>启动</strong>（<code>_handleAEOpenEvent:</code>，<code>0x18A401DF8</code>）：以登录项启动、已打开文件、已有窗口时，都不请求新建；有窗口状态要恢复、App 又不在前台时也不请求（实测，窗口设 <code>isRestorable = false</code> 可以避开）。</li>
+        <li><strong>启动时谁把 App 带到最前面</strong>（27.3.1，另核对 14.0 到 27.2）：普通 App 由系统带；<code>UIElement</code> 类型的 App 在注册时被跳过。它自己调 <code>activate()</code>，窗口服务按「前台 App 有没有让出、是不是用户操作引起的」判定，会拒绝；晚一点再调也一样。带 <code>ignoringOtherApps</code> 时判定的最后一步放行，但还没有可见窗口时仍会拒绝，请求被记下、窗口上屏时由 AppKit 重发，这之间用户有输入就作废。</li>
         <li><strong>新建请求</strong>（<code>_doOpenUntitled</code>，<code>0x18A56CC1C</code>）：先问 App 的两个回调，不看有没有文档类型。只有启动与再次打开会调它。</li>
         <li><strong>SwiftUI 生命周期</strong>：再次打开会转给适配的 delegate；「要不要新建」由 SwiftUI 自己回答，随后显示初始窗口。所以主场景是 <code>Window</code> 的 App 很可能本来就能恢复窗口（推测，没有实测）。</li>
       </ul>
@@ -502,14 +510,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li>SwiftUI 生命周期的 App 先实测再定：系统可能已经会恢复窗口。</li>
     <li>RuntimeViewer 换用：删掉自己的 <code>WindowLifecycleController</code> 与 <code>WelcomeWindowPolicy</code>。</li>
     <li>两个项目模板换用。</li>
-    <li>示例程序的 <code>swift-tree-sitter</code> 依赖要换写法：上游删掉了 <code>0.25.0</code> 这个标签，没有缓存的机器编不出示例。</li>
   </ul>
 </section>
 
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>11 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>17 条，最近一条：示例的 <code>swift-tree-sitter</code> 改为 <code>from: "0.10.0"</code></summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -526,6 +533,12 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-30</td><td>步骤 3 的退出验收改了预期顺序，示例改为自己先关文档</td><td>原以为 AppKit 先关文档再问能不能退，实测相反；示例自己关，才测得到退出途中不弹窗</td></tr>
           <tr><td class="numeric">2026-12-30</td><td>状态恢复挡住启动询问，只写进指南，不在控制器里补</td><td>把窗口设成不恢复即可避开，再次打开不受影响；补问要自己判断是不是以登录项启动，又会与系统恢复的窗口重复</td></tr>
           <tr><td class="numeric">2026-12-30</td><td>实现完成，待用户看过后收尾</td><td>三轮审查与各步验收做完；配套文档已写，术语「主窗口」已收录</td></tr>
+          <tr><td class="numeric">2026-12-31</td><td>试示例时发现状态栏 App 首次打开到不了最前面，合并前先修</td><td>用户看过示例说明后选定。提案原本写着启动时会激活，验收只看了事件顺序</td></tr>
+          <tr><td class="numeric">2026-12-31</td><td>只在用户启动没有 Dock 图标的 App 时强行激活，直到它到过最前面</td><td>系统只在这一种情况下既不带 App 到前面、又拒绝它自己的请求。用在别处会让 <code>open -g</code> 打开的普通 App 抢前台</td></tr>
+          <tr><td class="numeric">2026-12-31</td><td>判据从「这次显示时还没有 Dock 图标」改成记住「这次启动还没到过最前面」</td><td>审查指出前者只盖住 delegate 当场给窗口这一条路，App 先加了图标、窗口晚出现、由 AppKit 新建文档时都会漏</td></tr>
+          <tr><td class="numeric">2026-12-31</td><td>从状态栏图标或它的菜单、全局快捷键打开窗口，仍用协作式激活</td><td>实测系统都放行：那是用户刚在这个 App 里做的操作</td></tr>
+          <tr><td class="numeric">2026-12-31</td><td>接受状态栏 App 用 <code>open -g</code> 打开时窗口也到最前面</td><td>启动事件里分不出是不是 <code>-g</code>；要显示窗口却让它藏在后面，用户会以为没有打开</td></tr>
+          <tr><td class="numeric">2026-12-31</td><td>示例的 <code>swift-tree-sitter</code> 改为 <code>from: "0.10.0"</code></td><td>上游删掉了 <code>0.25.0</code> 标签。0.10.0 是后来发的，包含那个提交</td></tr>
         </tbody>
       </table>
       </div>
