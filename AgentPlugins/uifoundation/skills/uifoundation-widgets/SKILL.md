@@ -179,6 +179,7 @@ final class DocumentController: NSDocumentController {
     }
 }
 // An app that opens files or URLs by itself calls presentIfNeeded() once it is through with all of them.
+// Not for a document the delegate's own .custom answer opens later on: it would be asked for again, and fail again.
 ```
 
 ## Traps, each one paid for

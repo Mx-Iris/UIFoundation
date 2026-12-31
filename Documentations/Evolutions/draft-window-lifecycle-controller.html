@@ -465,9 +465,10 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 </div>
 <ul><li>上表在最后的代码上又完整跑过一遍。</li>
 <li>Machina 自己接上走了七种：上表前两种、开着但没有窗口时打开、同时带一个好文件、只带好文件，以及别的 App 在前面时关掉一份与最后一份文档，都对。那一次用的是审查修复之前的一版；定稿后坏文件的几种又重跑了一遍，也都对。</li>
+<li>Machina 的欢迎窗口接到从访达拖来的文件时先 <code>NSApp.activate()</code>：用真鼠标拖过，App 到最前面，文档窗口成为 main，欢迎窗口关闭；不激活时欢迎窗口留着。</li>
 <li>用代码去掉 Dock 图标的那种，第一次改完单元测试通过、真 App 上窗口仍留在访达后面：测试里把「成为活跃」放在了启动完成之前，真的顺序是反过来的。照真的顺序改了测试，再改判断。</li>
 <li>用代码去掉 Dock 图标的 App 先答「以后再说」、1.5 秒后再显示窗口：修复前 3 次都留在访达后面，修复后 12 次都到最前面。每次都看得到系统先把它带到前面、又还给访达，窗口出来后才再到前面。</li>
-<li>单元测试：本组件 97 条通过。四批修复各自之前的提交上，分别有 12、5、1、2 处失败。</li></ul>
+<li>单元测试：本组件 99 条通过。五批修复各自之前的提交上，分别有 12、5、1、2、2 处失败。</li></ul>
 <p>最后定稿的代码（步骤 1 到 7）：</p>
 <ul><li>本组件 75 条测试全部通过。</li>
 <li>开全部 trait 的整套测试 1,240 条，1,238 条通过，另有 3 处标为已知问题。失败的 2 条都与这次改动无关：<ul><li>QuickActionBar 的 “Resuming a dismissal keeps the existing presentation alive” 在 <code>main</code> 上一样失败。</li>
@@ -658,7 +659,7 @@ guard <span class="token-keyword">let</span> page = SettingsPage(url: url) else 
 <section id="log">
 <h2>决策日志</h2>
 <details>
-<summary>29 条，最近一条：三轮审查做完，第三轮的两条一般级都已修</summary>
+<summary>30 条，最近一条：只忽略「回答期间」来的请求，之前排好的补问照做</summary>
 <div class="details-body">
 <div class="table-wrap">
 <table>
@@ -693,6 +694,7 @@ guard <span class="token-keyword">let</span> page = SettingsPage(url: url) else 
 <tr><td class="numeric">2026-12-31</td><td><code>Presentation</code> 不加查看内容的接口</td><td>App 的测试没法断言自己答了什么，但它是 struct，以后要加不破坏使用方，不必赶在发版前</td></tr>
 <tr><td class="numeric">2026-12-31</td><td>「到过最前面」以系统说的为准，不看 App 自己收到的通知</td><td>用代码去掉 Dock 图标的 App 收到通知时前台已经不是它了，照通知记就不会再强行激活，窗口留在后面（示例程序实测）</td></tr>
 <tr><td class="numeric">2026-12-31</td><td>三轮审查做完，第三轮的两条一般级都已修</td><td>一条是 <code>.custom</code> 里打开东西一直失败时警告关不完；另一条在步骤 6 里就有：「成为活跃」的通知没有核对就当真。没有再开第四轮</td></tr>
+<tr><td class="numeric">2026-12-31</td><td>只忽略「回答期间」来的请求，之前排好的补问照做</td><td>发版前请没参与过的人单独看第三轮的两条修复，查出它们带来的一条：最后一份文档关闭时答 <code>.custom</code> 而没有显示窗口，先前排好的补问被一起清掉，App 一个窗口都没有。<code>.untitledDocument</code> 早有同样的问题，一并改</td></tr>
 </tbody>
 </table>
 </div>

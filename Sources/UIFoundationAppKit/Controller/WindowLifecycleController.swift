@@ -307,8 +307,9 @@ public final class WindowLifecycleController: NSObject {
     ///
     /// One that opens files or URLs by itself calls it once it is through with all of them. Not before: the
     /// window of a document that is still being read is not open yet, and what is shown here would come up
-    /// only to make way for it. Not for what the delegate's own answer opened either, which would be asked for
-    /// again. And not at every launch, where it would show a window at login too.
+    /// only to make way for it. Not for what the delegate's own answer opens later on either, which would be asked
+    /// for again: keep such a document from the call in the example above. And not at every launch, where it would
+    /// show a window at login too.
     ///
     /// Nothing happens right away: the controller looks for a window after the current turn of the run loop,
     /// when an alert that is up has been dismissed, or a hidden app is unhidden. Calls until then count as one.
@@ -366,20 +367,24 @@ public final class WindowLifecycleController: NSObject {
             windowController.showWindow(nil)
         case .untitledDocument:
             activate(for: reason)
-            environment.openUntitledDocument()
-            // The app may have said that it could not be opened. Asked again, it would only fail again, and the
-            // same goes for what an app opens in its own way.
-            needsPresentation = false
+            ignoringRequests(during: environment.openUntitledDocument)
         case .custom(let present):
             activate(for: reason)
-            present()
-            needsPresentation = false
+            ignoringRequests(during: present)
         case .later:
             pendingReason = reason
         case .nothing:
             // What the app shows after this, it does not show because it was launched.
             isComingForward = false
         }
+    }
+
+    /// Does what the delegate answered. The app may say that this could not be opened, but asked again, it would only
+    /// fail again. What was asked for before is still to be done.
+    private func ignoringRequests(during present: @MainActor () -> Void) {
+        let neededPresentation = needsPresentation
+        present()
+        needsPresentation = neededPresentation
     }
 
     private func noteAnswer(_ presentation: Presentation, for reason: PresentationReason) {
