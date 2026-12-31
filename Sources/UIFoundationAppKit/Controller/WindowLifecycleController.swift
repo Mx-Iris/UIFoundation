@@ -307,7 +307,8 @@ public final class WindowLifecycleController: NSObject {
     ///
     /// One that opens files or URLs by itself calls it once it is through with all of them. Not before: the
     /// window of a document that is still being read is not open yet, and what is shown here would come up
-    /// only to make way for it. And not at every launch, where it would show a window at login too.
+    /// only to make way for it. Not for what the delegate's own answer opened either, which would be asked for
+    /// again. And not at every launch, where it would show a window at login too.
     ///
     /// Nothing happens right away: the controller looks for a window after the current turn of the run loop,
     /// when an alert that is up has been dismissed, or a hidden app is unhidden. Calls until then count as one.
@@ -366,11 +367,13 @@ public final class WindowLifecycleController: NSObject {
         case .untitledDocument:
             activate(for: reason)
             environment.openUntitledDocument()
-            // The app may have said that it could not be opened. Asked again, it would only fail again.
+            // The app may have said that it could not be opened. Asked again, it would only fail again, and the
+            // same goes for what an app opens in its own way.
             needsPresentation = false
         case .custom(let present):
             activate(for: reason)
             present()
+            needsPresentation = false
         case .later:
             pendingReason = reason
         case .nothing:
@@ -499,8 +502,10 @@ public final class WindowLifecycleController: NSObject {
     }
 
     @objc private func applicationDidBecomeActive(_ notification: Notification) {
-        // By the time an app hears of that moment, the system has another one in front.
-        hasBeenInFront = hasBeenInFront || environment.isFrontmostApplication()
+        // An app that gave its Dock icon up as it was launching hears only now of the moment the system had it
+        // in front. By now another one is.
+        guard environment.isFrontmostApplication() else { return }
+        hasBeenInFront = true
         isComingForward = false
     }
 
