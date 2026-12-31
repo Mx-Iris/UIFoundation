@@ -133,6 +133,8 @@ func application(_ application: NSApplication, open urls: [URL]) {
 - **以登录项启动时不会问 `.launch`**，窗口不会弹出来：AppKit 这时不请求新建文档。不需要自己判断是不是登录时启动。
 - **状态栏 App 的窗口要设 `isRestorable = false`**，否则启动时偶尔不问 `.launch`、窗口不出现：上次开着窗口被强行结束，
   AppKit 这次就有状态要恢复，App 又不在前台，它便不再请求新建。再次打开不受影响。
+- **接收拖放的欢迎窗口，接到文件时先 `NSApp.activate()` 再打开。** 从访达拖过来，App 不会因此到最前面，打开的文档窗口
+  成不了 main，欢迎窗口就不会让开。
 - **最后一份文档关闭时别的 App 在最前面，窗口就在后面出现**，不抢前台：用户可能正在那个 App 里做事。
 - **SwiftUI 生命周期的 App 启动时不会问**：SwiftUI 自己回答 `applicationShouldOpenUntitledFile(_:)`，不转给
   `@NSApplicationDelegateAdaptor` 的对象。启动时显不显示窗口用 `defaultLaunchBehavior(_:)`。`handleReopen()` 照常可用；
