@@ -406,7 +406,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <li>行为：<ul><li>用打不开的文件启动，警告按掉后问一次 <code>.launch</code>；登录时启动之后再这样，问的是 <code>.reopen</code></li>
 <li>有主窗口开着时什么都不做；还开着文档、窗口移出屏幕的，带回那个窗口</li>
 <li>警告还开着、等退出答复时不出窗口；连着调几次只问一次；隐藏着就等到取消隐藏，结果与没隐藏时一样</li>
-<li>状态栏 App 从没到过最前面的强行激活，到过的不强行</li></ul></li>
+<li>状态栏 App 从没到过最前面的强行激活，到过的不强行；没设 <code>LSUIElement</code>、用代码去掉图标的也一样</li>
+<li>关掉最后一份文档去开另一份、另一份打不开的，照样有窗口；新建文档一直失败的，警告不会没完没了</li></ul></li>
 <li>验收：示例的 <code>document</code> 方式用打不开的文件启动、<code>open -g</code> 启动、登录时启动后再打开；Machina 自己接上再走一遍 → 警告按掉后欢迎窗口都出现，有好文件时不多出来</li>
 <li>证据：见「实测结果」。</li></ul></li></ol>
 </section>
@@ -454,15 +455,17 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <thead><tr><th>情形</th><th>问了什么</th><th>欢迎窗口</th><th>最后谁在最前面</th></tr></thead>
 <tbody>
 <tr><td>用打不开的文件启动</td><td><code>.launch</code></td><td>出现</td><td>示例</td></tr>
+<tr><td>同上，用代码去掉 Dock 图标、没设 <code>LSUIElement</code> 的 App</td><td><code>.launch</code></td><td>出现</td><td>示例</td></tr>
 <tr><td>同上，<code>open -g</code></td><td><code>.launch</code></td><td>在后面出现</td><td>访达</td></tr>
 <tr><td>登录时启动，之后用它打开</td><td><code>.reopen</code></td><td>出现</td><td>示例</td></tr>
 <tr><td>欢迎窗口开着时用它打开</td><td>没有再问</td><td>还是那一个</td><td>示例</td></tr>
-<tr><td>没有 Dock 图标的 App（<code>LSUIElement</code>），用它启动</td><td><code>.launch</code></td><td>出现</td><td>示例</td></tr>
+<tr><td>没有 Dock 图标的 App（<code>LSUIElement</code>），用它启动，普通打开与 <code>open -g</code></td><td><code>.launch</code></td><td>出现</td><td>示例</td></tr>
 </tbody>
 </table>
 </div>
 <ul><li>Machina 自己接上走了七种：上表前两种、开着但没有窗口时打开、同时带一个好文件、只带好文件，以及别的 App 在前面时关掉一份与最后一份文档，都对。它用的是审查修复之前的一版。</li>
-<li>单元测试：本组件 90 条通过。审查修复之前的提交上有 12 处失败。</li></ul>
+<li>用代码去掉 Dock 图标的那种，第一次改完单元测试通过、真 App 上窗口仍留在访达后面：测试里把「成为活跃」放在了启动完成之前，真的顺序是反过来的。照真的顺序改了测试，再改判断。</li>
+<li>单元测试：本组件 95 条通过。三批审查修复各自之前的提交上，分别有 12、5、1 处失败。</li></ul>
 <p>最后定稿的代码（步骤 1 到 7）：</p>
 <ul><li>本组件 75 条测试全部通过。</li>
 <li>开全部 trait 的整套测试 1,240 条，1,238 条通过，另有 3 处标为已知问题。失败的 2 条都与这次改动无关：<ul><li>QuickActionBar 的 “Resuming a dismissal keeps the existing presentation alive” 在 <code>main</code> 上一样失败。</li>
@@ -556,10 +559,10 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <span class="token-keyword">case</span> .lastDocumentClosed:
     <span class="token-keyword">return</span> .nothing
 }</code></pre></li>
-<li><strong>调用点：要打开的东西没打开成</strong>。三种 App 各写了一遍，再定的名字：<pre><code><span class="token-comment">// A document app: AppKit reports every file it could not open here.</span>
+<li><strong>调用点：要打开的东西没打开成</strong>。三种 App 各写了一遍，再定的名字：<pre><code><span class="token-comment">// A document app: AppKit reports every file it could not open to the document controller.</span>
 override <span class="token-keyword">func</span> presentError(_ error: any Error) -&gt; <span class="token-type">Bool</span> {
     <span class="token-keyword">let</span> hasRecovered = super.presentError(error)
-    windowLifecycleController.presentIfNeeded()
+    didPresentError()   <span class="token-comment">// { windowLifecycleController.presentIfNeeded() }</span>
     <span class="token-keyword">return</span> hasRecovered
 }
 
@@ -570,8 +573,9 @@ windowLifecycleController.presentIfNeeded()
 <span class="token-comment">// A menu bar app with a URL scheme: the URL asked for something that does not exist.</span>
 guard <span class="token-keyword">let</span> page = SettingsPage(url: url) else { <span class="token-keyword">return</span> windowLifecycleController.presentIfNeeded() }</code></pre></li>
 <li><strong><code>presentIfNeeded()</code> 的名字</strong>：与 AppKit 的 <code>layoutSubtreeIfNeeded()</code> 同一种说法，「需要」指没有主窗口开着；与 <code>resumePendingPresentation()</code> 同一个词根。</li>
-<li><strong>启动有没有下文</strong>：AppKit 问过并得到答复（「以后再说」不算）、出现过主窗口、再次打开过，三样有一样就算有了下文。登录时启动从启动完成的通知里看启动事件（<code>keyAELaunchedAsLogInItem</code>）。</li>
-<li><strong>状态栏 App 补问时强行激活</strong>，条件是启动还没有下文，并且从来没有到过最前面；用户按过警告的，App 已经在最前面，用协作式激活。</li>
+<li><strong>启动有没有下文</strong>：AppKit 问过并得到答复（「以后再说」不算）、出现过主窗口、再次打开过，三样有一样就算有了下文，之后不再变回去。登录时启动从启动完成的通知里看启动事件（<code>keyAELaunchedAsLogInItem</code>）。</li>
+<li><strong>状态栏 App 补问时强行激活</strong>，条件是启动还没有下文，并且从来没有到过最前面；用户按过警告的，App 已经在最前面，用协作式激活。用代码去掉 Dock 图标的 App 刚被系统带到前面又收回，那一次不算到过：App 收到「成为活跃」的通知时，系统已经把前台还给别人了，所以当时核对一次真正在最前面的是谁。</li>
+<li><strong>补问作废的条件</strong>：delegate 就启动或再次打开答复过一次。最后一份文档关闭的答复不算，两件事常排在同一轮。控制器自己新建文档时引起的补问也作废，否则新建一直失败时警告关不完。</li>
 <li><strong><code>Presentation</code> 用 struct 加静态成员</strong>：以后加种类不破坏使用方；使用方只构造、不需要穷举。<code>PresentationReason</code> 要让使用方 <code>switch</code>，所以是 enum，加一种就是破坏性改动。</li>
 <li><strong>启动与再次打开共用一个回调</strong>：App 隐藏着、又没有窗口时，<code>handleReopen()</code> 返回 <code>true</code>，AppKit 随后问 <code>applicationShouldOpenUntitledFile</code>。<code>shouldOpenUntitledDocument()</code> 看 <code>NSAppleEventManager.shared().currentAppleEvent</code> 的事件号，是 <code>kAEReopenApplication</code> 就报 <code>.reopen</code>，否则报 <code>.launch</code>。</li>
 <li><strong><code>.untitledDocument</code></strong>：<code>shouldOpenUntitledDocument()</code> 里返回 <code>true</code>，由 AppKit 新建；其余时机调 <code>NSDocumentController.shared.openUntitledDocumentAndDisplay(true)</code>，出错用 <code>presentError(_:)</code> 报告，用户取消除外。</li>
@@ -652,7 +656,7 @@ guard <span class="token-keyword">let</span> page = SettingsPage(url: url) else 
 <section id="log">
 <h2>决策日志</h2>
 <details>
-<summary>27 条，最近一条：<code>Presentation</code> 不加查看内容的接口</summary>
+<summary>28 条，最近一条：「到过最前面」以系统说的为准，不看 App 自己收到的通知</summary>
 <div class="details-body">
 <div class="table-wrap">
 <table>
@@ -685,6 +689,7 @@ guard <span class="token-keyword">let</span> page = SettingsPage(url: url) else 
 <tr><td class="numeric">2026-12-31</td><td>补问推迟一轮，只在默认模式里做</td><td>审查指出警告还开着、等退出答复、连着调几次时都会在不该出现的时候出窗口，推迟一轮一并解决</td></tr>
 <tr><td class="numeric">2026-12-31</td><td>后台启动又有状态可恢复时没有窗口，只写进已知限制</td><td>AppKit 不来问，设 <code>isRestorable = false</code> 在文档 App 上避不开；补问要分辨系统会不会恢复出窗口，点 Dock 图标就有</td></tr>
 <tr><td class="numeric">2026-12-31</td><td><code>Presentation</code> 不加查看内容的接口</td><td>App 的测试没法断言自己答了什么，但它是 struct，以后要加不破坏使用方，不必赶在发版前</td></tr>
+<tr><td class="numeric">2026-12-31</td><td>「到过最前面」以系统说的为准，不看 App 自己收到的通知</td><td>用代码去掉 Dock 图标的 App 收到通知时前台已经不是它了，照通知记就不会再强行激活，窗口留在后面（示例程序实测）</td></tr>
 </tbody>
 </table>
 </div>
