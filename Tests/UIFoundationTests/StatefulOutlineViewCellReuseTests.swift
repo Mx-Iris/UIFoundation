@@ -118,9 +118,9 @@ struct StatefulOutlineViewCellReuseTests {
 
     /// The rows this guards went blank on macOS 15 and earlier only; on macOS 26 and later it passes
     /// with or without the fix. After touching the reuse, run it on macOS 15.
-    @Test("filtering a tree on every keystroke leaves every row its own cell", arguments: FilteringStyle.allCases)
-    func filteringATreeOnEveryKeystrokeLeavesEveryRowItsOwnCell(style: FilteringStyle) {
-        let fixture = Fixture(items: Fixture.makeTree { _ in true })
+    @Test("filtering a tree on every keystroke leaves every row its own cell", arguments: FilteringStyle.allCases, [false, true])
+    func filteringATreeOnEveryKeystrokeLeavesEveryRowItsOwnCell(style: FilteringStyle, usesRowViewsOfTheirOwn: Bool) {
+        let fixture = Fixture(items: Fixture.makeTree { _ in true }, usesRowViewsOfTheirOwn: usesRowViewsOfTheirOwn)
         defer { fixture.tearDown() }
 
         var problems: [String] = []
@@ -271,7 +271,7 @@ extension StatefulOutlineViewCellReuseTests {
                 guard let item = outlineView.item(atRow: row) as? Item,
                       let rowView = outlineView.rowView(atRow: row, makeIfNecessary: false)
                 else {
-                    problems.append("row \(row) has no row view")
+                    problems.append("row \(row) has no item or no row view")
                     continue
                 }
                 guard let cellView = rowView.view(atColumn: 0) as? LabelCellView else {
@@ -336,13 +336,13 @@ extension StatefulOutlineViewCellReuseTests {
         }
 
         /// Three folders of twelve directories of thirty images: the images whose titles match, and
-        /// the directories and folders leading to them.
+        /// the directories and folders leading to them. Images have a kind of cell of their own.
         static func makeTree(titlesMatch: (String) -> Bool) -> [Item] {
             (0 ..< 3).compactMap { folderIndex in
                 let directories = (0 ..< 12).compactMap { directoryIndex -> Item? in
                     let images = (0 ..< 30).compactMap { imageIndex -> Item? in
                         let title = "image \(folderIndex) \(directoryIndex) \(imageIndex)"
-                        return titlesMatch(title) ? Item(title: title) : nil
+                        return titlesMatch(title) ? Item(title: title, isSubtitled: true) : nil
                     }
                     let title = "directory \(folderIndex) \(directoryIndex)"
                     return titlesMatch(title) || !images.isEmpty ? Item(title: title, children: images) : nil

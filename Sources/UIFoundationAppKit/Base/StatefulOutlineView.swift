@@ -390,15 +390,17 @@ open class StatefulOutlineView: OutlineView {
     /// Only for macOS 26 and later. Do not call it on an earlier system.
     ///
     /// A row view remembers the cell of each column, and goes on remembering one that was removed
-    /// from it. Through macOS 15 a reload puts the old row views into AppKit's reuse queue with
-    /// their cells. When such a row view is used again and gets another cell, AppKit removes the
-    /// remembered one from its superview without checking whose it is by then: a cell handed to
-    /// another row in between vanishes from that row, which stays blank until it is scrolled away
-    /// and back. Since macOS 26 a reload empties the queue before the reloaded rows are made, so no
-    /// old row view comes back.
+    /// from it. Through macOS 15 a reload puts the old row views that have an identifier, as
+    /// AppKit's own do, into its reuse queue with their cells. When such a row view is used again
+    /// and gets another cell, AppKit removes the remembered one from its superview without checking
+    /// whose it is by then: a cell handed to another row in between vanishes from that row, which
+    /// stays blank until it is scrolled away and back. Since macOS 26 a reload empties the queue
+    /// before the reloaded rows are made, so no old row view comes back.
     ///
-    /// Nothing is lost by leaving it out there: the old row views bring their own cells along, and
-    /// `makeView(withIdentifier:owner:)` hands those out.
+    /// Nothing would be won by keeping them there in a way that leaves no row blank. The old row
+    /// views bring their own cells along, and `makeView(withIdentifier:owner:)` hands those out: on
+    /// macOS 15.5 a tree with three kinds of cell made one new cell in about seven keystrokes of its
+    /// filter, and a keystroke took as long either way.
     @available(macOS 26, *)
     private func keepCellViewsOnScreen() {
         enumerateAvailableRowViews { rowView, _ in
