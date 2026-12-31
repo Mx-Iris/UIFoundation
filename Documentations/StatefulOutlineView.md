@@ -76,7 +76,8 @@ outlineView.selectRowBringingIntoView(targetRow)
    就是这样）。`NSTableRowView` 记着自己每一列的 cell，cell 被 `removeFromSuperview()` 摘走也不会忘。这些系统重载时把有
    identifier 的旧行视图（AppKit 默认的行视图都有）连同它记着的 cell 放进复用队列；旧行视图再被取出来、拿到另一个
    cell 时，AppKit 会把它记着的那个从父视图里移除，不核对那是不是已经成了别的行的 cell。macOS 26 起，重载后的行建出来之前队列已被清空，旧行视图不会再回来。
-   在更早的系统上不留用并不会变慢：旧行视图带着自己的 cell 回来，AppKit 的 `makeView(withIdentifier:owner:)` 会把它发回去。
-   在 macOS 15.5 上量过一棵一千多行、混用三种 cell 的树，每次按键重新过滤：约七次按键才新建一个 cell；换成「留用但不先摘下」
-   （行也都正确），一次按键的耗时没有差别，都是 25–28 ms，所以不值得为这些系统另写一套留用。
+   在更早的系统上，行都画对的前提下，不留用并不比留用慢：旧行视图带着自己的 cell 回来，AppKit 的
+   `makeView(withIdentifier:owner:)` 会把它发回去。在 macOS 15.5 上量过一棵一千多行、混用三种 cell 的树，每次按键
+   重新过滤：约七次按键才新建一个 cell；换成「留用但不先摘下」（行也都正确），一次按键的耗时没有差别，都是 25–30 ms，
+   所以不值得为这些系统另写一套留用。比 0.57.3 多 1–4 ms，但那时每次约有一半的行是空白的。
    改动这里之后，要在 macOS 15 上跑 `StatefulOutlineViewCellReuseTests`：在更新的系统上，这个问题的测试永远是绿的。
