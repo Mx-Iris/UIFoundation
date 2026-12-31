@@ -440,7 +440,7 @@ struct WindowLifecycleControllerTests {
         let windowController = NSWindowController(window: StubWindow())
         application.presentation = .welcomeWindow(windowController)
 
-        application.controller.presentIfNeeded()
+        application.presentIfNeeded()
 
         #expect(application.askedReasons == [.launch])
         #expect(windowController.window?.isVisible == true)
@@ -452,7 +452,7 @@ struct WindowLifecycleControllerTests {
         let application = StubApplication()
         application.windows = [StubWindow(isShown: !isInDock, isInDock: isInDock)]
 
-        application.controller.presentIfNeeded()
+        application.presentIfNeeded()
 
         #expect(application.askedReasons.isEmpty)
         #expect(!application.isActive)
@@ -466,7 +466,7 @@ struct WindowLifecycleControllerTests {
         document.addWindowController(NSWindowController(window: documentWindow))
         application.windows = [documentWindow]
 
-        application.controller.presentIfNeeded()
+        application.presentIfNeeded()
 
         #expect(documentWindow.isVisible)
         #expect(application.askedReasons.isEmpty)
@@ -485,10 +485,10 @@ struct WindowLifecycleControllerTests {
         case .reopened:
             _ = application.controller.handleReopen()
         case .presented:
-            application.controller.presentIfNeeded()
+            application.presentIfNeeded()
         }
 
-        application.controller.presentIfNeeded()
+        application.presentIfNeeded()
 
         #expect(application.askedReasons.last == .reopen)
     }
@@ -503,24 +503,117 @@ struct WindowLifecycleControllerTests {
         application.presentation = .later
         _ = application.controller.shouldOpenUntitledDocument()
 
-        application.controller.presentIfNeeded()
+        application.presentIfNeeded()
         application.presentation = .nothing
         application.controller.resumePendingPresentation()
 
         #expect(application.askedReasons == [.launch, .launch, .launch])
     }
 
-    @Test("in a hidden app it waits until the app is unhidden")
+    @Test("in a hidden menu bar app it waits until the app is unhidden, and comes to the front then")
     func presentingWhileHidden() {
-        let application = StubApplication()
+        let application = StubApplication(launchesWithoutDockIcon: true)
+        application.presentation = .window(NSWindowController(window: StubWindow()))
         application.isHidden = true
-        application.controller.presentIfNeeded()
+        application.presentIfNeeded()
         #expect(application.askedReasons.isEmpty)
 
         application.isHidden = false
         application.post(NSApplication.didUnhideNotification, nil)
         application.runLaterBlocks()
         #expect(application.askedReasons == [.launch])
+        #expect(application.activations == [.ignoringOtherApps])
+    }
+
+    @Test("a document's window that was ordered out comes back once the hidden app is unhidden")
+    func presentingWhileHiddenBesideAnOrderedOutDocument() {
+        let application = StubApplication(declaresDocumentTypes: true)
+        let document = NSDocument()
+        let documentWindow = StubWindow()
+        document.addWindowController(NSWindowController(window: documentWindow))
+        application.windows = [documentWindow]
+        application.isHidden = true
+        application.presentIfNeeded()
+
+        application.isHidden = false
+        application.post(NSApplication.didUnhideNotification, nil)
+        application.runLaterBlocks()
+        #expect(documentWindow.isVisible)
+        #expect(application.askedReasons.isEmpty)
+    }
+
+    // An alert that is up and an app that is about to terminate keep the run loop out of the default mode.
+    @Test("it asks a turn of the run loop later, once for all calls until then")
+    func presentingLaterInTheTurn() {
+        let application = StubApplication()
+        application.controller.presentIfNeeded()
+        application.controller.presentIfNeeded()
+        #expect(application.askedReasons.isEmpty)
+
+        application.runLaterBlocks()
+        #expect(application.askedReasons == [.launch])
+    }
+
+    @Test("a window that opens in the meantime is enough, and so is an answer to AppKit", arguments: [true, false])
+    func presentingTooLate(answersAppKit: Bool) {
+        let application = StubApplication()
+        application.controller.presentIfNeeded()
+        if answersAppKit {
+            _ = application.controller.shouldOpenUntitledDocument()
+        } else {
+            application.showOwnWindow()
+        }
+
+        application.runLaterBlocks()
+        #expect(application.askedReasons == (answersAppKit ? [.launch] : []))
+    }
+
+    @Test("an app launched at login was not launched by the user, and does not push in front")
+    func presentingAfterALaunchAtLogin() {
+        let application = StubApplication(launchesWithoutDockIcon: true)
+        let launch = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kCoreEventClass),
+            eventID: AEEventID(kAEOpenApplication),
+            targetDescriptor: nil,
+            returnID: AEReturnID(kAutoGenerateReturnID),
+            transactionID: AETransactionID(kAnyTransactionID)
+        )
+        launch.setParam(NSAppleEventDescriptor(enumCode: OSType(keyAELaunchedAsLogInItem)), forKeyword: AEKeyword(keyAEPropData))
+        application.currentAppleEvent = launch
+        application.post(NSApplication.didFinishLaunchingNotification, nil)
+        application.currentAppleEvent = nil
+
+        application.presentation = .window(NSWindowController(window: StubWindow()))
+        application.presentIfNeeded()
+        #expect(application.askedReasons == [.reopen])
+        #expect(application.activations == [.cooperative])
+    }
+
+    @Test("a menu bar app that has been in front, as its alert was dismissed, does not push in front after that")
+    func presentingAfterTheAppWasInFront() {
+        let application = StubApplication(launchesWithoutDockIcon: true)
+        application.presentation = .window(NSWindowController(window: StubWindow()))
+        application.post(NSApplication.didBecomeActiveNotification, nil)
+
+        application.presentIfNeeded()
+        #expect(application.askedReasons == [.launch])
+        #expect(application.activations == [.cooperative])
+    }
+
+    @Test("the reason of a request put off does not outlive what it was about", arguments: [true, false])
+    func presentingInPlaceOfAnOldRequest(launching: Bool) {
+        let application = StubApplication(declaresDocumentTypes: true)
+        application.presentation = .later
+        if launching {
+            _ = application.controller.shouldOpenUntitledDocument()
+        }
+        let (document, window) = application.addDocument()
+        application.post(NSWindow.didBecomeMainNotification, window)
+        application.close(document, window)
+        application.presentation = .nothing
+
+        application.presentIfNeeded()
+        #expect(application.askedReasons.last == .reopen)
     }
 
     @Test("a menu bar app launched with a file it could not open comes to the front with its window")
@@ -528,7 +621,7 @@ struct WindowLifecycleControllerTests {
         let application = StubApplication(launchesWithoutDockIcon: true)
         application.presentation = .window(NSWindowController(window: StubWindow()))
 
-        application.controller.presentIfNeeded()
+        application.presentIfNeeded()
 
         #expect(application.activations == [.ignoringOtherApps])
     }
@@ -538,7 +631,7 @@ struct WindowLifecycleControllerTests {
         let application = StubApplication()
         application.presentation = .untitledDocument
 
-        application.controller.presentIfNeeded()
+        application.presentIfNeeded()
 
         #expect(application.openedDocumentCount == 1)
     }
@@ -547,10 +640,10 @@ struct WindowLifecycleControllerTests {
     func presentingWithNobodyToAsk() {
         let application = StubApplication()
         application.controller.delegate = nil
-        application.controller.presentIfNeeded()
+        application.presentIfNeeded()
         application.controller.delegate = application
         application.post(NSApplication.willTerminateNotification, nil)
-        application.controller.presentIfNeeded()
+        application.presentIfNeeded()
 
         #expect(application.askedReasons.isEmpty)
     }
@@ -1169,6 +1262,12 @@ private final class StubApplication: WindowLifecycleController.Delegate {
         windows.append(window)
         post(NSWindow.didBecomeMainNotification, window)
         post(NSWindow.didChangeOcclusionStateNotification, window)
+    }
+
+    /// Says that something came to nothing, and lets the turn of the run loop end.
+    func presentIfNeeded() {
+        controller.presentIfNeeded()
+        runLaterBlocks()
     }
 
     func performLater(_ block: @escaping @MainActor () -> Void) {
