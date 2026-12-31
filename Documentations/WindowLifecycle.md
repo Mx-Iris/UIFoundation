@@ -77,13 +77,24 @@ App 就一个窗口都没有。这时调 `presentIfNeeded()`：有主窗口开�
 
 ```swift
 final class DocumentController: NSDocumentController {
+    var didPresentError: @MainActor () -> Void = {}
+
     override func presentError(_ error: any Error) -> Bool {
         let hasRecovered = super.presentError(error)
-        windowLifecycleController.presentIfNeeded()
+        didPresentError()
         return hasRecovered
     }
 }
+
+func applicationWillFinishLaunching(_ notification: Notification) {
+    windowLifecycleController.delegate = self
+    // 最先建的那个文档控制器就是 `NSDocumentController.shared`。建晚了，上面的覆写不会被调用。
+    let documentController = DocumentController()
+    documentController.didPresentError = { [windowLifecycleController] in windowLifecycleController.presentIfNeeded() }
+}
 ```
+
+App 有好几处能打开文件的，放在文档控制器这一处最省事。
 
 自己打开文件或 URL 的 App，等这一批全部有了结果再调一次：
 
@@ -121,8 +132,9 @@ func application(_ application: NSApplication, open urls: [URL]) {
 - **状态栏 App 的窗口要设 `isRestorable = false`**，否则启动时偶尔不问 `.launch`、窗口不出现：上次开着窗口被强行结束，
   AppKit 这次就有状态要恢复，App 又不在前台，它便不再请求新建。再次打开不受影响。
 - **最后一份文档关闭时别的 App 在最前面，窗口就在后面出现**，不抢前台：用户可能正在那个 App 里做事。
-- **SwiftUI 生命周期的 App 只有「再次打开」有用**：SwiftUI 自己回答 `applicationShouldOpenUntitledFile(_:)`，不转给
-  `@NSApplicationDelegateAdaptor` 的对象。启动时显不显示窗口用 `defaultLaunchBehavior(_:)`。
+- **SwiftUI 生命周期的 App 启动时不会问**：SwiftUI 自己回答 `applicationShouldOpenUntitledFile(_:)`，不转给
+  `@NSApplicationDelegateAdaptor` 的对象。启动时显不显示窗口用 `defaultLaunchBehavior(_:)`。`handleReopen()` 照常可用；
+  `presentIfNeeded()` 不靠 AppKit 来问，应该也能用，没有在真的 App 上试过。
 - **关掉最后一个窗口就退出的 App，`.lastDocumentClosed` 要回答 `.nothing`**，否则退出前会闪出一个窗口。
 - **有模态窗口时，再次打开不会问任何人**：AppKit 在问 App 之前就返回了。
 - **不要与 AppKitPlus 的 `NSDocumentController.launchOptions` 同时用**：它接管新建无标题文档的请求，
@@ -134,6 +146,8 @@ func application(_ application: NSApplication, open urls: [URL]) {
 
 - **用 `open -g` 在后台启动的文档 App 可能没有窗口。** AppKit 认为上次有状态要恢复，就不来问，哪怕最后什么都没恢复出来，
   比如那份文件已经删了。把自己的窗口设成 `isRestorable = false` 在这里没有用。点一下 Dock 图标就会问 `.reopen`。
+- **被 URL 启动、处理成功但没有窗口的 App，启动会一直算「还没有下文」。** 控制器不知道 URL 处理成功了。几小时后另一个 URL
+  没有结果，App 调 `presentIfNeeded()`，原因还是 `.launch`；状态栏 App 又从来没到过最前面的，会强行到前面。
 - **以登录项启动只用模拟的启动事件测过**，没有真的注销再登录。
 
 ## 实现要点（不要去掉）
@@ -161,6 +175,9 @@ func application(_ application: NSApplication, open urls: [URL]) {
 - **`presentIfNeeded()` 也推迟到默认模式里做**，理由相同：警告开着时运行循环在模态面板模式里，退出途中也是。
 - **以登录项启动的 App 不算「用户启动」**：启动完成时看一眼启动事件。不看的话，几小时后第一次调 `presentIfNeeded()` 会
   报 `.launch`，状态栏 App 还会强行抢到前面。
+- **控制器自己新建文档失败时，不接受由此引起的补问。** 失败的警告也经过 App 的文档控制器，它会照样调 `presentIfNeeded()`；
+  再问一次又是新建，又失败，用户就再也关不完警告。
+- **最后一份文档关闭的答复不抵消补问。** App 关掉一份文档去开另一份、另一份打不开时，两件事排在同一轮，关闭那次常答「不显示」。
 - **去掉 Dock 图标之前重新清点**，免得登录窗口换成设置窗口时图标消失又出现。App 被隐藏期间不清点：
   所有窗口这时都不可见，分不清是隐藏还是关闭；取消隐藏后补做一次。
 - **启动与再次打开共用一个回调**：隐藏着又没有窗口的 App 被再次打开时，AppKit 也会问要不要新建。靠当前的

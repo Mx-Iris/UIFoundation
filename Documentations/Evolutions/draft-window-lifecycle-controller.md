@@ -260,10 +260,10 @@ public final class WindowLifecycleController: NSObject {
 - **调用点：要打开的东西没打开成**。三种 App 各写了一遍，再定的名字：
 
   ```swift
-  // A document app: AppKit reports every file it could not open here.
+  // A document app: AppKit reports every file it could not open to the document controller.
   override func presentError(_ error: any Error) -> Bool {
       let hasRecovered = super.presentError(error)
-      windowLifecycleController.presentIfNeeded()
+      didPresentError()   // { windowLifecycleController.presentIfNeeded() }
       return hasRecovered
   }
 
@@ -276,8 +276,9 @@ public final class WindowLifecycleController: NSObject {
   ```
 
 - **`presentIfNeeded()` 的名字**：与 AppKit 的 `layoutSubtreeIfNeeded()` 同一种说法，「需要」指没有主窗口开着；与 `resumePendingPresentation()` 同一个词根。
-- **启动有没有下文**：AppKit 问过并得到答复（「以后再说」不算）、出现过主窗口、再次打开过，三样有一样就算有了下文。登录时启动从启动完成的通知里看启动事件（`keyAELaunchedAsLogInItem`）。
-- **状态栏 App 补问时强行激活**，条件是启动还没有下文，并且从来没有到过最前面；用户按过警告的，App 已经在最前面，用协作式激活。
+- **启动有没有下文**：AppKit 问过并得到答复（「以后再说」不算）、出现过主窗口、再次打开过，三样有一样就算有了下文，之后不再变回去。登录时启动从启动完成的通知里看启动事件（`keyAELaunchedAsLogInItem`）。
+- **状态栏 App 补问时强行激活**，条件是启动还没有下文，并且从来没有到过最前面；用户按过警告的，App 已经在最前面，用协作式激活。用代码去掉 Dock 图标的 App 刚被系统带到前面又收回，启动完成之前的那一次不算到过。
+- **补问作废的条件**：delegate 就启动或再次打开答复过一次。最后一份文档关闭的答复不算，两件事常排在同一轮。控制器自己新建文档时引起的补问也作废，否则新建一直失败时警告关不完。
 - **`Presentation` 用 struct 加静态成员**：以后加种类不破坏使用方；使用方只构造、不需要穷举。`PresentationReason` 要让使用方 `switch`，所以是 enum，加一种就是破坏性改动。
 - **启动与再次打开共用一个回调**：App 隐藏着、又没有窗口时，`handleReopen()` 返回 `true`，AppKit 随后问 `applicationShouldOpenUntitledFile`。`shouldOpenUntitledDocument()` 看 `NSAppleEventManager.shared().currentAppleEvent` 的事件号，是 `kAEReopenApplication` 就报 `.reopen`，否则报 `.launch`。
 - **`.untitledDocument`**：`shouldOpenUntitledDocument()` 里返回 `true`，由 AppKit 新建；其余时机调 `NSDocumentController.shared.openUntitledDocumentAndDisplay(true)`，出错用 `presentError(_:)` 报告，用户取消除外。
@@ -390,7 +391,8 @@ C1. **检查点：状态栏图标隐藏时也能回到窗口** —— 依赖：�
      - 用打不开的文件启动，警告按掉后问一次 `.launch`；登录时启动之后再这样，问的是 `.reopen`
      - 有主窗口开着时什么都不做；还开着文档、窗口移出屏幕的，带回那个窗口
      - 警告还开着、等退出答复时不出窗口；连着调几次只问一次；隐藏着就等到取消隐藏，结果与没隐藏时一样
-     - 状态栏 App 从没到过最前面的强行激活，到过的不强行
+     - 状态栏 App 从没到过最前面的强行激活，到过的不强行；没设 `LSUIElement`、用代码去掉图标的也一样
+     - 关掉最后一份文档去开另一份、另一份打不开的，照样有窗口；新建文档一直失败的，警告不会没完没了
    - 验收：示例的 `document` 方式用打不开的文件启动、`open -g` 启动、登录时启动后再打开；Machina 自己接上再走一遍 → 警告按掉后欢迎窗口都出现，有好文件时不多出来
    - 证据：见「实测结果」。
 

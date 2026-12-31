@@ -168,13 +168,17 @@ AppKit does not ask when it launches the app to open a file, not even if the fil
 leaves the app without a window. `presentIfNeeded()` asks then, unless a primary window is open:
 
 ```swift
+// Make it in applicationWillFinishLaunching(_:): the first document controller made is the shared one.
 final class DocumentController: NSDocumentController {
+    var didPresentError: @MainActor () -> Void = {}     // { windowLifecycleController.presentIfNeeded() }
+
     override func presentError(_ error: any Error) -> Bool {
         let hasRecovered = super.presentError(error)
-        windowLifecycleController.presentIfNeeded()     // an app that opens URLs itself: once all are done
+        didPresentError()
         return hasRecovered
     }
 }
+// An app that opens files or URLs by itself calls presentIfNeeded() once it is through with all of them.
 ```
 
 ## Traps, each one paid for

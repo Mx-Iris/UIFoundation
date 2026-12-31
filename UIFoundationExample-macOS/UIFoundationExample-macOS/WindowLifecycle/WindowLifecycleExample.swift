@@ -11,8 +11,10 @@ import UIFoundation
 ///   has a Dock icon.
 /// - `-windowLifecycle document`: an app with a welcome window. With `-openDocumentAfter <seconds>` and
 ///   `-closeDocumentAfter <seconds>` a document opens and closes by itself. With `-quitAfter <seconds>`
-///   the app quits, and takes a second to agree to it. Opened with a file, which it cannot read, it
-///   shows its welcome window once the alert is dismissed, which `-dismissAlertAfter <seconds>` does.
+///   the app quits, and takes a second to agree to it.
+///
+/// Opened with a file, which neither can read, it shows its window once the alert is dismissed, which
+/// `-dismissAlertAfter <seconds>` does.
 ///
 /// `open` hands arguments only to an app that is not running yet, so quit it before another mode.
 /// What happens is listed, in order, under `WindowLifecycleEvents` in the app's defaults.
@@ -41,12 +43,10 @@ final class WindowLifecycleExample: NSObject {
         super.init()
         UserDefaults.standard.set([String](), forKey: Self.eventsKey)
         controller.automaticallyUpdatesActivationPolicy = mode == .menuBar && !UserDefaults.standard.bool(forKey: "staysOutOfDock")
-        if mode == .document {
-            // The first one made is the shared one.
-            documentController = WindowLifecycleDocumentController { [weak self] in
-                self?.record("error dismissed")
-                self?.controller.presentIfNeeded()
-            }
+        // The first one made is the shared one.
+        documentController = WindowLifecycleDocumentController { [weak self] in
+            self?.record("error dismissed")
+            self?.controller.presentIfNeeded()
         }
     }
 
