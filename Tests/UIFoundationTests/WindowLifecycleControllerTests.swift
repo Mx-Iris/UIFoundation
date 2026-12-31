@@ -169,6 +169,97 @@ struct WindowLifecycleControllerTests {
         #expect(application.activations == [.ignoringOtherApps])
     }
 
+    @Test("an app launched without a Dock icon comes to the front though it has given itself one by then")
+    func launchingAnAppThatTookADockIcon() {
+        let application = StubApplication(launchesWithoutDockIcon: true)
+        application.activationPolicies = [.regular]
+        application.presentation = .window(NSWindowController(window: StubWindow()))
+
+        #expect(application.controller.shouldOpenUntitledDocument() == false)
+        #expect(application.activations == [.ignoringOtherApps])
+    }
+
+    @Test("a menu bar app comes to the front for the untitled document AppKit opens as it is launched")
+    func launchingAMenuBarAppWithAnUntitledDocument() {
+        let application = StubApplication()
+        application.presentation = .untitledDocument
+
+        #expect(application.controller.shouldOpenUntitledDocument())
+        #expect(application.activations == [.ignoringOtherApps])
+    }
+
+    @Test("a menu bar app that puts the launch off comes to the front for the window it shows by itself meanwhile")
+    func launchingAMenuBarAppThatShowsItsOwnWindow() {
+        let application = StubApplication()
+        application.controller.automaticallyUpdatesActivationPolicy = true
+        application.presentation = .later
+        _ = application.controller.shouldOpenUntitledDocument()
+
+        application.showOwnWindow()
+        #expect(application.activations.first == .ignoringOtherApps)
+        #expect(!application.activations.contains(.cooperative))
+    }
+
+    @Test("a menu bar app asks to come to the front again, once, when its window shows after the first request", arguments: [true, false])
+    func launchingAMenuBarAppWhoseWindowShowsLater(updatesActivationPolicy: Bool) {
+        let application = StubApplication()
+        application.controller.automaticallyUpdatesActivationPolicy = updatesActivationPolicy
+        application.presentation = .custom {}
+        _ = application.controller.shouldOpenUntitledDocument()
+        #expect(application.activations == [.ignoringOtherApps])
+
+        application.showOwnWindow()
+        #expect(application.activations == [.ignoringOtherApps, .ignoringOtherApps])
+        application.showOwnWindow()
+        #expect(application.activations == [.ignoringOtherApps, .ignoringOtherApps])
+    }
+
+    @Test("a menu bar app that has come to the front does not ask again when its window shows")
+    func launchingAMenuBarAppThatIsInFront() {
+        let application = StubApplication()
+        application.presentation = .custom {}
+        _ = application.controller.shouldOpenUntitledDocument()
+        application.post(NSApplication.didBecomeActiveNotification, nil)
+
+        application.showOwnWindow()
+        #expect(application.activations == [.ignoringOtherApps])
+    }
+
+    @Test("a menu bar app that shows nothing as it is launched stays behind, and does not push in front with a window later")
+    func launchingAMenuBarAppWithNothingToShow() {
+        let application = StubApplication()
+        application.controller.automaticallyUpdatesActivationPolicy = true
+        application.presentation = .nothing
+        _ = application.controller.shouldOpenUntitledDocument()
+        #expect(application.activations.isEmpty)
+
+        application.showOwnWindow()
+        #expect(application.activations == [.cooperative])
+    }
+
+    @Test("a menu bar app launched at login, which nobody is asked about, does not push in front with its own window")
+    func launchingAMenuBarAppAtLogin() {
+        let application = StubApplication(launchesWithoutDockIcon: true)
+        application.controller.automaticallyUpdatesActivationPolicy = true
+
+        application.showOwnWindow()
+        #expect(application.activations == [.cooperative])
+    }
+
+    @Test("a menu bar app comes to the front with a primary window it already had when it is launched")
+    func launchingAMenuBarAppBesideItsWindow() {
+        let withWindow = StubApplication()
+        withWindow.windows = [StubWindow(isShown: true)]
+        #expect(withWindow.controller.shouldOpenUntitledDocument() == false)
+        #expect(withWindow.activations == [.ignoringOtherApps])
+        #expect(withWindow.askedReasons.isEmpty)
+
+        let withWindowInTheDock = StubApplication()
+        withWindowInTheDock.windows = [StubWindow(isInDock: true)]
+        #expect(withWindowInTheDock.controller.shouldOpenUntitledDocument() == false)
+        #expect(withWindowInTheDock.activations == [.ignoringOtherApps])
+    }
+
     @Test("an app with a Dock icon leaves it to the system whether it comes to the front when it is launched")
     func launchingAnAppWithADockIcon() {
         let application = StubApplication()
@@ -176,7 +267,18 @@ struct WindowLifecycleControllerTests {
         application.presentation = .window(NSWindowController(window: StubWindow()))
 
         #expect(application.controller.shouldOpenUntitledDocument() == false)
+        application.showOwnWindow()
         #expect(application.activations == [.cooperative])
+    }
+
+    @Test("an app with a Dock icon asks for nothing when AppKit opens its untitled document at launch")
+    func launchingAnAppWithADockIconAndAnUntitledDocument() {
+        let application = StubApplication()
+        application.activationPolicies = [.regular]
+        application.presentation = .untitledDocument
+
+        #expect(application.controller.shouldOpenUntitledDocument())
+        #expect(application.activations.isEmpty)
     }
 
     @Test("a menu bar app leaves it to the system whether it comes to the front when it is opened again")
@@ -690,6 +792,7 @@ private final class StubApplication: WindowLifecycleController.Delegate {
     var customPresentationCount = 0
 
     private let declaresDocumentTypes: Bool
+    private let launchesWithoutDockIcon: Bool
 
     private(set) lazy var controller = WindowLifecycleController(
         delegate: self,
@@ -698,6 +801,7 @@ private final class StubApplication: WindowLifecycleController.Delegate {
             isApplicationHidden: { [unowned self] in isHidden },
             currentAppleEvent: { [unowned self] in currentAppleEvent },
             declaresDocumentTypes: declaresDocumentTypes,
+            launchesWithoutDockIcon: launchesWithoutDockIcon,
             activate: { [unowned self] ignoringOtherApps in
                 isActive = true
                 activations.append(ignoringOtherApps ? .ignoringOtherApps : .cooperative)
@@ -714,14 +818,23 @@ private final class StubApplication: WindowLifecycleController.Delegate {
     private let notificationCenter = NotificationCenter()
     private var laterBlocks: [@MainActor () -> Void] = []
 
-    init(declaresDocumentTypes: Bool = false) {
+    init(declaresDocumentTypes: Bool = false, launchesWithoutDockIcon: Bool = false) {
         self.declaresDocumentTypes = declaresDocumentTypes
+        self.launchesWithoutDockIcon = launchesWithoutDockIcon
         // It follows the windows from the moment it is made.
         _ = controller
     }
 
     func post(_ name: Notification.Name, _ object: AnyObject?) {
         notificationCenter.post(name: name, object: object)
+    }
+
+    /// Shows a window the controller knows nothing of, as an app does by itself.
+    func showOwnWindow() {
+        let window = StubWindow(isShown: true)
+        windows.append(window)
+        post(NSWindow.didBecomeMainNotification, window)
+        post(NSWindow.didChangeOcclusionStateNotification, window)
     }
 
     func performLater(_ block: @escaping @MainActor () -> Void) {

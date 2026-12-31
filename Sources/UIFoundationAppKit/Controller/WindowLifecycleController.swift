@@ -438,6 +438,8 @@ extension WindowLifecycleController {
         var isApplicationHidden: () -> Bool
         var currentAppleEvent: () -> NSAppleEventDescriptor?
         var declaresDocumentTypes: Bool
+        /// Whether the app's `Info.plist` has it launched without a Dock icon, whatever it does after that.
+        var launchesWithoutDockIcon: Bool
         /// Brings the app to the front, or with `false` asks the system to, which may refuse.
         var activate: (_ ignoringOtherApps: Bool) -> Void
         var activationPolicy: () -> NSApplication.ActivationPolicy
@@ -457,6 +459,14 @@ extension WindowLifecycleController {
                 isApplicationHidden: { NSApplication.shared.isHidden },
                 currentAppleEvent: { NSAppleEventManager.shared().currentAppleEvent },
                 declaresDocumentTypes: Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes") != nil,
+                launchesWithoutDockIcon: ["LSUIElement", "LSBackgroundOnly"].contains { key in
+                    // A Boolean, or a string such as "1" in an older file.
+                    switch Bundle.main.object(forInfoDictionaryKey: key) {
+                    case let number as NSNumber: number.boolValue
+                    case let string as NSString: string.boolValue
+                    default: false
+                    }
+                },
                 activate: { ignoringOtherApps in
                     if ignoringOtherApps {
                         NSApplication.shared.activate(ignoringOtherApps: true)
