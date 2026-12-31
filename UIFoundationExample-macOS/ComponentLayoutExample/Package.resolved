@@ -1,13 +1,13 @@
 {
-  "originHash" : "27eeb14e94f0ae856d26ec2f117c213d5b00fdb63fcab2331ec98fd72e3008d2",
+  "originHash" : "04a58a270e511bfd86e49bf92de7fa30e983c15b0ed3ff745872fded1aec061e",
   "pins" : [
     {
       "identity" : "appkitplus-release",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/AppKitSupportProgram/AppKitPlus-Release",
       "state" : {
-        "revision" : "1a8c205402a6aa5ef18e35fc05217c45785f641f",
-        "version" : "0.6.0"
+        "revision" : "a842850f218d4250f3f8e7f67de54e2c522ca735",
+        "version" : "0.24.0"
       }
     },
     {
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Mx-Iris/FrameworkToolbox",
       "state" : {
-        "revision" : "c87146b7f3ab69aebb461c1128f4326e462a6fbc",
-        "version" : "0.15.0"
+        "revision" : "677dfbc5bbc614a06e7134d34d64b42258dc3b46",
+        "version" : "0.19.0"
       }
     },
     {
@@ -60,8 +60,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tree-sitter/swift-tree-sitter",
       "state" : {
-        "revision" : "08ef81eb8620617b55b08868126707ad72bf754f",
-        "version" : "0.25.0"
+        "revision" : "f97df585296977d8fcaf644cbde567151d1367b8",
+        "version" : "0.10.0"
       }
     },
     {
