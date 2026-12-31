@@ -12,7 +12,7 @@ import UIFoundation
 /// - `-windowLifecycle document`: an app with a welcome window. With `-openDocumentAfter <seconds>` and
 ///   `-closeDocumentAfter <seconds>` a document opens and closes by itself. With `-quitAfter <seconds>`
 ///   the app quits, and takes a second to agree to it. Opened with a file, which it cannot read, it
-///   shows its welcome window once the alert is dismissed.
+///   shows its welcome window once the alert is dismissed, which `-dismissAlertAfter <seconds>` does.
 ///
 /// `open` hands arguments only to an app that is not running yet, so quit it before another mode.
 /// What happens is listed, in order, under `WindowLifecycleEvents` in the app's defaults.
@@ -189,6 +189,13 @@ private final class WindowLifecycleDocumentController: NSDocumentController {
     }
 
     override func presentError(_ error: any Error) -> Bool {
+        let seconds = UserDefaults.standard.double(forKey: "dismissAlertAfter")
+        if seconds > 0 {
+            let timer = Timer(timeInterval: seconds, repeats: false) { _ in
+                MainActor.assumeIsolated { NSApplication.shared.modalWindow?.defaultButtonCell?.performClick(nil) }
+            }
+            RunLoop.main.add(timer, forMode: .modalPanel)
+        }
         let hasRecovered = super.presentError(error)
         didPresentError()
         return hasRecovered

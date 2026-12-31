@@ -164,6 +164,19 @@ func windowLifecycleController(
 }
 ```
 
+AppKit does not ask when it launches the app to open a file, not even if the file cannot be opened, which
+leaves the app without a window. `presentIfNeeded()` asks then, unless a primary window is open:
+
+```swift
+final class DocumentController: NSDocumentController {
+    override func presentError(_ error: any Error) -> Bool {
+        let hasRecovered = super.presentError(error)
+        windowLifecycleController.presentIfNeeded()     // an app that opens URLs itself: once all are done
+        return hasRecovered
+    }
+}
+```
+
 ## Traps, each one paid for
 
 **`Label` is not `NSTextField(labelWithString:)`.** Its `setup()` only clears editable /

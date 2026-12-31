@@ -72,11 +72,15 @@
   - 欢迎窗口与普通窗口的差别只有一条：别的主窗口成为主窗口时，它自动关闭。
   - 「以后再说」给设置还没读完、或引导页还没看完的 App：控制器记下请求，App 准备好后让它再问一次；那时已经有主窗口开着就作罢，App 正被隐藏就等到取消隐藏。
 - **三种时机**：启动、再次打开、最后一份文档关闭。以登录项启动时 AppKit 不发请求，所以 delegate 不会被问，App 安静地待在状态栏。
+- **要打开的东西没打开成，App 说一声，控制器补问一次**（`presentIfNeeded()`）。AppKit 因打开文件而启动 App 时不问要不要新建，打开失败之后也不再问，App 就一个窗口都没有。
+  - 有主窗口开着就什么都不做；没有就照再次打开的顺序，先找已有的，再问 delegate。
+  - 原因只有两种：用户启动 App 之后还没有下文的，是 `.launch`；其余是 `.reopen`。登录时启动的不算用户启动。
+  - 过一轮运行循环再做，只在默认模式里：警告还开着、App 正在等退出的答复时都不会冒出窗口，连着调几次只问一次。App 正被隐藏就等到取消隐藏。
 - **启动与再次打开时，显示窗口会激活 App**，因为 delegate 返回 `false` 后 AppKit 不会激活。最后一份文档关闭时不激活：那时用户可能正在别的 App 里。
 - **没有 Dock 图标的 App 启动时强行激活**（`activate(ignoringOtherApps: true)`），否则窗口会开在别的 App 后面。其余都用协作式激活，由系统决定。
   - 从 AppKit 问「要不要新建」、原因是启动那一刻起算，到 App 到过最前面，或 delegate 回答什么都不显示为止。这期间不管窗口从哪条路出来都算：delegate 给的、晚一点才显示的、App 自己先显示的、AppKit 新建的文档。
   - 登录时启动不问，所以不在此列。之后 App 自己显示窗口，用协作式激活，不抢前台。
-  - 双击文件启动、App 在被问之前已经显示了窗口，AppKit 也不问，同样不在此列：这时分不清是用户启动还是登录时启动，写进指南由 App 自己处理。
+  - 双击文件启动、App 在被问之前已经显示了窗口，AppKit 也不问，同样不在此列，写进指南由 App 自己处理。文件没打开成、App 调了 `presentIfNeeded()` 的除外。
   - 「没有 Dock 图标」看 `Info.plist`（`LSUIElement`、`LSBackgroundOnly`）或被问时的 activation policy，两者有一个就算：App 可能启动后自己加上了图标，也可能自己去掉了图标。
   - 被问时已经在最前面的不算，但只对 `Info.plist` 里就没有图标的 App 这样看。自己去掉图标的 App 刚被系统带到前面又收回，这时它的 `isActive` 还是 `true`，不能当真（实测）。
 - **Dock 图标**：打开 `automaticallyUpdatesActivationPolicy` 后，有主窗口在屏幕上或最小化时是普通 App，一个都没有时变回状态栏 App。变回去推迟一轮并重新确认，免得登录窗口换成设置窗口时图标闪一下；App 被隐藏期间不变，取消隐藏后重新清点。
@@ -107,9 +111,10 @@
 | 同上 | 修改 | `automaticallyUpdatesActivationPolicy` | 收掉 6 份拷贝 | 4 |
 | 同上 | 修改 | 记住「用户启动了没有 Dock 图标的 App、还没到过最前面」，期间强行激活 | 系统不带这种 App 到前面 | 6 |
 | 同上 | 修改 | 图标出现时已经在最前面的 App，窗口上屏后接管菜单栏 | 系统只在最前面换人时决定菜单栏归谁 | 7 |
+| 同上 | 修改 | `presentIfNeeded()`；启动完成时看是不是登录时启动 | 文件没打开成的 App 没有窗口 | 8 |
 | `UIFoundationExample-macOS/ComponentLayoutExample/Package.swift`、`Package.resolved` | 修改 | `swift-tree-sitter` 改为 `from: "0.10.0"` | 上游删了 `0.25.0` 标签，示例编不了 | 6 |
-| `Tests/UIFoundationTests/WindowLifecycleControllerTests.swift` | 新增 | 控制器的行为，窗口清单、激活与 Dock 图标用替身 | 不启动 App 也能测 | 2–4、6、7 |
-| `UIFoundationExample-macOS/…/WindowLifecycle/WindowLifecycleExample.swift` · `WindowLifecycleExample` | 新增 | 示例程序的两种启动方式：`-windowLifecycle menuBar`、`-windowLifecycle document`；`-showWindowAfter`、`-staysOutOfDock` | 再次打开、启动时到不到最前面，只有真 App 才测得到 | 2、3、6 |
+| `Tests/UIFoundationTests/WindowLifecycleControllerTests.swift` | 新增 | 控制器的行为，窗口清单、激活与 Dock 图标用替身 | 不启动 App 也能测 | 2–4、6–8 |
+| `UIFoundationExample-macOS/…/WindowLifecycle/WindowLifecycleExample.swift` · `WindowLifecycleExample` | 新增 | 示例程序的两种启动方式：`-windowLifecycle menuBar`、`-windowLifecycle document`；`-showWindowAfter`、`-staysOutOfDock`；`document` 方式的文档控制器在警告按掉后补问 | 再次打开、启动时到不到最前面，只有真 App 才测得到 | 2、3、6、8 |
 | `UIFoundationExample-macOS/…/AppDelegate.swift` | 修改 | 带该启动参数时交给 `WindowLifecycleExample`；平时不变 | 同上 | 2 |
 | `Documentations/WindowLifecycle.md` | 新增 | 使用指南：两种 App 的接法、契约、与 AppKitPlus 欢迎窗口二选一 | 仓库规定每个组件一篇 | 5 |
 | `Documentations/README.md`、`Documentations/Glossary.md`、`AGENTS.md` | 修改 | 索引一行、术语「主窗口」、组件清单一行 | 仓库规定 | 5 |
@@ -131,6 +136,8 @@ App target
 └── AppDelegate
     + applicationShouldHandleReopen      ──▶ handleReopen()
     + applicationShouldOpenUntitledFile  ──▶ shouldOpenUntitledDocument()
+└── a document controller, or whatever opens files
+    + nothing could be opened            ──▶ presentIfNeeded()
 ```
 
 ```text
@@ -216,6 +223,10 @@ public final class WindowLifecycleController: NSObject {
     /// Asks the delegate again about a request it answered with ``Presentation/later``.
     /// Does nothing without one, or when a primary window is open by now.
     public func resumePendingPresentation()
+
+    /// Brings a primary window back, or shows what the delegate says, if none is open.
+    /// For an app that was opened with something that came to nothing.
+    public func presentIfNeeded()
 }
 ```
 
@@ -246,6 +257,27 @@ public final class WindowLifecycleController: NSObject {
   }
   ```
 
+- **调用点：要打开的东西没打开成**。三种 App 各写了一遍，再定的名字：
+
+  ```swift
+  // A document app: AppKit reports every file it could not open here.
+  override func presentError(_ error: any Error) -> Bool {
+      let hasRecovered = super.presentError(error)
+      windowLifecycleController.presentIfNeeded()
+      return hasRecovered
+  }
+
+  // An app that opens its files by itself: once all of them are done.
+  await workspaceController.open(urls)
+  windowLifecycleController.presentIfNeeded()
+
+  // A menu bar app with a URL scheme: the URL asked for something that does not exist.
+  guard let page = SettingsPage(url: url) else { return windowLifecycleController.presentIfNeeded() }
+  ```
+
+- **`presentIfNeeded()` 的名字**：与 AppKit 的 `layoutSubtreeIfNeeded()` 同一种说法，「需要」指没有主窗口开着；与 `resumePendingPresentation()` 同一个词根。
+- **启动有没有下文**：AppKit 问过并得到答复（「以后再说」不算）、出现过主窗口、再次打开过，三样有一样就算有了下文。登录时启动从启动完成的通知里看启动事件（`keyAELaunchedAsLogInItem`）。
+- **状态栏 App 补问时强行激活**，条件是启动还没有下文，并且从来没有到过最前面；用户按过警告的，App 已经在最前面，用协作式激活。
 - **`Presentation` 用 struct 加静态成员**：以后加种类不破坏使用方；使用方只构造、不需要穷举。`PresentationReason` 要让使用方 `switch`，所以是 enum，加一种就是破坏性改动。
 - **启动与再次打开共用一个回调**：App 隐藏着、又没有窗口时，`handleReopen()` 返回 `true`，AppKit 随后问 `applicationShouldOpenUntitledFile`。`shouldOpenUntitledDocument()` 看 `NSAppleEventManager.shared().currentAppleEvent` 的事件号，是 `kAEReopenApplication` 就报 `.reopen`，否则报 `.launch`。
 - **`.untitledDocument`**：`shouldOpenUntitledDocument()` 里返回 `true`，由 AppKit 新建；其余时机调 `NSDocumentController.shared.openUntitledDocumentAndDisplay(true)`，出错用 `presentError(_:)` 报告，用户取消除外。
@@ -352,6 +384,16 @@ C1. **检查点：状态栏图标隐藏时也能回到窗口** —— 依赖：�
    - 验收：示例的 `menuBar` 方式关窗后再打开，看 `NSWorkspace.menuBarOwningApplication` 与菜单栏截图 → 都是示例；修复前是「终端」
    - 证据：见「实测结果」。
 
+8. **要打开的东西没打开成也有窗口** —— `presentIfNeeded()`；接入 Machina 时发现
+   - 依赖：步骤 2、6
+   - 行为：
+     - 用打不开的文件启动，警告按掉后问一次 `.launch`；登录时启动之后再这样，问的是 `.reopen`
+     - 有主窗口开着时什么都不做；还开着文档、窗口移出屏幕的，带回那个窗口
+     - 警告还开着、等退出答复时不出窗口；连着调几次只问一次；隐藏着就等到取消隐藏，结果与没隐藏时一样
+     - 状态栏 App 从没到过最前面的强行激活，到过的不强行
+   - 验收：示例的 `document` 方式用打不开的文件启动、`open -g` 启动、登录时启动后再打开；Machina 自己接上再走一遍 → 警告按掉后欢迎窗口都出现，有好文件时不多出来
+   - 证据：见「实测结果」。
+
 ## 实测结果
 
 在 macOS 27.2、Xcode 27.2 上：
@@ -426,3 +468,10 @@ C1. **检查点：状态栏图标隐藏时也能回到窗口** —— 依赖：�
 | 2026-12-31 | 接入 LyricsX 时发现再次打开后菜单栏还是前一个 App 的，补为步骤 7 | 图标、窗口、最前面的 App 都对，只有菜单栏不对，前面的验收没有看它 |
 | 2026-12-31 | 不为「显示窗口但留在后面」另加接口，写进指南 | App 先调 `setActivationPolicy(.regular)` 再显示窗口就够了，控制器见图标已经在，就不再请求激活。接入 LyricsX 时用真的助手程序验证过 |
 | 2026-12-31 | 借 Dock 换手，不借前一个 App，也不来回切换自己的类型 | 三种都行。激活前一个 App 会把它的窗口提上来，来回切换类型时前一个 App 会短暂到最前面；Dock 没有窗口 |
+| 2026-12-31 | 加 `presentIfNeeded()` | Machina 照指南接入后实测：用打不开的文件启动，警告按掉后一个窗口都没有。总协调按用户委托代定可以做；公开接口与发版等用户点头 |
+| 2026-12-31 | 由 App 来说，控制器不自己判断 | AppKit 没有「文件没打开成」的通知。看启动事件再等一会儿，分不清失败与还在读；要可靠就得接管 `NSDocumentController`，违背「不占用子类名额」 |
+| 2026-12-31 | 不给 `PresentationReason` 加新的一种 | 加了每个 App 都要多答一次，而答案与 `.launch`、`.reopen` 相同。这是最后一次能不破坏使用方地加，定为不需要 |
+| 2026-12-31 | 不放宽 `resumePendingPresentation()` | App 读完设置就会无条件调它，放宽之后以登录项启动也会弹窗口 |
+| 2026-12-31 | 补问推迟一轮，只在默认模式里做 | 审查指出警告还开着、等退出答复、连着调几次时都会在不该出现的时候出窗口，推迟一轮一并解决 |
+| 2026-12-31 | 后台启动又有状态可恢复时没有窗口，只写进已知限制 | AppKit 不来问，设 `isRestorable = false` 在文档 App 上避不开；补问要分辨系统会不会恢复出窗口，点 Dock 图标就有 |
+| 2026-12-31 | `Presentation` 不加查看内容的接口 | App 的测试没法断言自己答了什么，但它是 struct，以后要加不破坏使用方，不必赶在发版前 |

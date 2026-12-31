@@ -68,6 +68,40 @@ func windowLifecycleController(
 回答了 `.later` 的，准备好之后调 `resumePendingPresentation()`，控制器会再问一次；那时已经有主窗口开着就不问。
 App 正被隐藏时等到取消隐藏再问。
 
+### 要打开的文件没打开成
+
+用户拿一个打不开的文件启动 App 时，AppKit 只管打开文件，不会来问要不要新建；打开失败、用户按掉警告之后，也没有人再来问，
+App 就一个窗口都没有。这时调 `presentIfNeeded()`：有主窗口开着就什么都不做，没有就照样先找已有的，再问 delegate。
+
+文档 App 在自己的文档控制器里调，AppKit 报告的打开失败都经过这里：
+
+```swift
+final class DocumentController: NSDocumentController {
+    override func presentError(_ error: any Error) -> Bool {
+        let hasRecovered = super.presentError(error)
+        windowLifecycleController.presentIfNeeded()
+        return hasRecovered
+    }
+}
+```
+
+自己打开文件或 URL 的 App，等这一批全部有了结果再调一次：
+
+```swift
+func application(_ application: NSApplication, open urls: [URL]) {
+    Task {
+        await workspaceController.open(urls)
+        windowLifecycleController.presentIfNeeded()
+    }
+}
+```
+
+- **原因是 `.launch` 或 `.reopen`**：用户启动 App 之后还没有下文的，是 `.launch`；其余是 `.reopen`。所以关掉了「启动时显示
+  欢迎窗口」的 App，被打不开的文件启动后照样没有窗口，和平常启动一样。
+- **它不会当场显示**：过一轮运行循环再看。警告还开着就等它关掉，App 正被隐藏就等到取消隐藏，连着调几次只问一次。
+- **还有文件在读时先别调**：它的窗口还没出来，欢迎窗口会闪一下。
+- **不要每次启动都调**：以登录项启动时也会弹出窗口来。
+
 ## 要注意
 
 - **控制器和 App 一起创建，不要写成 `lazy`**。它从创建起才跟踪窗口；用户双击文件启动时，AppKit 不问要不要新建，
@@ -75,8 +109,9 @@ App 正被隐藏时等到取消隐藏再问。
 - **用户启动 App、AppKit 来问之后，第一个主窗口会到最前面**，没有 Dock 图标的状态栏 App 也一样，晚一点才显示的
   窗口也算。这类 App 即使是用 `open -g` 在后台打开的，窗口也会到最前面：系统不告诉它是怎么被打开的。普通 App 会照
   `-g` 留在后面。
-- **AppKit 不来问的启动不归控制器管**：双击文件启动，或者 App 在 `applicationWillFinishLaunching(_:)` 里已经显示了
-  窗口。状态栏 App 这时要窗口到最前面，得自己调 `activate(ignoringOtherApps: true)`；更省事的是等 AppKit 来问时再显示。
+- **AppKit 不来问的启动不归控制器管**：双击文件启动（文件没打开成的见上一节），或者 App 在
+  `applicationWillFinishLaunching(_:)` 里已经显示了窗口。状态栏 App 这时要窗口到最前面，得自己调
+  `activate(ignoringOtherApps: true)`；更省事的是等 AppKit 来问时再显示。
 - **启动时没有东西可显示，或者不想抢前台，就回答 `.nothing`**，之后自己显示的窗口由系统决定到不到最前面。回答了
   `.custom` 却一直没有显示主窗口，或者回答了 `.later` 却没有再问，App 会一直记着还没到过最前面，很久以后显示的那个
   窗口也会抢到前面。
@@ -85,6 +120,7 @@ App 正被隐藏时等到取消隐藏再问。
 - **以登录项启动时不会问 `.launch`**，窗口不会弹出来：AppKit 这时不请求新建文档。不需要自己判断是不是登录时启动。
 - **状态栏 App 的窗口要设 `isRestorable = false`**，否则启动时偶尔不问 `.launch`、窗口不出现：上次开着窗口被强行结束，
   AppKit 这次就有状态要恢复，App 又不在前台，它便不再请求新建。再次打开不受影响。
+- **最后一份文档关闭时别的 App 在最前面，窗口就在后面出现**，不抢前台：用户可能正在那个 App 里做事。
 - **SwiftUI 生命周期的 App 只有「再次打开」有用**：SwiftUI 自己回答 `applicationShouldOpenUntitledFile(_:)`，不转给
   `@NSApplicationDelegateAdaptor` 的对象。启动时显不显示窗口用 `defaultLaunchBehavior(_:)`。
 - **关掉最后一个窗口就退出的 App，`.lastDocumentClosed` 要回答 `.nothing`**，否则退出前会闪出一个窗口。
@@ -93,6 +129,12 @@ App 正被隐藏时等到取消隐藏再问。
   回答 `.untitledDocument` 时出来的会是它的欢迎窗口。
 - **启动与再次打开时，`.custom` 里没显示出主窗口，Dock 图标会留着**，直到下一次有窗口变化。没有东西可显示时回答
   `.nothing`。最后一份文档关闭时不会：再过一轮还没有主窗口，图标就去掉。
+
+## 已知的限制
+
+- **用 `open -g` 在后台启动的文档 App 可能没有窗口。** AppKit 认为上次有状态要恢复，就不来问，哪怕最后什么都没恢复出来，
+  比如那份文件已经删了。把自己的窗口设成 `isRestorable = false` 在这里没有用。点一下 Dock 图标就会问 `.reopen`。
+- **以登录项启动只用模拟的启动事件测过**，没有真的注销再登录。
 
 ## 实现要点（不要去掉）
 
@@ -116,6 +158,9 @@ App 正被隐藏时等到取消隐藏再问。
   `.terminateLater`，AppKit 随后在模态面板模式里等答复。换成 `DispatchQueue.main.async`，退出途中就会弹出欢迎窗口。
 - **`shouldOpenUntitledDocument()` 也先找已有的主窗口。** AppKit 找不到窗口才来问，可它不把 `NSPanel` 和
   移出屏幕的窗口算在内。这时 App 已经取消隐藏，所以判断时不再看 `isHidden`。
+- **`presentIfNeeded()` 也推迟到默认模式里做**，理由相同：警告开着时运行循环在模态面板模式里，退出途中也是。
+- **以登录项启动的 App 不算「用户启动」**：启动完成时看一眼启动事件。不看的话，几小时后第一次调 `presentIfNeeded()` 会
+  报 `.launch`，状态栏 App 还会强行抢到前面。
 - **去掉 Dock 图标之前重新清点**，免得登录窗口换成设置窗口时图标消失又出现。App 被隐藏期间不清点：
   所有窗口这时都不可见，分不清是隐藏还是关闭；取消隐藏后补做一次。
 - **启动与再次打开共用一个回调**：隐藏着又没有窗口的 App 被再次打开时，AppKit 也会问要不要新建。靠当前的
@@ -132,4 +177,7 @@ open <示例程序>      # 2 秒之后再打开一次，窗口回来
 killall UIFoundationExample-macOS
 open <示例程序> --args -windowLifecycle document -openDocumentAfter 2 -closeDocumentAfter 4
 defaults read com.JH.UIFoundationExample-macOS WindowLifecycleEvents
+killall UIFoundationExample-macOS
+open -a <示例程序> <任意一个文本文件> --args -windowLifecycle document -dismissAlertAfter 1
+defaults read com.JH.UIFoundationExample-macOS WindowLifecycleEvents      # error dismissed，接着 asked: launch
 ```
