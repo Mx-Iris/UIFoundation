@@ -116,6 +116,39 @@ struct StatefulOutlineViewCellReuseTests {
         #expect(problems.isEmpty, "\(problems.count) problems: \(problems.prefix(3))")
     }
 
+    /// The rows this guards went blank on macOS 15 and earlier only; on macOS 26 and later it passes
+    /// with or without the fix. After touching the reuse, run it on macOS 15.
+    @Test("filtering a tree on every keystroke leaves every row its own cell", arguments: FilteringStyle.allCases, [false, true])
+    func filteringATreeOnEveryKeystrokeLeavesEveryRowItsOwnCell(style: FilteringStyle, usesRowViewsOfTheirOwn: Bool) {
+        let fixture = Fixture(items: Fixture.makeTree { _ in true }, usesRowViewsOfTheirOwn: usesRowViewsOfTheirOwn)
+        defer { fixture.tearDown() }
+
+        var problems: [String] = []
+        for query in ["7", "", "1", "12", "2", "image 0", "", "directory 1"] {
+            fixture.filterTree(by: query, style: style)
+            problems += fixture.rowsWithoutTheirOwnCell().map { "filtered by \"\(query)\": \($0)" }
+        }
+
+        #expect(problems.isEmpty, "\(problems.count) problems: \(problems.prefix(3))")
+    }
+
+    @Test("reloads that come before the next layout leave every row of a tree its own cell", arguments: FilteringStyle.allCases)
+    func reloadsBeforeTheNextLayoutLeaveEveryRowOfATreeItsOwnCell(style: FilteringStyle) {
+        let fixture = Fixture(items: Fixture.makeTree { _ in true })
+        defer { fixture.tearDown() }
+
+        var problems: [String] = []
+        for queries in [["1", "12", "2"], ["", "7"], ["image 0", "image", ""]] {
+            for query in queries {
+                fixture.filterTreeWithoutLayout(by: query, style: style)
+            }
+            fixture.layoutAndDisplay()
+            problems += fixture.rowsWithoutTheirOwnCell().map { "filtered by \(queries): \($0)" }
+        }
+
+        #expect(problems.isEmpty, "\(problems.count) problems: \(problems.prefix(3))")
+    }
+
     @Test("a cell is never handed out under another identifier")
     func aCellIsNeverHandedOutUnderAnotherIdentifier() {
         let fixture = Fixture(items: Fixture.makeItems(count: 200, prefix: "First", subtitledEvery: 3))
@@ -145,6 +178,13 @@ struct StatefulOutlineViewCellReuseTests {
 }
 
 extension StatefulOutlineViewCellReuseTests {
+    enum FilteringStyle: CaseIterable {
+        /// `beginFiltering()` / `endFiltering()`, the outline expanding what matches.
+        case ofTheOutline
+        /// `reloadData()`, the host then expanding one item after another.
+        case ofTheHost
+    }
+
     @MainActor
     final class Fixture {
         let window: NSWindow
@@ -191,6 +231,66 @@ extension StatefulOutlineViewCellReuseTests {
             outlineView.reloadData()
         }
 
+        func filterTree(by query: String, style: FilteringStyle) {
+            filterTreeWithoutLayout(by: query, style: style)
+            layoutAndDisplay()
+        }
+
+        func filterTreeWithoutLayout(by query: String, style: FilteringStyle) {
+            let items = Self.makeTree { query.isEmpty || $0.contains(query) }
+            switch style {
+            case .ofTheOutline:
+                if query.isEmpty {
+                    outlineView.endFiltering()
+                } else {
+                    outlineView.beginFiltering()
+                }
+                replaceItemsWithoutLayout(with: items)
+            case .ofTheHost:
+                replaceItemsWithoutLayout(with: items)
+                expandOneAfterAnother(items)
+            }
+        }
+
+        private func expandOneAfterAnother(_ items: [Item]) {
+            for item in items where !item.children.isEmpty {
+                outlineView.expandItem(item)
+                expandOneAfterAnother(item.children)
+            }
+        }
+
+        /// Says for every row on screen what keeps it from showing its item: no row view, no cell, a
+        /// cell that is in no row or in another one, a cell two rows share, or another item's title.
+        func rowsWithoutTheirOwnCell() -> [String] {
+            var problems: [String] = []
+            var rowsOfCells: [ObjectIdentifier: Int] = [:]
+            if visibleRows().isEmpty {
+                problems.append("no row is on screen")
+            }
+            for row in visibleRows() {
+                guard let item = outlineView.item(atRow: row) as? Item,
+                      let rowView = outlineView.rowView(atRow: row, makeIfNecessary: false)
+                else {
+                    problems.append("row \(row) has no item or no row view")
+                    continue
+                }
+                guard let cellView = rowView.view(atColumn: 0) as? LabelCellView else {
+                    problems.append("row \(row) has no cell")
+                    continue
+                }
+                if let otherRow = rowsOfCells.updateValue(row, forKey: ObjectIdentifier(cellView)) {
+                    problems.append("rows \(otherRow) and \(row) share a cell")
+                }
+                if cellView.superview !== rowView {
+                    problems.append("the cell of row \(row) is \(cellView.superview == nil ? "in no row" : "in another row")")
+                }
+                if cellView.titleLabel.stringValue != item.title {
+                    problems.append("row \(row) shows \(cellView.titleLabel.stringValue), not \(item.title)")
+                }
+            }
+            return problems
+        }
+
         func scroll(toOriginY originY: CGFloat) {
             let clipView = scrollView.contentView
             clipView.scroll(to: NSPoint(x: 0, y: originY))
@@ -234,15 +334,41 @@ extension StatefulOutlineViewCellReuseTests {
                 Item(title: "\(prefix) \(index)", isSubtitled: subtitleInterval.map { index % $0 == 0 } ?? false)
             }
         }
+
+        /// Three folders of twelve directories of thirty images: the images whose titles match, and
+        /// the directories and folders leading to them. Images have a kind of cell of their own.
+        static func makeTree(titlesMatch: (String) -> Bool) -> [Item] {
+            (0 ..< 3).compactMap { folderIndex in
+                let directories = (0 ..< 12).compactMap { directoryIndex -> Item? in
+                    let images = (0 ..< 30).compactMap { imageIndex -> Item? in
+                        let title = "image \(folderIndex) \(directoryIndex) \(imageIndex)"
+                        return titlesMatch(title) ? Item(title: title, isSubtitled: true) : nil
+                    }
+                    let title = "directory \(folderIndex) \(directoryIndex)"
+                    return titlesMatch(title) || !images.isEmpty ? Item(title: title, children: images) : nil
+                }
+                let title = "folder \(folderIndex)"
+                return titlesMatch(title) || !directories.isEmpty ? Item(title: title, children: directories) : nil
+            }
+        }
     }
 
+    /// Equal by title, as the nodes of a tree rebuilt on every keystroke are.
     final class Item: NSObject {
         let title: String
         let isSubtitled: Bool
+        let children: [Item]
 
-        init(title: String, isSubtitled: Bool) {
+        init(title: String, isSubtitled: Bool = false, children: [Item] = []) {
             self.title = title
             self.isSubtitled = isSubtitled
+            self.children = children
+        }
+
+        override var hash: Int { title.hash }
+
+        override func isEqual(_ object: Any?) -> Bool {
+            (object as? Item)?.title == title
         }
     }
 
@@ -274,15 +400,15 @@ extension StatefulOutlineViewCellReuseTests {
         }
 
         func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-            item == nil ? items.count : 0
+            (item as? Item)?.children.count ?? items.count
         }
 
         func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
-            items[index]
+            (item as? Item)?.children[index] ?? items[index]
         }
 
         func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
-            false
+            (item as? Item)?.children.isEmpty == false
         }
 
         func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
