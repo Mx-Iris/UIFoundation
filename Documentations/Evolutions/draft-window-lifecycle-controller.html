@@ -653,7 +653,8 @@ guard <span class="token-keyword">let</span> page = SettingsPage(url: url) else 
 <ul><li><strong>StarLight 与同样缺这段处理的状态栏 App 接入</strong>：发版后先做，它们现在会把用户关在门外。</li>
 <li><strong>SwiftUI 生命周期的 App 先实测再定</strong>：系统可能已经会恢复窗口。</li>
 <li><strong>RuntimeViewer 换用</strong>：删掉自己的 <code>WindowLifecycleController</code> 与 <code>WelcomeWindowPolicy</code>，<code>WelcomeController</code> 只留内容与引导页的先后。</li>
-<li><strong>两个项目模板换用</strong>：新 App 默认就带上。</li></ul>
+<li><strong>两个项目模板换用</strong>：新 App 默认就带上。</li>
+<li><strong>回答里自己转运行循环时，补问的标志可能留在「已要求」</strong>：要同时满足最后一份文档刚关、已有补问排着、<code>.custom</code> 里又同步转了默认模式的运行循环，之后的 <code>presentIfNeeded()</code> 会被当成重复而不做，直到 App 被再次打开。普通的警告框走模态模式，不会碰到。审查按代码推出来的，没有实跑。</li></ul>
 </section>
 
 <section id="log">
