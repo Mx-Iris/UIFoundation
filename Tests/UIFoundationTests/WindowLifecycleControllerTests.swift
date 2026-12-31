@@ -754,6 +754,98 @@ struct WindowLifecycleControllerTests {
         #expect(application.activationPolicies == [.regular, .accessory])
     }
 
+    // MARK: The menu bar
+
+    @Test("a menu bar app that is in front as it gets its Dock icon takes the menu bar too, once its window shows")
+    func openingAMenuBarAppAgainTakesTheMenuBar() {
+        let application = StubApplication(launchesWithoutDockIcon: true)
+        application.controller.automaticallyUpdatesActivationPolicy = true
+        // The system brought it to the front as an app without a menu bar of its own.
+        application.isFrontmost = true
+        application.presentation = .custom {}
+        _ = application.controller.handleReopen()
+        application.runLaterBlocks()
+        #expect(application.menuBarRequestCount == 0)
+
+        application.showOwnWindow()
+        application.runLaterBlocks()
+        #expect(application.menuBarRequestCount == 1)
+
+        application.showOwnWindow()
+        application.runLaterBlocks()
+        #expect(application.menuBarRequestCount == 1)
+    }
+
+    @Test("a menu bar app in front takes the menu bar for a window it shows by itself")
+    func showingAWindowTakesTheMenuBar() {
+        let application = StubApplication(launchesWithoutDockIcon: true)
+        application.controller.automaticallyUpdatesActivationPolicy = true
+        application.isFrontmost = true
+        application.showOwnWindow()
+        application.runLaterBlocks()
+        #expect(application.menuBarRequestCount == 1)
+    }
+
+    @Test("every time the Dock icon comes back the menu bar is looked after")
+    func takingTheMenuBarAgain() {
+        let application = StubApplication(launchesWithoutDockIcon: true)
+        application.controller.automaticallyUpdatesActivationPolicy = true
+        application.isFrontmost = true
+        application.showOwnWindow()
+        application.runLaterBlocks()
+        application.windows.forEach { window in
+            application.post(NSWindow.willCloseNotification, window)
+            window.close()
+        }
+        application.runLaterBlocks()
+        #expect(application.activationPolicies.last == .accessory)
+
+        application.ownsMenuBar = false
+        application.showOwnWindow()
+        application.runLaterBlocks()
+        #expect(application.menuBarRequestCount == 2)
+    }
+
+    @Test("an app that has the menu bar already does not take it again")
+    func keepingTheMenuBar() {
+        let application = StubApplication()
+        application.controller.automaticallyUpdatesActivationPolicy = true
+        application.isFrontmost = true
+        application.ownsMenuBar = true
+        application.showOwnWindow()
+        application.runLaterBlocks()
+        #expect(application.menuBarRequestCount == 0)
+    }
+
+    @Test("an app that is not in front does not take the menu bar, whether it was behind as it got its Dock icon or went there since")
+    func leavingTheMenuBarToTheAppInFront() {
+        let behind = StubApplication(launchesWithoutDockIcon: true)
+        behind.controller.automaticallyUpdatesActivationPolicy = true
+        behind.showOwnWindow()
+        // The system gives it the menu bar as it comes to the front with its Dock icon.
+        behind.isFrontmost = true
+        behind.showOwnWindow()
+        behind.runLaterBlocks()
+        #expect(behind.menuBarRequestCount == 0)
+
+        let left = StubApplication(launchesWithoutDockIcon: true)
+        left.controller.automaticallyUpdatesActivationPolicy = true
+        left.isFrontmost = true
+        left.showOwnWindow()
+        left.isFrontmost = false
+        left.runLaterBlocks()
+        #expect(left.menuBarRequestCount == 0)
+    }
+
+    @Test("an app that leaves its activation policy alone leaves the menu bar alone")
+    func leavingTheMenuBarAlone() {
+        let application = StubApplication(launchesWithoutDockIcon: true)
+        application.isFrontmost = true
+        application.showOwnWindow()
+        application.runLaterBlocks()
+        #expect(application.menuBarRequestCount == 0)
+    }
+
     // MARK: Primary windows
 
     @Test("without document types every titled window is primary, and no panel or borderless window")
@@ -830,6 +922,9 @@ private final class StubApplication: WindowLifecycleController.Delegate {
     }
     /// How the app was brought to the front, each time.
     private(set) var activations: [Activation] = []
+    var isFrontmost = false
+    var ownsMenuBar = false
+    private(set) var menuBarRequestCount = 0
     /// Every activation policy the app was given, in order. It starts as a menu bar app.
     var activationPolicies: [NSApplication.ActivationPolicy] = []
     private(set) var openedDocumentCount = 0
@@ -850,6 +945,12 @@ private final class StubApplication: WindowLifecycleController.Delegate {
             activate: { [unowned self] ignoringOtherApps in
                 isActive = true
                 activations.append(ignoringOtherApps ? .ignoringOtherApps : .cooperative)
+            },
+            isFrontmostApplication: { [unowned self] in isFrontmost },
+            ownsMenuBar: { [unowned self] in ownsMenuBar },
+            takeMenuBar: { [unowned self] in
+                menuBarRequestCount += 1
+                ownsMenuBar = true
             },
             activationPolicy: { [unowned self] in activationPolicies.last ?? .accessory },
             setActivationPolicy: { [unowned self] in activationPolicies.append($0) },

@@ -483,6 +483,13 @@ extension WindowLifecycleController {
         /// Asks the system to bring the app to the front. It refuses more often with `false`, but may
         /// refuse either: for one, an app of which no window is on screen yet.
         var activate: (_ ignoringOtherApps: Bool) -> Void
+        /// Whether the system has the app in front, which it may before the app hears of it.
+        var isFrontmostApplication: () -> Bool
+        /// Whether the menu bar on the screen is the app's.
+        var ownsMenuBar: () -> Bool
+        /// Has the front of the screen change hands and come back, the only thing that settles whose menu
+        /// bar shows. Needs a window on the screen, or the app does not get the front back.
+        var takeMenuBar: () -> Void
         var activationPolicy: () -> NSApplication.ActivationPolicy
         var setActivationPolicy: (NSApplication.ActivationPolicy) -> Void
         var openUntitledDocument: () -> Void
@@ -515,6 +522,13 @@ extension WindowLifecycleController {
                     } else {
                         NSApplication.shared.activate()
                     }
+                },
+                isFrontmostApplication: { NSWorkspace.shared.frontmostApplication == .current },
+                ownsMenuBar: { NSWorkspace.shared.menuBarOwningApplication == .current },
+                takeMenuBar: {
+                    // The Dock has no window that would come along, and never shows a menu bar.
+                    NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.activate(options: [])
+                    NSApplication.shared.activate(ignoringOtherApps: true)
                 },
                 activationPolicy: { NSApplication.shared.activationPolicy() },
                 setActivationPolicy: { NSApplication.shared.setActivationPolicy($0) },
