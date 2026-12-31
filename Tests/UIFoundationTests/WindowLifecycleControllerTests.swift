@@ -636,11 +636,82 @@ struct WindowLifecycleControllerTests {
         #expect(application.openedDocumentCount == 1)
     }
 
+    @Test("the reason stays past once the launch was put off, a window came and went, and it was put off again")
+    func presentingAfterTheLaunchWasPutOffTwice() {
+        let application = StubApplication()
+        application.presentation = .later
+        _ = application.controller.shouldOpenUntitledDocument()
+        application.showOwnWindow()
+        application.windows = []
+        application.controller.resumePendingPresentation()
+
+        application.presentIfNeeded()
+        #expect(application.askedReasons == [.launch, .launch, .reopen])
+    }
+
+    // The app closes one document to open another, which cannot be opened.
+    @Test("the last document that closes in the same turn does not take its place", arguments: [true, false])
+    func presentingAsTheLastDocumentCloses(isHidden: Bool) {
+        let application = StubApplication(declaresDocumentTypes: true)
+        let (document, window) = application.addDocument()
+        application.post(NSWindow.didBecomeMainNotification, window)
+        application.isHidden = isHidden
+
+        application.post(NSWindow.willCloseNotification, window)
+        document.windowControllers.forEach(document.removeWindowController)
+        window.close()
+        application.presentIfNeeded()
+        application.isHidden = false
+        application.post(NSApplication.didUnhideNotification, nil)
+        application.runLaterBlocks()
+
+        #expect(application.askedReasons == (isHidden ? [.reopen] : [.lastDocumentClosed, .reopen]))
+    }
+
+    // The app presents the error as AppKit reports it, and says so, as it does for every file.
+    @Test("an untitled document that cannot be opened is not asked for again")
+    func presentingAnUntitledDocumentThatFails() {
+        let application = StubApplication()
+        application.presentation = .untitledDocument
+        application.failsToOpenUntitledDocument = true
+
+        application.presentIfNeeded()
+        #expect(application.openedDocumentCount == 1)
+    }
+
+    @Test("an app that took its Dock icon away as it was launched comes to the front, though the system had it there for a moment")
+    func presentingInAnAppThatGaveItsDockIconUp() {
+        let application = StubApplication()
+        application.presentation = .window(NSWindowController(window: StubWindow()))
+        application.post(NSApplication.didBecomeActiveNotification, nil)
+        application.post(NSApplication.didFinishLaunchingNotification, nil)
+
+        application.presentIfNeeded()
+        #expect(application.activations == [.ignoringOtherApps])
+    }
+
+    @Test("an app with a Dock icon leaves it to the system whether it comes to the front")
+    func presentingInAnAppWithADockIcon() {
+        let application = StubApplication()
+        application.activationPolicies = [.regular]
+        application.presentation = .window(NSWindowController(window: StubWindow()))
+
+        application.presentIfNeeded()
+        #expect(application.activations == [.cooperative])
+    }
+
     @Test("without a delegate, or as the app terminates, it shows nothing")
     func presentingWithNobodyToAsk() {
-        let application = StubApplication()
+        let application = StubApplication(declaresDocumentTypes: true)
+        let document = NSDocument()
+        let documentWindow = StubWindow()
+        document.addWindowController(NSWindowController(window: documentWindow))
+        application.windows = [documentWindow]
         application.controller.delegate = nil
         application.presentIfNeeded()
+        #expect(!documentWindow.isVisible)
+
+        application.windows = []
         application.controller.delegate = application
         application.post(NSApplication.willTerminateNotification, nil)
         application.presentIfNeeded()
@@ -1209,6 +1280,8 @@ private final class StubApplication: WindowLifecycleController.Delegate {
     /// Every activation policy the app was given, in order. It starts as a menu bar app.
     var activationPolicies: [NSApplication.ActivationPolicy] = []
     private(set) var openedDocumentCount = 0
+    /// Whether opening an untitled document fails, which the app reports like any other failure.
+    var failsToOpenUntitledDocument = false
     var customPresentationCount = 0
 
     private let declaresDocumentTypes: Bool
@@ -1235,7 +1308,12 @@ private final class StubApplication: WindowLifecycleController.Delegate {
             },
             activationPolicy: { [unowned self] in activationPolicies.last ?? .accessory },
             setActivationPolicy: { [unowned self] in activationPolicies.append($0) },
-            openUntitledDocument: { [unowned self] in openedDocumentCount += 1 },
+            openUntitledDocument: { [unowned self] in
+                openedDocumentCount += 1
+                if failsToOpenUntitledDocument, openedDocumentCount < 5 {
+                    controller.presentIfNeeded()
+                }
+            },
             performLater: { [unowned self] block in performLater(block) },
             notificationCenter: notificationCenter
         )
