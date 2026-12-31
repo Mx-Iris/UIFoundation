@@ -685,6 +685,24 @@ struct WindowLifecycleControllerTests {
         #expect(application.askedReasons == (isHidden ? [.reopen] : [.lastDocumentClosed, .reopen]))
     }
 
+    // Asked first about the document that closed, the app may do something that leaves it without a window.
+    @Test("an answer to the last document closing that shows nothing does not take its place", arguments: [true, false])
+    func presentingAfterAnAnswerThatShowsNothing(isUntitledDocument: Bool) {
+        let application = StubApplication(declaresDocumentTypes: true)
+        let (document, window) = application.addDocument()
+        application.post(NSWindow.didBecomeMainNotification, window)
+        application.presentation = isUntitledDocument ? .untitledDocument : .custom {}
+        application.failsToOpenUntitledDocument = true
+
+        application.post(NSWindow.willCloseNotification, window)
+        document.windowControllers.forEach(document.removeWindowController)
+        window.close()
+        application.presentIfNeeded()
+        application.runLaterBlocks()
+
+        #expect(application.askedReasons == [.lastDocumentClosed, .reopen])
+    }
+
     // The app presents the error as AppKit reports it, and says so, as it does for every file.
     @Test("an untitled document that cannot be opened is not asked for again")
     func presentingAnUntitledDocumentThatFails() {
