@@ -13,6 +13,8 @@ import UIFoundation
 ///   `-closeDocumentAfter <seconds>` a document opens and closes by itself. With `-quitAfter <seconds>`
 ///   the app quits, and takes a second to agree to it.
 ///
+/// With `-answersAfter <seconds>` either puts the launch off, and shows its window that much later.
+///
 /// Opened with a file, which neither can read, it shows its window once the alert is dismissed, which
 /// `-dismissAlertAfter <seconds>` does.
 ///
@@ -37,6 +39,7 @@ final class WindowLifecycleExample: NSObject {
     private lazy var welcomeWindowController = makeWindowController(title: "Welcome")
     private var statusItem: NSStatusItem?
     private var documentController: WindowLifecycleDocumentController?
+    private var hasPutLaunchOff = false
 
     init(mode: Mode) {
         self.mode = mode
@@ -159,6 +162,13 @@ extension WindowLifecycleExample: WindowLifecycleController.Delegate {
         presentationFor reason: WindowLifecycleController.PresentationReason
     ) -> WindowLifecycleController.Presentation {
         record("asked: \(reason)")
+        if reason == .launch, !hasPutLaunchOff, UserDefaults.standard.double(forKey: "answersAfter") > 0 {
+            hasPutLaunchOff = true
+            perform(afterSecondsUnder: "answersAfter") { [weak self] in
+                self?.controller.resumePendingPresentation()
+            }
+            return .later
+        }
         switch mode {
         case .menuBar:
             guard UserDefaults.standard.double(forKey: "showWindowAfter") > 0 else { return .window(settingsWindowController) }

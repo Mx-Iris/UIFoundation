@@ -219,9 +219,24 @@ struct WindowLifecycleControllerTests {
         let application = StubApplication()
         application.presentation = .custom {}
         _ = application.controller.shouldOpenUntitledDocument()
+        application.isFrontmost = true
         application.post(NSApplication.didBecomeActiveNotification, nil)
+        application.isFrontmost = false
 
         application.showOwnWindow()
+        #expect(application.activations == [.ignoringOtherApps])
+    }
+
+    @Test("an app that gave its Dock icon up as it was launching, and puts the launch off, still comes to the front once it hears of the moment it had there")
+    func launchingAnAppThatGaveItsDockIconUpLater() {
+        let application = StubApplication()
+        application.isActive = true
+        application.presentation = .later
+        _ = application.controller.shouldOpenUntitledDocument()
+        application.post(NSApplication.didBecomeActiveNotification, nil)
+
+        application.presentation = .window(NSWindowController(window: StubWindow()))
+        application.controller.resumePendingPresentation()
         #expect(application.activations == [.ignoringOtherApps])
     }
 
@@ -679,6 +694,20 @@ struct WindowLifecycleControllerTests {
 
         application.presentIfNeeded()
         #expect(application.openedDocumentCount == 1)
+    }
+
+    @Test("what the app opens by itself is not asked for again when it fails")
+    func presentingSomethingOfTheAppThatFails() {
+        let application = StubApplication()
+        application.presentation = .custom {
+            application.customPresentationCount += 1
+            if application.customPresentationCount < 5 {
+                application.controller.presentIfNeeded()
+            }
+        }
+
+        application.presentIfNeeded()
+        #expect(application.customPresentationCount == 1)
     }
 
     @Test("an app that took its Dock icon away as it was launched comes to the front, though the system had it there for a moment")
