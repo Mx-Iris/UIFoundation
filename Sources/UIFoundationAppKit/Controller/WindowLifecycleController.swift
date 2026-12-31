@@ -31,6 +31,9 @@ public final class WindowLifecycleController: NSObject {
     public enum PresentationReason: Hashable, Sendable {
         /// The user launched the app, and no document was opened with it or restored.
         ///
+        /// AppKit does not ask when it launches the app to open a file, not even if the file cannot be opened:
+        /// call ``WindowLifecycleController/presentIfNeeded()`` then.
+        ///
         /// The first primary window from then on comes to the front in a menu bar app too, which the
         /// system leaves behind the active app. It does so even when the app was opened in the background
         /// (`open -g`): nothing tells that app so.
@@ -38,6 +41,9 @@ public final class WindowLifecycleController: NSObject {
         /// AppKit does not ask when the app is launched at login, so neither does the controller.
         case launch
         /// The user opened the running app again: from the Finder, Spotlight, the Dock or `open`.
+        ///
+        /// Also when they opened something with it that showed no window, and the app called
+        /// ``WindowLifecycleController/presentIfNeeded()``.
         case reopen
         /// The window of the last open document closed. What is shown then does not activate the app.
         ///
@@ -138,6 +144,9 @@ public final class WindowLifecycleController: NSObject {
     private var pendingReason: PresentationReason?
     /// Whether the pending request was resumed while the app was hidden.
     private var resumesWhenUnhidden = false
+    /// Whether nothing has come of the launch so far: AppKit has not asked about it, no primary window has
+    /// shown, and the app was not opened again either.
+    private var isLaunchUnsettled = true
     /// Whether the user launched the app, it has no Dock icon of its own, and it has not been in front
     /// since: the system does not bring such an app forward, so it does so itself.
     private var isComingForward = false
@@ -178,6 +187,7 @@ public final class WindowLifecycleController: NSObject {
     /// - Returns: Whether AppKit is to go on with what it does by default.
     public func handleReopen() -> Bool {
         guard delegate != nil else { return true }
+        isLaunchUnsettled = false
 
         switch bringPrimaryWindowBack(for: .reopen, isApplicationHidden: environment.isApplicationHidden()) {
         case .leaveToAppKit:
@@ -221,13 +231,9 @@ public final class WindowLifecycleController: NSObject {
         guard let delegate else { return true }
         // AppKit also asks when a hidden app without a window is opened again.
         let reason: PresentationReason = WindowLifecycleDecision.isReopening(environment.currentAppleEvent()) ? .reopen : .launch
+        isLaunchUnsettled = false
         if reason == .launch {
-            // An app may also give its Dock icon up by itself before it finishes launching. The system has
-            // brought that one to the front, and taken it back as the icon went, but the app does not know
-            // yet: it still counts as active.
-            isComingForward = environment.launchesWithoutDockIcon
-                ? !environment.isApplicationActive()
-                : environment.activationPolicy() != .regular
+            noteLaunch()
         }
 
         // AppKit asks when it finds no window, but it counts neither a panel nor one that was ordered out.
@@ -269,6 +275,54 @@ public final class WindowLifecycleController: NSObject {
         askDelegate(for: reason)
     }
 
+    /// Shows what the delegate says if no primary window is open, on screen or in the Dock.
+    ///
+    /// For when the app was opened with something that came to nothing. AppKit asks for no window when it
+    /// launches an app to open a file, and does not come back to it if the file cannot be opened: once the
+    /// user has dismissed the alert, the app is left without a window. Call this when everything has been
+    /// opened that will be, or after a URL that showed nothing:
+    ///
+    /// ```swift
+    /// func application(_ application: NSApplication, open urls: [URL]) {
+    ///     Task {
+    ///         await workspaceController.open(urls)
+    ///         windowLifecycleController.presentIfNeeded()
+    ///     }
+    /// }
+    /// ```
+    ///
+    /// Not while a document is still being read: its window is not open yet, and what is shown here would
+    /// come up only to make way for it.
+    ///
+    /// The reason is ``PresentationReason/launch`` if nothing has come of the launch so far, else
+    /// ``PresentationReason/reopen``. In a hidden app it waits until the app is unhidden.
+    public func presentIfNeeded() {
+        guard delegate != nil, !isTerminating else { return }
+        let reason: PresentationReason = pendingReason ?? (isLaunchUnsettled ? .launch : .reopen)
+        guard !environment.isApplicationHidden() else {
+            pendingReason = reason
+            resumesWhenUnhidden = true
+            return
+        }
+        guard !hasOpenPrimaryWindow else { return }
+        if isLaunchUnsettled {
+            noteLaunch()
+        }
+        if case .askDelegate = bringPrimaryWindowBack(for: reason, isApplicationHidden: false) {
+            askDelegate(for: reason)
+        }
+    }
+
+    /// Notes whether the app is to bring itself to the front, now that it is known to be launched by the user.
+    private func noteLaunch() {
+        // An app may also give its Dock icon up by itself before it finishes launching. The system has
+        // brought that one to the front, and taken it back as the icon went, but the app does not know
+        // yet: it still counts as active.
+        isComingForward = environment.launchesWithoutDockIcon
+            ? !environment.isApplicationActive()
+            : environment.activationPolicy() != .regular
+    }
+
     private func clearPendingRequest() {
         pendingReason = nil
         resumesWhenUnhidden = false
@@ -278,6 +332,7 @@ public final class WindowLifecycleController: NSObject {
 
     private func askDelegate(for reason: PresentationReason) {
         guard let delegate else { return }
+        isLaunchUnsettled = false
         present(delegate.windowLifecycleController(self, presentationFor: reason), for: reason)
     }
 
@@ -386,7 +441,7 @@ public final class WindowLifecycleController: NSObject {
     // MARK: - Following the windows
 
     @objc private func windowDidBecomeMain(_ notification: Notification) {
-        noteDocumentWindows()
+        noteWindows()
         updateActivationPolicy()
         comeForwardWithWindow()
 
@@ -401,7 +456,7 @@ public final class WindowLifecycleController: NSObject {
     }
 
     @objc private func windowDidChangeOcclusionState(_ notification: Notification) {
-        noteDocumentWindows()
+        noteWindows()
         updateActivationPolicy()
         comeForwardWithWindow()
     }
@@ -410,12 +465,13 @@ public final class WindowLifecycleController: NSObject {
         isComingForward = false
     }
 
-    private func noteDocumentWindows() {
+    private func noteWindows() {
         hadDocumentWindow = hadDocumentWindow || hasDocumentWindow
+        isLaunchUnsettled = isLaunchUnsettled && !hasOpenPrimaryWindow
     }
 
     @objc private func windowWillClose(_ notification: Notification) {
-        noteDocumentWindows()
+        noteWindows()
         // The window is still visible, and still belongs to its document or no longer does: AppKit
         // takes them apart in an order of its own. After this turn of the run loop it is settled.
         environment.performLater { [weak self] in
