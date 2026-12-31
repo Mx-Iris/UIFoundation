@@ -251,6 +251,23 @@ struct WindowLifecycleControllerTests {
         #expect(application.activations == [.ignoringOtherApps])
     }
 
+    @Test("a menu bar app that is hidden before it came to the front stays hidden, and comes to the front with its window after that")
+    func hidingAMenuBarAppThatIsComingForward() {
+        let application = StubApplication()
+        application.presentation = .later
+        _ = application.controller.shouldOpenUntitledDocument()
+
+        application.isHidden = true
+        let window = StubWindow(isInDock: true)
+        application.windows = [window]
+        application.post(NSWindow.didChangeOcclusionStateNotification, window)
+        #expect(application.activations.isEmpty)
+
+        application.isHidden = false
+        application.post(NSWindow.didChangeOcclusionStateNotification, window)
+        #expect(application.activations == [.ignoringOtherApps])
+    }
+
     @Test("a menu bar app that shows nothing as it is launched stays behind, and does not push in front with a window later")
     func launchingAMenuBarAppWithNothingToShow() {
         let application = StubApplication()
