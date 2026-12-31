@@ -3,10 +3,10 @@
 - **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-30
-- **最后更新**: 2026-12-30
+- **最后更新**: 2026-12-31
 - **所属愿景**: 无
 - **关联提案**: 无
-- **实现分支 / PR**: `feature/window-lifecycle-controller`
+- **实现分支 / PR**: `feature/window-lifecycle-controller`，启动时到最前面的修复在 `feature/window-lifecycle-launch-activation`
 - **配套文档**: [`WindowLifecycle.md`](../WindowLifecycle.md)
 - **网页版**: 同目录同名的 `.html`
 
@@ -37,6 +37,12 @@
   - 已经打开了文件、或已经有窗口时也不走。
   - 有窗口状态要恢复、App 又不在前台时也不走（`_reopenWindowsAsNecessaryIncludingRestorableState:withFullFidelity:completionHandler:`，`0x18A798EF4`，记下有启动任务，上面的 block 再看 `isActive`）。实测：示例以 `menuBar` 方式开着窗口被强行结束，下一次启动就不问，再下一次又问；窗口设 `isRestorable = false` 后连续 5 次都问。
 - **`_doOpenUntitled`**（`0x18A56CC1C`）：依次问 `applicationShouldOpenUntitledFile(_:)`、`applicationOpenUntitledFile(_:)`，再交给 `NSDocumentController`。前两问不看 App 有没有文档类型。它只有两个调用者：启动与再次打开。
+- **启动时谁把 App 带到最前面**（读自 macOS 27.3.1，另核对了 14.0、15.5、26.6、27.2；在 26.6.2 与 27.2 上实测）
+  - 普通 App 由系统带：LaunchServices 把「启动后到前台」的请求交给新进程，注册时执行。类型是 `UIElement` 的 App 在这一步被跳过（HIServices 的 `_RegisterApplication`），没有公开的办法接回来。
+  - App 自己调 `activate()`（协作式激活）由窗口服务（WindowServer）判定：前台 App 没有让出、请求也不是由用户操作引起的，就拒绝。改成 `.regular` 之后立刻调、下一轮再调、等 `NSRunningApplication` 也变成 `.regular` 再调，实测都被拒。所以不是时机问题。
+  - `activate(ignoringOtherApps: true)` 走同一条路，只多一个「不顾别的 App」的标志，判定的最后一步看它，14.0 到 27.3.1 都一样。SDK 27.2 把它标成 `API_TO_BE_DEPRECATED`：以后会弃用，没有给出版本，现在不警告。
+  - 已在运行的 App 被再次打开时，系统自己把它带到最前面，`activate()` 就够。
+  - `open -g`（在后台打开）时，普通 App 调 `activate()` 仍留在后面，符合用户的意思；不顾别的 App 就会抢到前面。启动事件里看不出是不是 `-g`。
 - **SwiftUI 生命周期的 App**：`SwiftUI.AppDelegate` 把 `applicationShouldHandleReopen` 转给 `@NSApplicationDelegateAdaptor` 的对象，没有时返回 `true`（`0x19B68F0C0`）；`applicationShouldOpenUntitledFile` 由它自己回答、不转发（`0x19B68F704`），随后 `applicationOpenUntitledFile` 调 `AppWindowsController.showInitialWindows()`。所以主场景是 `Window` 的 SwiftUI App 很可能本来就能恢复窗口（推测，没有实测）。
 - **前人怎么做的**
   - RuntimeViewer `RuntimeViewerUsingAppKit/App/WindowLifecycleController.swift`：先看文档窗口，可见交给 AppKit，最小化就还原，移出屏幕就带回，都没有才显示欢迎窗口或新建文档。
@@ -59,6 +65,7 @@
   - 「以后再说」给设置还没读完、或引导页还没看完的 App：控制器记下请求，App 准备好后让它再问一次；那时已经有主窗口开着就作罢，App 正被隐藏就等到取消隐藏。
 - **三种时机**：启动、再次打开、最后一份文档关闭。以登录项启动时 AppKit 不发请求，所以 delegate 不会被问，App 安静地待在状态栏。
 - **启动与再次打开时，显示窗口会激活 App**，因为 delegate 返回 `false` 后 AppKit 不会激活。最后一份文档关闭时不激活：那时用户可能正在别的 App 里。
+- **没有 Dock 图标的 App 启动时强行激活**（`activate(ignoringOtherApps: true)`），否则窗口会开在别的 App 后面。其余都用协作式激活，由系统决定。
 - **Dock 图标**：打开 `automaticallyUpdatesActivationPolicy` 后，有主窗口在屏幕上或最小化时是普通 App，一个都没有时变回状态栏 App。变回去推迟一轮并重新确认，免得登录窗口换成设置窗口时图标闪一下；App 被隐藏期间不变，取消隐藏后重新清点。
 
 ### 没问就定的假设
@@ -274,7 +281,7 @@ release note 写一句：新增 `WindowLifecycleController`，再次打开没有
      - 回答什么都不显示时没有窗口出现
      - 没有 delegate 时交给 AppKit
    - 验收：`open $EXAMPLE --args -windowLifecycle menuBar -closeWindowAfter 2`，3 秒后再 `open $EXAMPLE` → 事件里依次有 `asked: launch`、`Settings main`、`Settings closed`、`asked: reopen`、`Settings main`
-   - 证据：事件为 `asked: launch`、`Settings main`、`started`、`Settings main`、`Settings closed`、`asked: reopen`、`Settings main`。
+   - 证据：事件为 `asked: launch`、`Settings main`、`started`、`Settings main`、`Settings closed`、`asked: reopen`、`Settings main`。这一步只看了事件，没看窗口是不是在最前面，漏掉了步骤 6 修的问题。
 3. **欢迎窗口与文档** —— 控制器的第二部分、示例的 `document` 方式
    - 依赖：步骤 2
    - 行为：
@@ -307,6 +314,15 @@ C1. **检查点：状态栏图标隐藏时也能回到窗口** —— 依赖：�
    - 行为：无代码行为
    - 验收：指南里的两段接法原样编进示例程序能通过构建；索引与 `AGENTS.md` 各有一行
    - 证据：两段代码原样放进示例程序的一份拷贝，`swift-xcode-build build` 退出码 0；`Documentations/README.md` 与 `AGENTS.md` 各有一行。
+6. **启动时到最前面** —— 状态栏 App 首次打开时，窗口在别的 App 后面
+   - 依赖：步骤 2、4
+   - 行为：
+     - 没有 Dock 图标的 App 启动时强行激活，先答「以后再说」的也一样
+     - 有 Dock 图标的 App 启动时、任何 App 再次打开时，仍由系统决定
+   - 验收：
+     - 示例的 `menuBar` 方式从「终端」和访达打开几轮，每轮看最前面的 App 是谁 → 都是示例
+     - `menuBar` 与 `document` 两种方式，各以普通、`open -g`、登录时启动、再次打开四种途径打开，修复前后对比 → 只有 `menuBar` 的前两种变了
+   - 证据：见「实测结果」。
 
 ## 实测结果
 
@@ -317,13 +333,29 @@ C1. **检查点：状态栏图标隐藏时也能回到窗口** —— 依赖：�
 - 示例程序四种启动方式的结果见各步证据。
 - 以登录项启动时不问 delegate：用带 `lgit` 的启动事件打开示例两次，都没有询问、没有窗口。
 
+启动时到最前面（步骤 6），示例程序在虚拟机里：
+
+| 打开方式 | 修复前 | 修复后 |
+|---|---|---|
+| 状态栏 App，从终端或访达 | 窗口出现，最前面仍是原来的 App（26.6.2、27.2 各 4 次） | 示例在最前面（26.6.2 上 10 次；27.2 上 32 次，其中 12 次是设了 `LSUIElement` 的一份） |
+| 状态栏 App，启动途中敲键盘或移动鼠标 | 同上 | 示例在最前面（26.6.2 上 10 次） |
+| 状态栏 App，`open -g` | 窗口出现，留在后面 | 示例在最前面 |
+| 状态栏 App，登录时启动 | 没有询问、没有窗口，没有 Dock 图标 | 同修复前 |
+| 状态栏 App，再次打开 | 示例在最前面 | 同修复前 |
+| 文档 App，普通打开、再次打开 | 示例在最前面 | 同修复前 |
+| 文档 App，`open -g` | 窗口出现，留在后面 | 同修复前 |
+| 文档 App，登录时启动 | 没有询问、没有窗口 | 同修复前 |
+
+- 单元测试钉住「什么时候强行激活」：新增 4 条，其中 2 条在修复前失败。系统放不放行只能用真的 App 看。
+- 27.2 上另有一组 5 次里 2 次没到最前面：那组脚本没有等「终端」真的到了最前面就打开示例。改成等到之后没有再出现。
+- 示例程序在没有包缓存、没有锁文件的机器上从零构建：退出码 0，依赖全部现取，`swift-tree-sitter` 为 0.10.0。
+
 ## 后续项
 
 - **StarLight 与同样缺这段处理的状态栏 App 接入**：发版后先做，它们现在会把用户关在门外。
 - **SwiftUI 生命周期的 App 先实测再定**：系统可能已经会恢复窗口。
 - **RuntimeViewer 换用**：删掉自己的 `WindowLifecycleController` 与 `WelcomeWindowPolicy`，`WelcomeController` 只留内容与引导页的先后。
 - **两个项目模板换用**：新 App 默认就带上。
-- **示例程序的 `swift-tree-sitter` 依赖要换写法**：上游删掉了 `0.25.0` 这个标签，没有缓存的机器解析不出来，示例编不了（`main` 上一样）。对应的提交还在，实测时临时改成按提交取。
 
 ## 决策日志
 
@@ -340,3 +372,7 @@ C1. **检查点：状态栏图标隐藏时也能回到窗口** —— 依赖：�
 | 2026-12-30 | 步骤 3 的退出验收改了预期顺序，示例改为自己先关文档 | 原以为 AppKit 先关文档再问能不能退，实测相反；示例自己关，才测得到退出途中不弹窗 |
 | 2026-12-30 | 状态恢复挡住启动询问，只写进指南，不在控制器里补 | 把窗口设成不恢复即可避开，再次打开不受影响；补问要自己判断是不是以登录项启动，又会与系统恢复的窗口重复 |
 | 2026-12-30 | 实现完成，待用户看过后收尾 | 三轮审查与各步验收做完；配套文档已写，术语「主窗口」已收录 |
+| 2026-12-31 | 试示例时发现状态栏 App 首次打开到不了最前面，合并前先修 | 用户看过示例说明后选定。提案原本写着启动时会激活，验收只看了事件顺序 |
+| 2026-12-31 | 只在「启动、还没有 Dock 图标」时强行激活 | 系统只在这一种情况下既不带 App 到前面、又拒绝它自己的请求。用在别处会让 `open -g` 打开的普通 App 抢前台 |
+| 2026-12-31 | 接受状态栏 App 用 `open -g` 打开时窗口也到最前面 | 启动事件里分不出是不是 `-g`；要显示窗口却让它藏在后面，用户会以为没有打开 |
+| 2026-12-31 | 示例的 `swift-tree-sitter` 改为 `from: "0.10.0"` | 上游删掉了 `0.25.0` 标签。0.10.0 是后来发的，包含那个提交 |

@@ -31,6 +31,10 @@ public final class WindowLifecycleController: NSObject {
     public enum PresentationReason: Hashable, Sendable {
         /// The user launched the app, and no document was opened with it or restored.
         ///
+        /// What is shown then comes to the front in a menu bar app too, which the system leaves behind
+        /// the active app. It does so even when the app was opened in the background (`open -g`): nothing
+        /// tells that app so.
+        ///
         /// AppKit does not ask when the app is launched at login, so neither does the controller.
         case launch
         /// The user opened the running app again: from the Finder, Spotlight, the Dock or `open`.
@@ -282,9 +286,10 @@ public final class WindowLifecycleController: NSObject {
     }
 
     private func activate(for reason: PresentationReason) {
-        // The system brings an app to the front as it launches, but not one without a Dock icon, and it
-        // turns down what that one asks for by itself, however late: its window would open behind the
-        // others. Any other app is left to the system, which knows when it was opened in the background.
+        // The system brings an app to the front as it launches, but not one without a Dock icon. Asked by
+        // that app itself, it refuses, however late: the app in front did not yield. Its window would open
+        // behind the others. Any other app is left to the system, which knows when it was opened in the
+        // background.
         let isLaunchingWithoutDockIcon = reason == .launch && environment.activationPolicy() != .regular
         // Before the window shows: one of an app without a Dock icon opens behind those of the active app.
         addDockIcon()
@@ -433,7 +438,7 @@ extension WindowLifecycleController {
         var isApplicationHidden: () -> Bool
         var currentAppleEvent: () -> NSAppleEventDescriptor?
         var declaresDocumentTypes: Bool
-        /// Brings the app to the front: when it is `false`, only where the system lets it.
+        /// Brings the app to the front, or with `false` asks the system to, which may refuse.
         var activate: (_ ignoringOtherApps: Bool) -> Void
         var activationPolicy: () -> NSApplication.ActivationPolicy
         var setActivationPolicy: (NSApplication.ActivationPolicy) -> Void
