@@ -381,7 +381,6 @@ public final class WindowLifecycleController: NSObject {
               environment.activationPolicy() == .regular
         else { return }
         environment.setActivationPolicy(.accessory)
-        mayLackMenuBar = false
     }
 
     // MARK: - Following the windows
