@@ -593,7 +593,9 @@ struct WindowLifecycleControllerTests {
     func presentingAfterTheAppWasInFront() {
         let application = StubApplication(launchesWithoutDockIcon: true)
         application.presentation = .window(NSWindowController(window: StubWindow()))
+        application.isFrontmost = true
         application.post(NSApplication.didBecomeActiveNotification, nil)
+        application.isFrontmost = false
 
         application.presentIfNeeded()
         #expect(application.askedReasons == [.launch])
@@ -683,8 +685,9 @@ struct WindowLifecycleControllerTests {
     func presentingInAnAppThatGaveItsDockIconUp() {
         let application = StubApplication()
         application.presentation = .window(NSWindowController(window: StubWindow()))
-        application.post(NSApplication.didBecomeActiveNotification, nil)
+        // The app hears of it when the system has long taken the front back, after it finished launching.
         application.post(NSApplication.didFinishLaunchingNotification, nil)
+        application.post(NSApplication.didBecomeActiveNotification, nil)
 
         application.presentIfNeeded()
         #expect(application.activations == [.ignoringOtherApps])

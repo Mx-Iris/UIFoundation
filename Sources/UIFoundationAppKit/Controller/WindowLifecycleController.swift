@@ -151,7 +151,7 @@ public final class WindowLifecycleController: NSObject {
     private var needsPresentation = false
     /// Whether the app has been in front since it was launched. The moment does not count for which the system
     /// had one there that then gave its Dock icon up.
-    private var hasBeenActive = false
+    private var hasBeenInFront = false
     /// Whether the user launched the app, it has no Dock icon of its own, and it has not been in front
     /// since: the system does not bring such an app forward, so it does so itself.
     private var isComingForward = false
@@ -330,7 +330,7 @@ public final class WindowLifecycleController: NSObject {
 
         let reason: PresentationReason = isLaunchUnsettled ? .launch : .reopen
         // The system leaves the app behind as it is launched, but after that the front is the user's to give.
-        if isLaunchUnsettled, !hasBeenActive,
+        if isLaunchUnsettled, !hasBeenInFront,
            environment.launchesWithoutDockIcon || environment.activationPolicy() != .regular {
             isComingForward = true
         }
@@ -496,13 +496,11 @@ public final class WindowLifecycleController: NSObject {
         if WindowLifecycleDecision.isLaunchingAtLogin(environment.currentAppleEvent()) {
             isLaunchUnsettled = false
         }
-        if !environment.launchesWithoutDockIcon, environment.activationPolicy() != .regular {
-            hasBeenActive = false
-        }
     }
 
     @objc private func applicationDidBecomeActive(_ notification: Notification) {
-        hasBeenActive = true
+        // By the time an app hears of that moment, the system has another one in front.
+        hasBeenInFront = hasBeenInFront || environment.isFrontmostApplication()
         isComingForward = false
     }
 
