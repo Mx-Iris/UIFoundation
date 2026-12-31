@@ -227,7 +227,7 @@ struct WindowLifecycleControllerTests {
 
     @Test("a menu bar app that was in front before AppKit asked does not insist on it for a window that shows later")
     func launchingAMenuBarAppThatWasInFront() {
-        let application = StubApplication()
+        let application = StubApplication(launchesWithoutDockIcon: true)
         // It showed an alert as it was launching, say, and the user has gone to another app since.
         application.isActive = true
         application.presentation = .later
@@ -238,6 +238,17 @@ struct WindowLifecycleControllerTests {
         application.controller.resumePendingPresentation()
         application.showOwnWindow()
         #expect(application.activations == [.cooperative])
+    }
+
+    @Test("an app that gave its Dock icon up as it was launching comes to the front, though it still takes itself for active")
+    func launchingAnAppThatGaveItsDockIconUp() {
+        // The system brought it to the front as one with a Dock icon, and took it away again since.
+        let application = StubApplication(launchesWithoutDockIcon: false)
+        application.isActive = true
+        application.presentation = .window(NSWindowController(window: StubWindow()))
+
+        #expect(application.controller.shouldOpenUntitledDocument() == false)
+        #expect(application.activations == [.ignoringOtherApps])
     }
 
     @Test("a menu bar app that shows nothing as it is launched stays behind, and does not push in front with a window later")
