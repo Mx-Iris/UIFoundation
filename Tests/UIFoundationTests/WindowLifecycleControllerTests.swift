@@ -431,6 +431,130 @@ struct WindowLifecycleControllerTests {
         #expect(application.askedReasons.isEmpty)
     }
 
+    // MARK: Presenting if needed
+
+    // AppKit asks nothing at launch when it has a file to open, and nobody does once that failed.
+    @Test("a file that could not be opened as the app was launched is answered like a launch without one")
+    func presentingAfterAFailedLaunch() {
+        let application = StubApplication(declaresDocumentTypes: true)
+        let windowController = NSWindowController(window: StubWindow())
+        application.presentation = .welcomeWindow(windowController)
+
+        application.controller.presentIfNeeded()
+
+        #expect(application.askedReasons == [.launch])
+        #expect(windowController.window?.isVisible == true)
+        #expect(application.isActive)
+    }
+
+    @Test("beside an open primary window nothing is needed, on screen or in the Dock", arguments: [true, false])
+    func presentingBesideAWindow(isInDock: Bool) {
+        let application = StubApplication()
+        application.windows = [StubWindow(isShown: !isInDock, isInDock: isInDock)]
+
+        application.controller.presentIfNeeded()
+
+        #expect(application.askedReasons.isEmpty)
+        #expect(!application.isActive)
+    }
+
+    @Test("a window that was ordered out while its document is open comes back, and nobody is asked")
+    func presentingBesideAnOrderedOutDocument() {
+        let application = StubApplication(declaresDocumentTypes: true)
+        let document = NSDocument()
+        let documentWindow = StubWindow()
+        document.addWindowController(NSWindowController(window: documentWindow))
+        application.windows = [documentWindow]
+
+        application.controller.presentIfNeeded()
+
+        #expect(documentWindow.isVisible)
+        #expect(application.askedReasons.isEmpty)
+    }
+
+    @Test("only the first time is the launch: not after AppKit asked, a window showed, or the app was opened again", arguments: LaunchEnd.allCases)
+    func presentingLater(launchEnd: LaunchEnd) {
+        let application = StubApplication()
+        application.presentation = .nothing
+        switch launchEnd {
+        case .asked:
+            _ = application.controller.shouldOpenUntitledDocument()
+        case .windowShowed:
+            application.showOwnWindow()
+            application.windows = []
+        case .reopened:
+            _ = application.controller.handleReopen()
+        case .presented:
+            application.controller.presentIfNeeded()
+        }
+
+        application.controller.presentIfNeeded()
+
+        #expect(application.askedReasons.last == .reopen)
+    }
+
+    enum LaunchEnd: CaseIterable {
+        case asked, windowShowed, reopened, presented
+    }
+
+    @Test("a request put off keeps its reason, and is still put off if the answer is later again")
+    func presentingWhileARequestIsPutOff() {
+        let application = StubApplication()
+        application.presentation = .later
+        _ = application.controller.shouldOpenUntitledDocument()
+
+        application.controller.presentIfNeeded()
+        application.presentation = .nothing
+        application.controller.resumePendingPresentation()
+
+        #expect(application.askedReasons == [.launch, .launch, .launch])
+    }
+
+    @Test("in a hidden app it waits until the app is unhidden")
+    func presentingWhileHidden() {
+        let application = StubApplication()
+        application.isHidden = true
+        application.controller.presentIfNeeded()
+        #expect(application.askedReasons.isEmpty)
+
+        application.isHidden = false
+        application.post(NSApplication.didUnhideNotification, nil)
+        application.runLaterBlocks()
+        #expect(application.askedReasons == [.launch])
+    }
+
+    @Test("a menu bar app launched with a file it could not open comes to the front with its window")
+    func presentingInAMenuBarApp() {
+        let application = StubApplication(launchesWithoutDockIcon: true)
+        application.presentation = .window(NSWindowController(window: StubWindow()))
+
+        application.controller.presentIfNeeded()
+
+        #expect(application.activations == [.ignoringOtherApps])
+    }
+
+    @Test("an untitled document is the controller's to open")
+    func presentingAnUntitledDocument() {
+        let application = StubApplication()
+        application.presentation = .untitledDocument
+
+        application.controller.presentIfNeeded()
+
+        #expect(application.openedDocumentCount == 1)
+    }
+
+    @Test("without a delegate, or as the app terminates, it shows nothing")
+    func presentingWithNobodyToAsk() {
+        let application = StubApplication()
+        application.controller.delegate = nil
+        application.controller.presentIfNeeded()
+        application.controller.delegate = application
+        application.post(NSApplication.willTerminateNotification, nil)
+        application.controller.presentIfNeeded()
+
+        #expect(application.askedReasons.isEmpty)
+    }
+
     // MARK: The welcome window
 
     @Test("the welcome window closes once a document's window becomes main, not when the document is added")
