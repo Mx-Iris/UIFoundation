@@ -282,11 +282,15 @@ public final class WindowLifecycleController: NSObject {
     }
 
     private func activate(for reason: PresentationReason) {
+        // The system brings an app to the front as it launches, but not one without a Dock icon, and it
+        // turns down what that one asks for by itself, however late: its window would open behind the
+        // others. Any other app is left to the system, which knows when it was opened in the background.
+        let isLaunchingWithoutDockIcon = reason == .launch && environment.activationPolicy() != .regular
         // Before the window shows: one of an app without a Dock icon opens behind those of the active app.
         addDockIcon()
         // A document can close while the user is in another app, which is no reason to take them out of it.
         guard reason != .lastDocumentClosed else { return }
-        environment.activate(false)
+        environment.activate(isLaunchingWithoutDockIcon)
     }
 
     // MARK: - The Dock icon
