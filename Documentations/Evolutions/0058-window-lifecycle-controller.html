@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - WindowLifecycleController：没有窗口时该显示什么</title>
+<title>0058 - WindowLifecycleController：没有窗口时该显示什么</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,13 +177,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> WindowLifecycleController：没有窗口时该显示什么</h1>
+  <p class="eyebrow"><span class="crumb">UIFoundation</span><span class="crumb">Evolutions</span><span class="crumb">0058</span></p>
+  <h1><span class="proposal-number">0058</span> WindowLifecycleController：没有窗口时该显示什么</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-31</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
+    <div><dt>最后更新</dt><dd>2027-01-01</dd></div>
     <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
-    <div><dt>原文</dt><dd><code>draft-window-lifecycle-controller.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0058-window-lifecycle-controller.md</code></dd></div>
   </dl>
 </header>
 
@@ -215,11 +215,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="decide">
   <h2>要你定</h2>
   <div class="callout">
-    <p class="callout-title">实现完成，等用户点头</p>
-    <ol>
-      <li>公开接口多了一个方法 <code>presentIfNeeded()</code>：要打开的东西没打开成时由 App 调，没有窗口才显示。</li>
-      <li>要不要发新版本。</li>
-    </ol>
+    <p class="callout-title">已随 0.58.0 发布</p>
+    <p>LyricsX 与 Machina 都已接上。还没做的见「后续项」。</p>
   </div>
 </section>
 
@@ -660,7 +657,7 @@ guard <span class="token-keyword">let</span> page = SettingsPage(url: url) else 
 <section id="log">
 <h2>决策日志</h2>
 <details>
-<summary>30 条，最近一条：只忽略「回答期间」来的请求，之前排好的补问照做</summary>
+<summary>31 条，最近一条：Implemented</summary>
 <div class="details-body">
 <div class="table-wrap">
 <table>
@@ -696,6 +693,7 @@ guard <span class="token-keyword">let</span> page = SettingsPage(url: url) else 
 <tr><td class="numeric">2026-12-31</td><td>「到过最前面」以系统说的为准，不看 App 自己收到的通知</td><td>用代码去掉 Dock 图标的 App 收到通知时前台已经不是它了，照通知记就不会再强行激活，窗口留在后面（示例程序实测）</td></tr>
 <tr><td class="numeric">2026-12-31</td><td>三轮审查做完，第三轮的两条一般级都已修</td><td>一条是 <code>.custom</code> 里打开东西一直失败时警告关不完；另一条在步骤 6 里就有：「成为活跃」的通知没有核对就当真。没有再开第四轮</td></tr>
 <tr><td class="numeric">2026-12-31</td><td>只忽略「回答期间」来的请求，之前排好的补问照做</td><td>发版前请没参与过的人单独看第三轮的两条修复，查出它们带来的一条：最后一份文档关闭时答 <code>.custom</code> 而没有显示窗口，先前排好的补问被一起清掉，App 一个窗口都没有。<code>.untitledDocument</code> 早有同样的问题，一并改</td></tr>
+<tr><td class="numeric">2027-01-01</td><td>Implemented</td><td>用户批准，随 0.58.0 发布，LyricsX 同一天换上正式版本。使用指南是 <a href="../WindowLifecycle.md"><code>WindowLifecycle.md</code></a>；没有新术语</td></tr>
 </tbody>
 </table>
 </div>

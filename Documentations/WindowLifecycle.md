@@ -6,7 +6,7 @@
 状态栏 App 尤其需要它：关掉设置窗口后没有 Dock 图标，状态栏图标再被用户隐藏，剩下的路只有「再打开一次 App」，
 而 AppKit 默认什么都不做。
 
-决策记录见[提案](Evolutions/draft-window-lifecycle-controller.md)。
+决策记录见[提案](Evolutions/0058-window-lifecycle-controller.md)。
 
 ## 用法
 

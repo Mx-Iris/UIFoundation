@@ -1,12 +1,12 @@
-# Draft - WindowLifecycleController：没有窗口时该显示什么
+# 0058 - WindowLifecycleController：没有窗口时该显示什么
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-30
-- **最后更新**: 2026-12-31
+- **最后更新**: 2027-01-01
 - **所属愿景**: 无
 - **关联提案**: 无
-- **实现分支 / PR**: `feature/window-lifecycle-controller`，启动时到最前面的修复在 `feature/window-lifecycle-launch-activation`
+- **实现分支 / PR**: `feature/window-lifecycle-controller`，启动时到最前面的修复在 `feature/window-lifecycle-launch-activation`；随 0.58.0 发布
 - **配套文档**: [`WindowLifecycle.md`](../WindowLifecycle.md)
 - **网页版**: 同目录同名的 `.html`
 
@@ -500,3 +500,4 @@ C1. **检查点：状态栏图标隐藏时也能回到窗口** —— 依赖：�
 | 2026-12-31 | 「到过最前面」以系统说的为准，不看 App 自己收到的通知 | 用代码去掉 Dock 图标的 App 收到通知时前台已经不是它了，照通知记就不会再强行激活，窗口留在后面（示例程序实测） |
 | 2026-12-31 | 三轮审查做完，第三轮的两条一般级都已修 | 一条是 `.custom` 里打开东西一直失败时警告关不完；另一条在步骤 6 里就有：「成为活跃」的通知没有核对就当真。没有再开第四轮 |
 | 2026-12-31 | 只忽略「回答期间」来的请求，之前排好的补问照做 | 发版前请没参与过的人单独看第三轮的两条修复，查出它们带来的一条：最后一份文档关闭时答 `.custom` 而没有显示窗口，先前排好的补问被一起清掉，App 一个窗口都没有。`.untitledDocument` 早有同样的问题，一并改 |
+| 2027-01-01 | Implemented | 用户批准，随 0.58.0 发布，LyricsX 同一天换上正式版本。使用指南是 [`WindowLifecycle.md`](../WindowLifecycle.md)；没有新术语 |
